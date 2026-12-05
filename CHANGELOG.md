@@ -4,24 +4,14 @@
 
 ### ✨ New Features
 
-* **Opt-in Dictation Sounds (Start & Commit Audio Cues):**
-  * Plays subtle procedural audio cues **only when Rambler starts listening** and **when dictated text commits successfully** — completely silent when stopping listening, cancelling, or when no text is inserted.
-  * **5 built-in sound styles** synthesized in memory (zero extra APK assets): **Soft**, **Click**, **Wood**, **Thock**, and **Classic** — tap any style in Settings to audition **Start → Commit** live.
-  * **Automatic stock beep suppression:** When **Dictation sounds** is ON, Gboard’s built-in mic start/end chime (`VoiceSoundManager`) is automatically silenced so your custom cues play cleanly with zero overlap (and restores stock behavior when OFF).
-  * **Smart volume & audio routing:** Choose **Subtle**, **Medium**, or **Loud**, plus an optional **Headphones & earbuds only** toggle. Automatically stays silent on phone speaker in **Silent / Vibrate** mode while still playing over connected wired or Bluetooth earbuds in Vibrate mode.
-  * Included in portable `.json` **Backup & Restore**.
-
-### 🧭 How to Activate Dictation Sounds
-1. Patch Gboard with **Rambler Productivity Tools** enabled and install the update.
-2. Open **Gboard Settings → Voice typing → Rambler voice typing** *(or tap the **Rambler** quick-access toolbar button)*.
-3. Open **Dictation & reliability** and scroll to **Dictation feedback**.
-4. Toggle **Dictation sounds** **ON** *(off by default)*.
-5. Tap **Sound style** to audition and pick from *Soft, Click, Wood, Thock,* or *Classic*, adjust **Sound volume**, and optionally enable **Headphones & earbuds only**.
+* **Gboard - Dictation Sounds:** Add optional Start & Commit sounds in 5 styles (Soft, Click, Wood, Thock, Classic) — plays on mic start and text insert only, and automatically mutes Gboard's built-in mic beep
+* **Gboard - Dictation Sounds:** Add Sound volume (Subtle / Medium / Loud), Headphones & earbuds only mode, Silent/Vibrate speaker protection, live preview, and Backup & Restore support
+* **Gboard - How to enable:** Open Rambler Settings → Dictation & reliability → Dictation feedback, toggle "Dictation sounds" ON, and tap "Sound style" to preview and pick a sound
 
 ### ✨ Improvements
 
-* **Redesigned Material card pickers:** Upgraded the **Dictation sound style**, **Dictation sound volume**, and **Spacebar trigger mode** dialogs to rounded Material cards with bold titles, muted descriptions, accent highlights, and check badges.
-* **Synced Dictation Haptics lifecycle:** Cleanly deduplicates stop/cancel haptics on active session abort and adds subtle error/no-text tactile feedback while staying silent during automatic retries.
+* **Gboard - Settings UI:** Redesigned the Sound style, Sound volume, and Spacebar mode popups into cleaner rounded cards
+* **Gboard - Dictation Haptics:** Fixed double haptics when cancelling and added subtle haptic feedback when dictation fails or returns no text
 
 ## [1.3.8](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v1.3.7...v1.3.8) (2026-11-28)
 
