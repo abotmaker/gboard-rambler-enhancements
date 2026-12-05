@@ -44,5 +44,5 @@ Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** — 
 
 ## Credits & License
 
-- Waveforms & Auto-Learn From Fixes ported from [Hex by Anomaly](https://github.com/anomalyco/hex) (MIT — [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md))
+- Waveforms & Auto-Learn From Fixes ported from [Hex by Anomaly](https://github.com/anomalyco/hex); Dictation Sounds concept & style themes inspired by Hex (MIT — [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md))
 - Rambler patches adapted from [`nl-morphe-patches`](https://gitlab.com/johninnld/nl-morphe-patches) · Built for [Morphe](https://morphe.software) & [GboardWu](https://github.com/jasonwu1994/Gboard-patches) · **[GPL v3.0](LICENSE)**
