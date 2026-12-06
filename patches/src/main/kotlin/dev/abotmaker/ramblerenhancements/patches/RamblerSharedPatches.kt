@@ -984,19 +984,19 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
                     "Waveforms, instructions, dictation behavior, voice actions, dictionary, stats, history, and backup",
                 "rambler_enh_pref_instructions_title" to "Instructions & app rules",
                 "rambler_enh_pref_instructions_summary" to
-                    "Default style prompt, per-app rules & behavior overrides, and disabled apps",
+                    "Default prompt, per-app & per-language rules, behavior overrides, and disabled apps",
                 "rambler_enh_pref_waveform_title" to "Waveform animation (Hex)",
                 "rambler_enh_pref_waveform_summary" to
                     "Listening & processing animations, colors, and Hex tuning",
                 "rambler_enh_pref_behavior_title" to "Dictation & reliability",
                 "rambler_enh_pref_behavior_summary" to
-                    "Append-only, cursor editing, app context, trailing period, auto retry, and max duration",
+                    "Append-only, smart cursor, undo toggle, app context, trailing period, auto retry & duration",
                 "rambler_enh_pref_productivity_title" to "Voice actions, snippets & replace",
                 "rambler_enh_pref_productivity_summary" to
                     "Hands-free send/search, auto-learned fixes, voice snippets, and find & replace",
                 "rambler_enh_pref_dictionary_title" to "Voice dictionary & contacts",
                 "rambler_enh_pref_dictionary_summary" to
-                    "MUSE_STATS biasing words, import/export, and phone contact names sync",
+                    "MUSE_STATS biasing words, strict name guard, dual-stream matching, and contacts sync",
                 "rambler_enh_pref_history_title" to "Dictation stats & history",
                 "rambler_enh_pref_history_summary" to
                     "On-device WPM, cloud latency & time-saved stats plus your last 50 dictations",

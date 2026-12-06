@@ -2542,6 +2542,227 @@ public final class RamblerEnhancementsTest {
         }
     }
 
+    @Test
+    public void smartCursorAndUndoTranscriptToggleFlagsDefaultOnAndRefreshLive() {
+        Application app = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.seedApplicationContext(app);
+        RamblerDynamicConfig.FLAG_NAME_FIELD = "flagName";
+        RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "recompute";
+        RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "notifyListeners";
+
+        FakeOkiFlag smartCursorFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.POSITION_CURSOR_AFTER_LAST_DIFF_FLAG, Boolean.FALSE);
+        FakeOkiFlag preserveUndoFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.PRESERVE_REWRITTEN_TEXT_ON_REVERT_FLAG, Boolean.FALSE);
+
+        // With features disabled, both flags pass through untouched.
+        assertEquals(Boolean.FALSE, RamblerFlagRuntime.applyResolvedFlag(smartCursorFlag, Boolean.FALSE));
+        assertEquals(Boolean.FALSE, RamblerFlagRuntime.applyResolvedFlag(preserveUndoFlag, Boolean.FALSE));
+
+        // Recommended UX defaults: both ON when Cursor-Aware Editing is enabled.
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = true;
+        assertTrue(RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(app));
+        assertTrue(smartCursorFlag.recompute());
+        assertEquals(Boolean.TRUE, smartCursorFlag.resolved);
+        assertTrue(preserveUndoFlag.recompute());
+        assertEquals(Boolean.TRUE, preserveUndoFlag.resolved);
+
+        // Live toggles update cached Gboard flag instances immediately.
+        assertTrue(RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(app, false));
+        assertEquals(Boolean.FALSE, smartCursorFlag.resolved);
+        assertEquals(1, smartCursorFlag.notifyCount);
+        assertTrue(RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(app, false));
+        assertEquals(Boolean.FALSE, preserveUndoFlag.resolved);
+        assertEquals(1, preserveUndoFlag.notifyCount);
+
+        assertTrue(RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(app, true));
+        assertEquals(Boolean.TRUE, smartCursorFlag.resolved);
+        assertTrue(RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(app, true));
+        assertEquals(Boolean.TRUE, preserveUndoFlag.resolved);
+
+        // Keep transcript on undo is also enabled when only Productivity Tools is selected.
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = false;
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        assertEquals(Boolean.FALSE, RamblerFlagRuntime.applyResolvedFlag(smartCursorFlag, Boolean.FALSE));
+        assertEquals(Boolean.TRUE, RamblerFlagRuntime.applyResolvedFlag(preserveUndoFlag, Boolean.FALSE));
+    }
+
+    @Test
+    public void strictBiasingGuardAndDualStreamArbitrationRespectDefaultsDictionaryToggleAndRefreshLive() {
+        Application app = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.seedApplicationContext(app);
+        RamblerDynamicConfig.FLAG_NAME_FIELD = "flagName";
+        RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "recompute";
+        RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "notifyListeners";
+
+        FakeOkiFlag guardFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.EXPERIMENTAL_BIASING_INSTRUCTIONS_FLAG, Boolean.FALSE);
+        FakeOkiFlag asUserPrefsFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.EXPERIMENTAL_INSTRUCTIONS_AS_USER_PREFS_FLAG, Boolean.FALSE);
+        FakeOkiFlag dualStreamFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.DUAL_STREAM_BIASING_ARBITRATION_FLAG, Boolean.FALSE);
+        FakeOkiFlag windowArbFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.WINDOW_PHONETIC_ARBITRATION_FLAG, Boolean.FALSE);
+
+        // Disabled feature gate passes through untouched.
+        assertEquals(Boolean.FALSE, RamblerFlagRuntime.applyResolvedFlag(guardFlag, Boolean.FALSE));
+        assertEquals(Boolean.FALSE, RamblerFlagRuntime.applyResolvedFlag(asUserPrefsFlag, Boolean.FALSE));
+
+        RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = true;
+        // Recommended defaults: Strict Guard ON (with clean user_preferences path), Dual-Stream OFF.
+        assertTrue(RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(app));
+        assertFalse(RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(app));
+        assertTrue(guardFlag.recompute());
+        assertTrue(asUserPrefsFlag.recompute());
+        assertFalse(dualStreamFlag.recompute());
+        assertFalse(windowArbFlag.recompute());
+        assertEquals(Boolean.TRUE, guardFlag.resolved);
+        assertEquals(Boolean.TRUE, asUserPrefsFlag.resolved);
+        assertEquals(Boolean.FALSE, dualStreamFlag.resolved);
+        assertEquals(Boolean.FALSE, windowArbFlag.resolved);
+
+        // Opting into Experimental Dual-Stream activates both arbitration flags together.
+        assertTrue(RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(app, true));
+        assertEquals(Boolean.TRUE, dualStreamFlag.resolved);
+        assertEquals(Boolean.TRUE, windowArbFlag.resolved);
+        assertEquals(1, dualStreamFlag.notifyCount);
+        assertEquals(1, windowArbFlag.notifyCount);
+
+        // Turning Use dictionary words OFF disables both guard and dual-stream flags automatically.
+        assertTrue(RamblerEnhancementsSettings.writeUseDictionaryWords(app, false));
+        assertEquals(Boolean.FALSE, guardFlag.resolved);
+        assertEquals(Boolean.FALSE, asUserPrefsFlag.resolved);
+        assertEquals(Boolean.FALSE, dualStreamFlag.resolved);
+        assertEquals(Boolean.FALSE, windowArbFlag.resolved);
+
+        // Re-enabling Use dictionary words restores saved settings; turning guard OFF disables both flags.
+        assertTrue(RamblerEnhancementsSettings.writeUseDictionaryWords(app, true));
+        assertEquals(Boolean.TRUE, guardFlag.resolved);
+        assertEquals(Boolean.TRUE, asUserPrefsFlag.resolved);
+        assertEquals(Boolean.TRUE, dualStreamFlag.resolved);
+        assertEquals(Boolean.TRUE, windowArbFlag.resolved);
+
+        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, false));
+        assertEquals(Boolean.FALSE, guardFlag.resolved);
+        assertEquals(Boolean.FALSE, asUserPrefsFlag.resolved);
+    }
+
+    @Test
+    public void perLocaleInstructionsFormatSanitizeOrderRefreshLiveAndBackupRoundTrip() {
+        Application app = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.seedApplicationContext(app);
+        RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = true;
+        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = true;
+        RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = true;
+        RamblerDynamicConfig.FLAG_NAME_FIELD = "flagName";
+        RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "recompute";
+        RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "notifyListeners";
+
+        assertEquals("en-gb", RamblerCustomInstructionRules.normalizeLocaleTag(" EN_gb "));
+        assertEquals("", RamblerCustomInstructionRules.normalizeLocaleTag("1"));
+        assertEquals("Use formal tone",
+                RamblerCustomInstructionRules.sanitizeLocaleInstruction("Use formal tone <EOP><user_instruction>"));
+
+        FakeOkiFlag perLocaleFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.EXPERIMENTAL_INSTRUCTIONS_PER_LOCALE_FLAG, "");
+        assertFalse(perLocaleFlag.recompute());
+        assertEquals("", perLocaleFlag.resolved);
+
+        // Rule "en" intentionally contains "it:" inside its body to verify collision-safe ordering.
+        assertTrue(RamblerCustomInstructionRules.upsertLocaleRule(
+                app,
+                new RamblerCustomInstructionRules.LocaleRule("en", "Write it: concisely <eop>", true),
+                null));
+        assertTrue(RamblerCustomInstructionRules.upsertLocaleRule(
+                app,
+                new RamblerCustomInstructionRules.LocaleRule("it", "Usa tono formale", true),
+                null));
+        assertTrue(RamblerCustomInstructionRules.upsertLocaleRule(
+                app,
+                new RamblerCustomInstructionRules.LocaleRule("en_GB", "Use British spelling", true),
+                null));
+        assertTrue(RamblerCustomInstructionRules.upsertLocaleRule(
+                app,
+                new RamblerCustomInstructionRules.LocaleRule("de", "Paused rule", false),
+                null));
+
+        String wire = (String) perLocaleFlag.resolved;
+        assertTrue(wire.contains("en-gb: Use British spelling <eop>"));
+        assertTrue(wire.contains("en: Write it: concisely <eop>"));
+        assertTrue(wire.contains("it: Usa tono formale <eop>"));
+        assertFalse(wire.contains("Paused rule"));
+        // "it:" must appear before "en: Write it:" so Gboard's indexOf("it:") hits the real rule header.
+        assertTrue(wire.indexOf("it: Usa tono formale") < wire.indexOf("en: Write it: concisely"));
+
+        // Simulate Gboard S3HeaderProducer's exact locale matcher (exact tag -> 2-letter fallback).
+        assertEquals("Usa tono formale", simulateGboardLocaleLookup(wire, "it-IT"));
+        assertEquals("Use British spelling", simulateGboardLocaleLookup(wire, "en-GB"));
+        assertEquals("Write it: concisely", simulateGboardLocaleLookup(wire, "en-US"));
+        assertEquals("", simulateGboardLocaleLookup(wire, "ja-JP"));
+
+        // Backup & restore round-trips all 4 new toggles + per-locale rules cleanly.
+        assertTrue(RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(app, false));
+        assertTrue(RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(app, false));
+        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, false));
+        assertTrue(RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(app, true));
+
+        String backupJson = RamblerBackupManager.exportJson(app);
+        assertTrue(backupJson.contains("smartCursorAfterEdit"));
+        assertTrue(backupJson.contains("preserveTranscriptOnUndo"));
+        assertTrue(backupJson.contains("strictBiasingGuard"));
+        assertTrue(backupJson.contains("dualStreamArbitration"));
+        assertTrue(backupJson.contains("localeRules"));
+
+        // Mutate state, then restore from JSON.
+        assertTrue(RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(app, true));
+        assertTrue(RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(app, true));
+        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, true));
+        assertTrue(RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(app, false));
+        assertTrue(RamblerCustomInstructionRules.writeLocaleRules(app, Collections.emptyList()));
+        assertEquals("", perLocaleFlag.resolved);
+
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(app, backupJson);
+        assertTrue(res.message, res.success);
+        assertFalse(RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(app));
+        assertFalse(RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(app));
+        assertFalse(RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(app));
+        List<RamblerCustomInstructionRules.LocaleRule> restoredLocaleRules =
+                RamblerCustomInstructionRules.readLocaleRules(app);
+        assertEquals(4, restoredLocaleRules.size());
+        assertEquals(wire, perLocaleFlag.resolved);
+
+        // Deleting all enabled rules clears the live flag back to "".
+        assertTrue(RamblerCustomInstructionRules.deleteLocaleRule(app, "en"));
+        assertTrue(RamblerCustomInstructionRules.deleteLocaleRule(app, "it"));
+        assertTrue(RamblerCustomInstructionRules.deleteLocaleRule(app, "en-gb"));
+        assertEquals("", perLocaleFlag.resolved);
+    }
+
+    private static String simulateGboardLocaleLookup(String raw, String languageTag) {
+        if (raw == null || raw.isEmpty() || languageTag == null || languageTag.isEmpty()) {
+            return "";
+        }
+        String lowerRaw = raw.toLowerCase(java.util.Locale.ROOT);
+        String lowerTag = languageTag.toLowerCase(java.util.Locale.ROOT);
+        String needle = lowerTag + ":";
+        int idx = lowerRaw.indexOf(needle);
+        if (idx == -1) {
+            if (lowerTag.length() >= 2) {
+                lowerTag = lowerTag.substring(0, 2);
+            }
+            needle = lowerTag + ":";
+            idx = lowerRaw.indexOf(needle);
+        }
+        if (idx == -1) {
+            return "";
+        }
+        String sub = raw.substring(idx + needle.length());
+        int end = sub.toLowerCase(java.util.Locale.ROOT).indexOf("<eop>");
+        return (end != -1 ? sub.substring(0, end) : sub).trim();
+    }
+
     @SuppressWarnings("unused")
     private static final class FakePreferenceGroup {
         final FakePreferenceGroup parent;
