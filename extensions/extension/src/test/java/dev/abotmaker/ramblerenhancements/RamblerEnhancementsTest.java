@@ -2419,24 +2419,49 @@ public final class RamblerEnhancementsTest {
         assertEquals(Boolean.FALSE, biasingFlag.resolved);
         assertFalse(RamblerEnhancementsSettings.readUseDictionaryWords(context));
 
-        // 1. User toggles Gboard's native "Remember corrected words" ON -> adopts & persists true.
+        // 1. User toggles Gboard's native "Remember corrected words" ON -> adopts & persists true
+        //    in a single recompute (no listener re-entry double-recompute).
+        int beforeNativeOn = biasingFlag.recomputeCount;
         biasingFlag.setNativeOverride(Boolean.TRUE);
+        assertEquals(beforeNativeOn + 1, biasingFlag.recomputeCount);
         assertEquals(Boolean.TRUE, biasingFlag.resolved);
         assertTrue(RamblerEnhancementsSettings.readUseDictionaryWords(context));
 
-        // 2. User toggles Gboard's native "Remember corrected words" OFF -> adopts & persists false.
+        // 2. User toggles Gboard's native "Remember corrected words" OFF -> adopts & persists false
+        //    in a single recompute (no listener re-entry double-recompute).
+        int beforeNativeOff = biasingFlag.recomputeCount;
         biasingFlag.setNativeOverride(Boolean.FALSE);
+        assertEquals(beforeNativeOff + 1, biasingFlag.recomputeCount);
         assertEquals(Boolean.FALSE, biasingFlag.resolved);
         assertFalse(RamblerEnhancementsSettings.readUseDictionaryWords(context));
 
-        // 3. User flips Rambler Enhancements' "Use dictionary words" ON -> updates native OVERRIDE too.
+        // 3. Open Rambler Enhancements from a preference screen hosting a live sibling
+        //    OverrideFlagPreference -> flipping "Use dictionary words" immediately updates the
+        //    live switch UI so pressing Back shows the synced state without reopening the screen.
+        FakePreferenceGroup rootScreen = new FakePreferenceGroup(null);
+        FakePreferenceGroup nativeCategory = new FakePreferenceGroup(rootScreen);
+        FakePreferenceGroup ramblerCategory = new FakePreferenceGroup(rootScreen);
+        rootScreen.children.add(nativeCategory);
+        rootScreen.children.add(ramblerCategory);
+        FakeOverrideFlagPreference liveNativeSwitch =
+                new FakeOverrideFlagPreference(nativeCategory, "enable_user_contact_biasing=false", false);
+        nativeCategory.children.add(liveNativeSwitch);
+        FakeChildPreference clickedRamblerEntry = new FakeChildPreference(ramblerCategory);
+        ramblerCategory.children.add(clickedRamblerEntry);
+        RamblerPreferenceLauncher.captureSiblingBiasingSwitch(clickedRamblerEntry);
+
         assertTrue(RamblerEnhancementsSettings.writeUseDictionaryWords(context, true));
+        assertTrue(liveNativeSwitch.checked);
+        assertEquals(1, liveNativeSwitch.uiUpdateCount);
         assertEquals(Boolean.TRUE, biasingFlag.layers[FakeFlagLayer.OVERRIDE.slot]);
         assertEquals(Boolean.TRUE, biasingFlag.resolved);
         assertTrue(RamblerEnhancementsSettings.readUseDictionaryWords(context));
 
-        // 4. User returns to Gboard's native switch and flips it OFF again -> still syncs back OFF.
+        // 4. User returns to Gboard's native switch and flips it OFF again -> still syncs back OFF
+        //    with zero nested recompute.
+        int beforeSecondOff = biasingFlag.recomputeCount;
         biasingFlag.setNativeOverride(Boolean.FALSE);
+        assertEquals(beforeSecondOff + 1, biasingFlag.recomputeCount);
         assertEquals(Boolean.FALSE, biasingFlag.resolved);
         assertFalse(RamblerEnhancementsSettings.readUseDictionaryWords(context));
     }
@@ -2518,6 +2543,47 @@ public final class RamblerEnhancementsTest {
     }
 
     @SuppressWarnings("unused")
+    private static final class FakePreferenceGroup {
+        final FakePreferenceGroup parent;
+        final java.util.List<Object> children = new java.util.ArrayList<Object>();
+
+        FakePreferenceGroup(FakePreferenceGroup parent) {
+            this.parent = parent;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeChildPreference {
+        final FakePreferenceGroup parent;
+
+        FakeChildPreference(FakePreferenceGroup parent) {
+            this.parent = parent;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeOverrideFlagPreference {
+        final FakePreferenceGroup parent;
+        final String key;
+        boolean checked;
+        int uiUpdateCount;
+
+        FakeOverrideFlagPreference(FakePreferenceGroup parent, String key, boolean initial) {
+            this.parent = parent;
+            this.key = key;
+            this.checked = initial;
+        }
+
+        public void k(boolean z) {
+            this.checked = z;
+            this.uiUpdateCount++;
+            if (FakeFlagManager.targetFlag != null) {
+                FakeFlagManager.targetFlag.setNativeOverride(Boolean.valueOf(z));
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
     private static final class FakeLayeredOkiFlag {
         private static final FakeFlagLayer[] LAYERS = FakeFlagLayer.values();
         final String flagName;
@@ -2525,6 +2591,7 @@ public final class RamblerEnhancementsTest {
         boolean[] ignored;
         Object resolved;
         int notifyCount;
+        int recomputeCount;
 
         FakeLayeredOkiFlag(String flagName, Object defaultValue) {
             this.flagName = flagName;
@@ -2540,6 +2607,7 @@ public final class RamblerEnhancementsTest {
         }
 
         boolean recompute() {
+            recomputeCount++;
             Object raw = layers[FakeFlagLayer.OVERRIDE.slot] != null
                     ? layers[FakeFlagLayer.OVERRIDE.slot]
                     : layers[FakeFlagLayer.DEFAULT.slot];

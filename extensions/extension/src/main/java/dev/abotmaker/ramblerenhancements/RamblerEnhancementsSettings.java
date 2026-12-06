@@ -550,19 +550,30 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeUseDictionaryWords(Context context, boolean enabled) {
         RamblerFlagRuntime.seedApplicationContext(context);
-        boolean ok = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled);
-        boolean syncedNative = RamblerFlagRuntime.syncSendWordsNativeOverride(context, enabled);
-        if (syncedNative || !readLastNativeBiasingOverride(context).isEmpty()) {
+        final boolean[] ok = new boolean[1];
+        RamblerFlagRuntime.runWithoutPrefListenerRefresh(
+                () -> ok[0] = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled));
+        boolean hadNativeOverride = !readLastNativeBiasingOverride(context).isEmpty();
+        if (hadNativeOverride) {
             writeLastNativeBiasingOverride(context, Boolean.toString(enabled));
         }
+        boolean syncedNative = RamblerFlagRuntime.syncSendWordsNativeOverride(context, enabled);
+        if (syncedNative && !hadNativeOverride) {
+            writeLastNativeBiasingOverride(context, Boolean.toString(enabled));
+        }
+        RamblerPreferenceLauncher.syncLiveBiasingSwitchUi(enabled);
         RamblerFlagRuntime.refreshLiveFlags();
-        return ok;
+        return ok[0];
     }
 
     static boolean syncUseDictionaryWordsFromNativeOverride(Context context, boolean enabled) {
-        boolean ok = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled);
+        // Persist the marker before writing live prefs and suppress listener re-entry so tapping
+        // Gboard's native switch performs a single flag recompute instead of re-entering flag.x().
         writeLastNativeBiasingOverride(context, Boolean.toString(enabled));
-        return ok;
+        final boolean[] ok = new boolean[1];
+        RamblerFlagRuntime.runWithoutPrefListenerRefresh(
+                () -> ok[0] = writeLiveBoolean(context, PREF_KEY_USE_DICTIONARY_WORDS, enabled));
+        return ok[0];
     }
 
     static String readLastNativeBiasingOverride(Context context) {

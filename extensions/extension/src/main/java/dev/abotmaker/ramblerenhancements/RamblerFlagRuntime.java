@@ -85,6 +85,8 @@ public final class RamblerFlagRuntime {
     private static final AtomicBoolean PREF_LISTENER_ATTACHED = new AtomicBoolean(false);
     private static final ThreadLocal<Boolean> SYNCING_NATIVE_OVERRIDE =
             new ThreadLocal<Boolean>();
+    private static final ThreadLocal<Boolean> SUPPRESS_PREF_LISTENER_REFRESH =
+            new ThreadLocal<Boolean>();
 
     private static volatile Context applicationContext;
     private static volatile String activePackageName;
@@ -144,7 +146,11 @@ public final class RamblerFlagRuntime {
         if (!GBOARD_LISTENER_ATTACHED.get()) {
             try {
                 if (RamblerEnhancementsSettings.registerGboardToggleListener(
-                        context, RamblerFlagRuntime::refreshLiveFlags)) {
+                        context, () -> {
+                            if (!Boolean.TRUE.equals(SUPPRESS_PREF_LISTENER_REFRESH.get())) {
+                                refreshLiveFlags();
+                            }
+                        })) {
                     GBOARD_LISTENER_ATTACHED.set(true);
                 }
             } catch (Throwable ignored) {
@@ -164,7 +170,8 @@ public final class RamblerFlagRuntime {
                 return;
             }
             SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> {
-                if (RamblerEnhancementsSettings.isLiveToggleKey(key)) {
+                if (RamblerEnhancementsSettings.isLiveToggleKey(key)
+                        && !Boolean.TRUE.equals(SUPPRESS_PREF_LISTENER_REFRESH.get())) {
                     refreshLiveFlags();
                 }
             };
@@ -217,6 +224,7 @@ public final class RamblerFlagRuntime {
         cachedNativeOverrideWriter = null;
         livePrefListener = null;
         SYNCING_NATIVE_OVERRIDE.remove();
+        SUPPRESS_PREF_LISTENER_REFRESH.remove();
         CONTEXT_HYDRATED.set(false);
         GBOARD_LISTENER_ATTACHED.set(false);
         PREF_LISTENER_ATTACHED.set(false);
@@ -503,6 +511,40 @@ public final class RamblerFlagRuntime {
         }
     }
 
+    static void runWithoutPrefListenerRefresh(Runnable action) {
+        if (action == null) {
+            return;
+        }
+        Boolean previous = SUPPRESS_PREF_LISTENER_REFRESH.get();
+        SUPPRESS_PREF_LISTENER_REFRESH.set(Boolean.TRUE);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                SUPPRESS_PREF_LISTENER_REFRESH.remove();
+            } else {
+                SUPPRESS_PREF_LISTENER_REFRESH.set(previous);
+            }
+        }
+    }
+
+    static void runWhileSyncingNativeOverride(Runnable action) {
+        if (action == null) {
+            return;
+        }
+        Boolean previous = SYNCING_NATIVE_OVERRIDE.get();
+        SYNCING_NATIVE_OVERRIDE.set(Boolean.TRUE);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                SYNCING_NATIVE_OVERRIDE.remove();
+            } else {
+                SYNCING_NATIVE_OVERRIDE.set(previous);
+            }
+        }
+    }
+
     /**
      * Synchronizes Rambler Enhancements' "Use dictionary words" toggle to Gboard's native
      * {@code OverrideFlagPreference} ({@code OVERRIDE} layer for {@code enable_user_contact_biasing})
@@ -527,6 +569,7 @@ public final class RamblerFlagRuntime {
                 return true;
             } finally {
                 SYNCING_NATIVE_OVERRIDE.remove();
+        SUPPRESS_PREF_LISTENER_REFRESH.remove();
             }
         } catch (Throwable throwable) {
             logWarningSafely("Syncing native biasing override failed", throwable);
