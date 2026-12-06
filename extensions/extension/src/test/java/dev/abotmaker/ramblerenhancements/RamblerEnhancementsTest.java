@@ -71,6 +71,11 @@ public final class RamblerEnhancementsTest {
         RamblerDynamicConfig.FLAG_NAME_FIELD = "a";
         RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "x";
         RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "t";
+        RamblerDynamicConfig.FLAG_MANAGER_CLASS = "okf";
+        RamblerDynamicConfig.FLAG_EDITOR_FACTORY_METHOD = "g";
+        RamblerDynamicConfig.FLAG_LAYER_ENUM_CLASS = "olk";
+        RamblerDynamicConfig.FLAG_EDITOR_SET_BOOL_METHOD = "e";
+        RamblerDynamicConfig.MUSE_STATS_EXTRA_DELETE_FIELDS = "";
         RamblerDynamicConfig.DRAWABLE_SHADER_FIELD = "e";
         RamblerDynamicConfig.DRAWABLE_CORNER_RADIUS_FIELD = "h";
         RamblerDynamicConfig.SHADER_PROCESSING_FIELD = "l";
@@ -598,9 +603,12 @@ public final class RamblerEnhancementsTest {
                 RamblerMuseStatsBridge.formatExportText(Arrays.asList("Morphe", "GboardWu")));
 
         byte[] encoded = RamblerMuseStatsBridge.encodeWordProto("Hex");
-        assertEquals(5, encoded.length);
+        // Field 1 (0x0A, len=3, "Hex") + Field 4 (0x22, len=10, "USER_ADDED")
+        assertEquals(17, encoded.length);
         assertEquals(0x0A, encoded[0]);
         assertEquals(3, encoded[1]);
+        assertEquals(0x22, encoded[5]);
+        assertEquals(10, encoded[6]);
 
         LinkedHashSet<String> contacts = RamblerContactsRuntime.selectNewNames(
                 Arrays.asList("Alice Smith", "alice smith", "bob@example.com", "+1-555-0100", "Dr. O'Connor"),
@@ -2376,6 +2384,173 @@ public final class RamblerEnhancementsTest {
         FakePreference(Context j, android.content.Intent s) {
             this.j = j;
             this.s = s;
+        }
+    }
+
+    @Test
+    public void nativeBiasingOverrideSyncsBidirectionallyWithUseDictionaryWords() {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences ePrefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        ePrefs.edit().clear().commit();
+        SharedPreferences defaultPrefs =
+                RamblerEnhancementsSettings.defaultPreferencesOrNull(context);
+        defaultPrefs.edit().clear().commit();
+
+        RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = true;
+        RamblerDynamicConfig.FLAG_NAME_FIELD = "flagName";
+        RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "recompute";
+        RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "notifyListeners";
+        RamblerDynamicConfig.FLAG_MANAGER_CLASS = FakeFlagManager.class.getName();
+        RamblerDynamicConfig.FLAG_EDITOR_FACTORY_METHOD = "editor";
+        RamblerDynamicConfig.FLAG_LAYER_ENUM_CLASS = FakeFlagLayer.class.getName();
+        RamblerDynamicConfig.FLAG_EDITOR_SET_BOOL_METHOD = "setBool";
+
+        FakeFlagManager.reset();
+        RamblerFlagRuntime.seedApplicationContext(context);
+
+        // Existing user preference (false) is preserved when Gboard's native OVERRIDE layer is unset.
+        assertTrue(RamblerEnhancementsSettings.writeUseDictionaryWords(context, false));
+        FakeFlagManager.reset(); // simulate fresh upgrade where Gboard native OVERRIDE was never set
+        RamblerEnhancementsSettings.writeLastNativeBiasingOverride(context, "");
+        FakeLayeredOkiFlag biasingFlag = new FakeLayeredOkiFlag(
+                RamblerFlagRuntime.SEND_WORDS_FLAG, Boolean.FALSE);
+        FakeFlagManager.targetFlag = biasingFlag;
+        biasingFlag.recompute();
+        assertEquals(Boolean.FALSE, biasingFlag.resolved);
+        assertFalse(RamblerEnhancementsSettings.readUseDictionaryWords(context));
+
+        // 1. User toggles Gboard's native "Remember corrected words" ON -> adopts & persists true.
+        biasingFlag.setNativeOverride(Boolean.TRUE);
+        assertEquals(Boolean.TRUE, biasingFlag.resolved);
+        assertTrue(RamblerEnhancementsSettings.readUseDictionaryWords(context));
+
+        // 2. User toggles Gboard's native "Remember corrected words" OFF -> adopts & persists false.
+        biasingFlag.setNativeOverride(Boolean.FALSE);
+        assertEquals(Boolean.FALSE, biasingFlag.resolved);
+        assertFalse(RamblerEnhancementsSettings.readUseDictionaryWords(context));
+
+        // 3. User flips Rambler Enhancements' "Use dictionary words" ON -> updates native OVERRIDE too.
+        assertTrue(RamblerEnhancementsSettings.writeUseDictionaryWords(context, true));
+        assertEquals(Boolean.TRUE, biasingFlag.layers[FakeFlagLayer.OVERRIDE.slot]);
+        assertEquals(Boolean.TRUE, biasingFlag.resolved);
+        assertTrue(RamblerEnhancementsSettings.readUseDictionaryWords(context));
+
+        // 4. User returns to Gboard's native switch and flips it OFF again -> still syncs back OFF.
+        biasingFlag.setNativeOverride(Boolean.FALSE);
+        assertEquals(Boolean.FALSE, biasingFlag.resolved);
+        assertFalse(RamblerEnhancementsSettings.readUseDictionaryWords(context));
+    }
+
+    @Test
+    public void museStatsProtoFlagsEnableFeature23AndWordLimitIdempotently() {
+        RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = true;
+
+        // Feature list containing one existing feature entry: field 1 { field 5 {} } = 0A 02 2A 00
+        byte[] stockFeatures = new byte[]{0x0A, 0x02, 0x2A, 0x00};
+        byte[] patchedFeatures = (byte[]) RamblerFlagRuntime.applyFlagByName(
+                null, RamblerFlagRuntime.USER_FEATURE_CACHE_FEATURES_FLAG, stockFeatures);
+        // Should append field 1 { field 23 {} } = 0A 03 BA 01 00
+        assertEquals(stockFeatures.length + 5, patchedFeatures.length);
+        assertEquals(0x0A, patchedFeatures[4] & 0xFF);
+        assertEquals(0x03, patchedFeatures[5] & 0xFF);
+        assertEquals(0xBA, patchedFeatures[6] & 0xFF);
+        assertEquals(0x01, patchedFeatures[7] & 0xFF);
+        assertEquals(0x00, patchedFeatures[8] & 0xFF);
+        // Second pass (e.g. alongside GboardWu 5.0+) must be a no-op.
+        byte[] secondPassFeatures = RamblerFlagRuntime.withMuseStatsFeature(patchedFeatures);
+        assertTrue(Arrays.equals(patchedFeatures, secondPassFeatures));
+        // Empty or malformed payloads pass through unchanged.
+        byte[] empty = new byte[0];
+        assertTrue(Arrays.equals(empty, RamblerFlagRuntime.withMuseStatsFeature(empty)));
+        byte[] malformed = new byte[]{0x12, 0x01, 0x00}; // field 2 instead of field 1
+        assertTrue(Arrays.equals(malformed, RamblerFlagRuntime.withMuseStatsFeature(malformed)));
+
+        // Processor params without field 8 gets MuseStatsConfig with word_limit = 500.
+        byte[] emptyParams = new byte[0];
+        byte[] patchedParams = (byte[]) RamblerFlagRuntime.applyFlagByName(
+                null, RamblerFlagRuntime.INPUT_ACTIONS_PROCESSOR_PARAMS_FLAG, emptyParams);
+        assertTrue(patchedParams.length > 0);
+        // Second pass must be idempotent because word_limit > 0 is now present.
+        assertTrue(Arrays.equals(
+                patchedParams, RamblerFlagRuntime.withMuseStatsWordLimit(patchedParams)));
+        // Existing field 8 with word_limit = 0 gets merged with word_limit = 500, and second pass is idempotent.
+        byte[] zeroLimitParams = new byte[]{0x42, 0x03, (byte) 0x88, 0x01, 0x00}; // 8: { 17: 0 }
+        byte[] mergedParams = RamblerFlagRuntime.withMuseStatsWordLimit(zeroLimitParams);
+        assertTrue(mergedParams.length > zeroLimitParams.length);
+        assertTrue(Arrays.equals(
+                mergedParams, RamblerFlagRuntime.withMuseStatsWordLimit(mergedParams)));
+    }
+
+    @SuppressWarnings("unused")
+    public enum FakeFlagLayer {
+        DEFAULT(0),
+        PHENOTYPE(1),
+        OVERRIDE(4);
+
+        public final int slot;
+
+        FakeFlagLayer(int slot) {
+            this.slot = slot;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeFlagEditor {
+        public void setBool(String flagName, boolean value) {
+            if (FakeFlagManager.targetFlag != null
+                    && flagName.equals(FakeFlagManager.targetFlag.flagName)) {
+                FakeFlagManager.targetFlag.setNativeOverride(Boolean.valueOf(value));
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeFlagManager {
+        static FakeLayeredOkiFlag targetFlag;
+
+        static void reset() {
+            targetFlag = null;
+        }
+
+        public static FakeFlagEditor editor(FakeFlagLayer layer) {
+            return new FakeFlagEditor();
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeLayeredOkiFlag {
+        private static final FakeFlagLayer[] LAYERS = FakeFlagLayer.values();
+        final String flagName;
+        final Object[] layers = new Object[7];
+        boolean[] ignored;
+        Object resolved;
+        int notifyCount;
+
+        FakeLayeredOkiFlag(String flagName, Object defaultValue) {
+            this.flagName = flagName;
+            this.layers[FakeFlagLayer.DEFAULT.slot] = defaultValue;
+            this.resolved = defaultValue;
+        }
+
+        void setNativeOverride(Boolean value) {
+            this.layers[FakeFlagLayer.OVERRIDE.slot] = value;
+            if (recompute()) {
+                notifyListeners();
+            }
+        }
+
+        boolean recompute() {
+            Object raw = layers[FakeFlagLayer.OVERRIDE.slot] != null
+                    ? layers[FakeFlagLayer.OVERRIDE.slot]
+                    : layers[FakeFlagLayer.DEFAULT.slot];
+            Object next = RamblerFlagRuntime.applyResolvedFlag(this, raw);
+            boolean changed = resolved == null ? next != null : !resolved.equals(next);
+            resolved = next;
+            return changed;
+        }
+
+        void notifyListeners() {
+            notifyCount++;
         }
     }
 
