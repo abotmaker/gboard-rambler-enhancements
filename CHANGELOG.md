@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0-dev.1...v2.0.0-dev.2) (2026-12-06)
+
+### ✨ Improvements
+
+* **Gboard - Target Picker Cleanup:** Remove the experimental `18.8.0.1022711984-beta-arm64-v8a` target so Morphe Manager's APK picker lists only verified release builds (`18.8.3.1022711984-release-arm64-v8a` Recommended and `18.5.4.993608717-release-arm64-v8a`)
+
 ## [2.0.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v1.3.10...v2.0.0-dev.1) (2026-12-06)
 
 ### ✨ New Features
