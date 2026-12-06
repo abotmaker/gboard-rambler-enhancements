@@ -397,6 +397,117 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
+    public void commitWaveformAnimationUsesChosenColorAndResetsCleanly() {
+        // 1. Verify HexDotScopeSimulation commit sweep preserves chosen color (e.g. Coral #FF614F)
+        //    with zero foreign green tint, produces upward lift + bloom, and honors reduceMotion.
+        HexDotScopeSimulation sim = new HexDotScopeSimulation();
+        sim.configureForBounds(600, 120, 2.0f, 3.0f);
+        for (int i = 0; i < 30; i++) {
+            sim.advance(1.0f / 60.0f, HexDotScopeSimulation.Stage.PROCESSING, true, -80.0f, false);
+        }
+        HexDotScopeRenderer renderer = new HexDotScopeRenderer();
+        android.graphics.Rect bounds = new android.graphics.Rect(0, 0, 600, 120);
+        RamblerWaveformSettings.SettingsSnapshot coralSnapshot =
+                new RamblerWaveformSettings.SettingsSnapshot(
+                        RamblerWaveformSettings.LISTENING_HEX_DOT_SCOPE,
+                        RamblerWaveformSettings.PROCESSING_FLOW,
+                        "#FF614F",
+                        "#FF614F",
+                        RamblerWaveformSettings.GLOW_LOOK_STRIP,
+                        3.0f,
+                        1.2f,
+                        1.0f);
+
+        RecordingCanvas preCommitCanvas = new RecordingCanvas();
+        renderer.draw(preCommitCanvas, bounds, 2.0f, 16.0f, 24.0f, 24.0f, 20.0f,
+                true, Color.parseColor("#4285F4"), coralSnapshot, sim, 1.0f);
+
+        sim.triggerCommitPulse();
+        for (int i = 0; i < 5; i++) {
+            sim.advance(1.0f / 60.0f, HexDotScopeSimulation.Stage.DONE, true, -80.0f, false);
+        }
+        assertTrue(sim.isCommitPulseActive());
+        assertTrue("Expected positive commit bloom mid-sweep", sim.getCommitBloom() > 0.5f);
+        assertTrue("Expected upward commit lift mid-sweep", sim.getCommitLiftDp() < -2.0f);
+
+        RecordingCanvas commitCanvas = new RecordingCanvas();
+        renderer.draw(commitCanvas, bounds, 2.0f, 16.0f, 24.0f, 24.0f, 20.0f,
+                true, Color.parseColor("#4285F4"), coralSnapshot, sim, 1.0f);
+        assertTrue("Commit animation should render dots", commitCanvas.circleCount > 40);
+        assertTrue("Commit animation should keep chosen coral hue", commitCanvas.redDominantDots > 40);
+        assertEquals("Commit animation must not inject foreign green tint",
+                0, commitCanvas.greenDominantDots);
+        assertTrue("Commit animation should lift average dot Y upward",
+                commitCanvas.averageY() < preCommitCanvas.averageY() - 2.0f);
+
+        // Verify reduceMotion disables vertical lift while keeping commit bloom.
+        sim.advance(1.0f / 60.0f, HexDotScopeSimulation.Stage.DONE, true, -80.0f, true);
+        assertEquals(0.0f, sim.getCommitLiftDp(), 1e-4f);
+
+        // 2. Verify RamblerWaveformRuntime arms commit via Productivity Tools hook and resets on
+        //    onVoiceStart / onVoiceAbort.
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        RamblerDynamicConfig.DRAWABLE_SHADER_FIELD = "renamedShader";
+        RamblerDynamicConfig.DRAWABLE_CORNER_RADIUS_FIELD = "renamedRadius";
+        RamblerDynamicConfig.SHADER_PROCESSING_FIELD = "renamedProc";
+        RamblerDynamicConfig.SHADER_COLLAPSING_FIELD = "renamedCollapse";
+        RamblerDynamicConfig.SHADER_EXIT_FADE_FIELD = "renamedFade";
+        RamblerDynamicConfig.SHADER_GLOBAL_ALPHA_FIELD = "renamedAlpha";
+
+        Context context = RuntimeEnvironment.getApplication();
+        FrameLayout header = new FrameLayout(context);
+        header.layout(0, 0, 1080, 144);
+        RenamedRamblerDrawable drawable = new RenamedRamblerDrawable();
+        drawable.setBounds(0, 0, 1080, 144);
+
+        RamblerWaveformRuntime.onAttach(header, drawable);
+        RamblerWaveformRuntime.setSnapshotOverrideForTesting(coralSnapshot);
+        Canvas drawCanvas = new Canvas(Bitmap.createBitmap(1080, 144, Bitmap.Config.ARGB_8888));
+
+        drawable.renamedShader.renamedProc = true;
+        assertTrue(RamblerWaveformRuntime.maybeDraw(drawable, drawCanvas));
+        assertFalse(RamblerWaveformRuntime.isCommitActiveForTesting(drawable));
+
+        RamblerWaveformRuntime.onDictationCommitted();
+        drawable.renamedShader.renamedFade = true;
+        drawable.renamedShader.renamedAlpha = 0.7f;
+        assertTrue(RamblerWaveformRuntime.maybeDraw(drawable, drawCanvas));
+        assertTrue(RamblerWaveformRuntime.isCommitActiveForTesting(drawable));
+
+        RamblerWaveformRuntime.onVoiceStart();
+        drawable.renamedShader.renamedProc = false;
+        drawable.renamedShader.renamedFade = false;
+        drawable.renamedShader.renamedAlpha = 1.0f;
+        assertTrue(RamblerWaveformRuntime.maybeDraw(drawable, drawCanvas));
+        assertFalse(RamblerWaveformRuntime.isCommitActiveForTesting(drawable));
+
+        // 3. Verify standalone Waveform mode (without Productivity Tools) triggers commit on
+        //    processing -> exitFade, but NOT on listening cancel (collapsing without processing).
+        RamblerWaveformRuntime.clearForTesting();
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = false;
+        RamblerWaveformRuntime.setSnapshotOverrideForTesting(coralSnapshot);
+        RenamedRamblerDrawable standalone = new RenamedRamblerDrawable();
+        standalone.setBounds(0, 0, 1080, 144);
+        RamblerWaveformRuntime.onAttach(header, standalone);
+
+        // Cancel from listening: collapsing=true, processing=false -> must NOT trigger commit.
+        assertTrue(RamblerWaveformRuntime.maybeDraw(standalone, drawCanvas));
+        standalone.renamedShader.renamedCollapse = true;
+        assertTrue(RamblerWaveformRuntime.maybeDraw(standalone, drawCanvas));
+        assertFalse(RamblerWaveformRuntime.isCommitActiveForTesting(standalone));
+
+        // Commit from processing: processing=true -> exitFade=true -> MUST trigger commit.
+        standalone.renamedShader.renamedCollapse = false;
+        standalone.renamedShader.renamedProc = true;
+        assertTrue(RamblerWaveformRuntime.maybeDraw(standalone, drawCanvas));
+        assertFalse(RamblerWaveformRuntime.isCommitActiveForTesting(standalone));
+        standalone.renamedShader.renamedFade = true;
+        standalone.renamedShader.renamedAlpha = 0.8f;
+        assertTrue(RamblerWaveformRuntime.maybeDraw(standalone, drawCanvas));
+        assertTrue(RamblerWaveformRuntime.isCommitActiveForTesting(standalone));
+    }
+
+    @Test
     public void flagRuntimeGatesBySelectedFeatureAndRefreshesLive() {
         FakeOkiFlag surroundingLimit = new FakeOkiFlag(
                 RamblerFlagRuntime.SURROUNDING_TEXT_LIMIT_FLAG, Long.valueOf(1000L));
@@ -2297,6 +2408,12 @@ public final class RamblerEnhancementsTest {
         int circleCount;
         int clipCount;
         int greenDominantDots;
+        int redDominantDots;
+        double sumY;
+
+        float averageY() {
+            return circleCount > 0 ? (float) (sumY / circleCount) : 0.0f;
+        }
 
         @Override
         public boolean clipPath(android.graphics.Path path) {
@@ -2312,11 +2429,15 @@ public final class RamblerEnhancementsTest {
             int color = paint.getColor();
             if (Color.alpha(color) > 0) {
                 circleCount++;
+                sumY += cy;
                 int r = Color.red(color);
                 int g = Color.green(color);
                 int b = Color.blue(color);
                 if (g > r && g > b) {
                     greenDominantDots++;
+                }
+                if (r > g && r > b) {
+                    redDominantDots++;
                 }
             }
         }

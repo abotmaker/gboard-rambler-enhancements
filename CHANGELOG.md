@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.10-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v1.3.9...v1.3.10-dev.1) (2026-12-06)
+
+### ✨ Improvements
+
+* **Gboard - Waveform Animation:** Add a subtle same-color outward sweep and upward lift when dictated text commits (preserves your chosen waveform color, honors Reduce Motion, stays quiet on cancel, and adds 0 ms delay)
+
 ## [1.3.9](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v1.3.8...v1.3.9) (2026-12-05)
 
 ### ✨ New Features
