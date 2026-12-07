@@ -945,6 +945,57 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
+    public void stripTrailingPeriodSupportsCjkAndMultilingualFullStops() {
+        // Chinese & Japanese ideographic / fullwidth / halfwidth full stops.
+        assertEquals("你好世界", RamblerTextPipeline.stripTrailingPeriod("你好世界\u3002"));
+        assertEquals("你好世界 ", RamblerTextPipeline.stripTrailingPeriod("你好世界\u3002 "));
+        assertEquals("你好世界\u3000", RamblerTextPipeline.stripTrailingPeriod("你好世界\u3002\u3000"));
+        assertEquals("今日の天気です", RamblerTextPipeline.stripTrailingPeriod("今日の天気です\u3002"));
+        assertEquals("テスト", RamblerTextPipeline.stripTrailingPeriod("テスト\uFF0E"));
+        assertEquals("ﾃｽﾄ", RamblerTextPipeline.stripTrailingPeriod("ﾃｽﾄ\uFF61"));
+
+        // Devanagari danda (Hindi/Marathi/Bengali) & Urdu full stop.
+        assertEquals("नमस्ते दुनिया", RamblerTextPipeline.stripTrailingPeriod("नमस्ते दुनिया\u0964"));
+        assertEquals("سلام دنیا", RamblerTextPipeline.stripTrailingPeriod("سلام دنیا\u06D4"));
+
+        // Preserve standalone marks, repeated periods, ellipses, non-period CJK punctuation, and abbreviations.
+        assertEquals(".", RamblerTextPipeline.stripTrailingPeriod("."));
+        assertEquals("\u3002", RamblerTextPipeline.stripTrailingPeriod("\u3002"));
+        assertEquals("\uFF0E", RamblerTextPipeline.stripTrailingPeriod("\uFF0E"));
+        assertEquals("\u0964", RamblerTextPipeline.stripTrailingPeriod("\u0964"));
+        assertEquals("你好\u3002\u3002", RamblerTextPipeline.stripTrailingPeriod("你好\u3002\u3002"));
+        assertEquals("テスト\uFF0E\uFF0E", RamblerTextPipeline.stripTrailingPeriod("テスト\uFF0E\uFF0E"));
+        assertEquals("你好.\u3002", RamblerTextPipeline.stripTrailingPeriod("你好.\u3002"));
+        assertEquals("你好\u2026\u2026", RamblerTextPipeline.stripTrailingPeriod("你好\u2026\u2026"));
+        assertEquals("今日は\u2026", RamblerTextPipeline.stripTrailingPeriod("今日は\u2026"));
+        assertEquals("今日は\uFF1F", RamblerTextPipeline.stripTrailingPeriod("今日は\uFF1F"));
+        assertEquals("你好\uFF01", RamblerTextPipeline.stripTrailingPeriod("你好\uFF01"));
+        assertEquals("Dr.", RamblerTextPipeline.stripTrailingPeriod("Dr."));
+        assertEquals("e.g.", RamblerTextPipeline.stripTrailingPeriod("e.g."));
+
+        // End-to-end pipeline: global Strip trailing period + Search-bar auto-strip in Japanese & Chinese.
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        RamblerFlagRuntime.seedApplicationContext(context);
+
+        android.view.inputmethod.EditorInfo searchEditor = new android.view.inputmethod.EditorInfo();
+        searchEditor.packageName = "com.google.android.youtube";
+        searchEditor.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH;
+        searchEditor.inputType = android.text.InputType.TYPE_CLASS_TEXT;
+        assertEquals("東京 天気", RamblerTextPipeline.processCommitText(new FakePcn(searchEditor), "東京 天気\u3002"));
+        assertEquals("北京天气", RamblerTextPipeline.processCommitText(new FakePcn(searchEditor), "北京天气\u3002"));
+
+        RamblerEnhancementsSettings.writeStripTrailingPeriod(context, true);
+        android.view.inputmethod.EditorInfo chatEditor = new android.view.inputmethod.EditorInfo();
+        chatEditor.packageName = "com.whatsapp";
+        chatEditor.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NONE;
+        chatEditor.inputType = android.text.InputType.TYPE_CLASS_TEXT;
+        assertEquals("おはよう", RamblerTextPipeline.processCommitText(new FakePcn(chatEditor), "おはよう\u3002"));
+        assertEquals("好的", RamblerTextPipeline.processCommitText(new FakePcn(chatEditor), "好的\u3002"));
+    }
+
+    @Test
     public void perAppBehaviorOverridesRetryAndSessionDurationRefreshLiveFlags() {
         Context context = RuntimeEnvironment.getApplication();
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();

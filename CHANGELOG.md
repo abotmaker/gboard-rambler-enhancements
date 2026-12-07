@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0-dev.2...v2.0.0-dev.3) (2026-12-07)
+
+### 🐛 Bug Fixes
+
+* **Gboard - Strip Trailing Period:** Also remove Chinese and Japanese full stops (`。`, `．`, `｡`), Devanagari danda (`।`), and Urdu full stops (`۔`) across both Strip trailing period and Auto-strip period in search bars while preserving ellipses, standalone marks, and abbreviations (fixes [#2](https://github.com/abotmaker/gboard-rambler-enhancements/issues/2))
+
 ## [2.0.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0-dev.1...v2.0.0-dev.2) (2026-12-06)
 
 ### ✨ Improvements
