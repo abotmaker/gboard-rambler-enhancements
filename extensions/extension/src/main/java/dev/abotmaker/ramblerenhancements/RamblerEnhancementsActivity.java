@@ -969,7 +969,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             boolean soundsOn = RamblerEnhancementsSettings.readDictationSoundsEnabled(this);
             addToggleRow(
                     "Dictation sounds",
-                    "Play subtle cues when listening starts and when dictated text commits (silences Gboard's stock mic beep; silent on stop or empty results).",
+                    "Replace Gboard's stock mic beep with custom Start & Commit cues (turn off to keep Gboard's original sound; silent on stop or empty results).",
                     soundsOn,
                     checked -> {
                         RamblerEnhancementsSettings.writeDictationSoundsEnabled(this, checked);

@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.0-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0-dev.3...v2.0.0-dev.4) (2026-12-08)
+
+### 🐛 Bug Fixes
+
+* **Gboard - Dictation Sounds:** Make `RamblerDictationSounds` public so disabling Dictation sounds properly keeps Gboard's original mic beep instead of hitting a cross-package `IllegalAccessError` inside `VoiceSoundManager`, and clarify the Dictation sounds toggle description (fixes [#3](https://github.com/abotmaker/gboard-rambler-enhancements/issues/3))
+
 ## [2.0.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0-dev.2...v2.0.0-dev.3) (2026-12-07)
 
 ### 🐛 Bug Fixes

@@ -174,6 +174,36 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
+    public void smaliHookedClassesAndEntrypointsArePublic() throws Exception {
+        // Gboard's obfuscated classes live in the default package, so every class invoked directly
+        // from injected Smali bytecode MUST be public (otherwise ART throws IllegalAccessError).
+        Class<?>[] hookedClasses = {
+                RamblerDynamicConfig.class,
+                RamblerFlagRuntime.class,
+                RamblerContactsRuntime.class,
+                RamblerWaveformRuntime.class,
+                RamblerPreferenceLauncher.class,
+                RamblerCustomInstructionRules.class,
+                RamblerTextPipeline.class,
+                RamblerDictationStats.class,
+                RamblerDictationSounds.class,
+                RamblerToolbarAccessPoint.class,
+                RamblerSpacebarTrigger.class,
+                RamblerLearnedFixesTracker.class,
+                RamblerEnhancementsActivity.class
+        };
+        for (Class<?> cls : hookedClasses) {
+            assertTrue(
+                    "Smali-hooked class must be public: " + cls.getName(),
+                    java.lang.reflect.Modifier.isPublic(cls.getModifiers()));
+        }
+        java.lang.reflect.Method suppressMethod =
+                RamblerDictationSounds.class.getMethod("shouldSuppressStockVoiceSound");
+        assertTrue(java.lang.reflect.Modifier.isPublic(suppressMethod.getModifiers()));
+        assertTrue(java.lang.reflect.Modifier.isStatic(suppressMethod.getModifiers()));
+    }
+
+    @Test
     public void dictationSoundsRespectRingerModeHeadphonesAndFullLifecycle() {
         Application app = RuntimeEnvironment.getApplication();
         RamblerFlagRuntime.seedApplicationContext(app);
