@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.0-dev.5](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.4...v2.1.0-dev.5) (2026-12-09)
+
+### 🐛 Bug Fixes
+
+* With **Prefer native Indic script** on and a Hindi keyboard active, Rambler now selects the speech locale `hi-IN` when Gboard supports it. This lets a keyboard tagged `hi-Deva-IN` pass an accepted Hindi language tag to the recognizer.
+
 ## [2.1.0-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.3...v2.1.0-dev.4) (2026-12-09)
 
 ### 🐛 Bug Fixes
