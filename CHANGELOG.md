@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.0-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.3...v2.1.0-dev.4) (2026-12-09)
+
+### 🐛 Bug Fixes
+
+* **Prefer native Indic script** now also sends the script preference with online Rambler requests. It asks for Hindi in Devanagari and keeps English and French in Latin script for mixed-language dictation. Online instructions respect the **Disabled apps** list.
+
 ## [2.1.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.2...v2.1.0-dev.3) (2026-12-09)
 
 ### ✨ Improvements
