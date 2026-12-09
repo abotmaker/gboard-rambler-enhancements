@@ -129,6 +129,12 @@ internal data class SessionBundleTargets(
     val returnIndicesAndRegisters: List<Pair<Int, Int>>,
 )
 
+internal data class ScriptOutputTarget(
+    val method: MutableMethod,
+    val insertIndex: Int,
+    val templateRegister: Int,
+)
+
 internal data class ActivateHookTargets(
     val activateMethod: MutableMethod,
     val contextField: String,
@@ -714,6 +720,64 @@ internal object RamblerDynamicResolver {
             contextConstructor = ctor,
             contextParamIndex = 1, // p0 = this, p1 = Context
         )
+    }
+
+    fun resolveScriptOutputTarget(context: BytecodePatchContext): ScriptOutputTarget? {
+        val candidates = mutableListOf<Method>()
+        context.classDefForEach { cls ->
+            candidates += cls.methods.filter {
+                it.containsString("{HINGLISH_OVERRIDE_RULE}") &&
+                    it.containsString("{GIF_EXTENSION_CONTEXT}")
+            }
+        }
+        val original = candidates.singleOrNull() ?: return null
+        val method = context.mutableClassDefBy(original.definingClass).methods.singleOrNull {
+            it.name == original.name && it.parameterTypes == original.parameterTypes &&
+                it.returnType == original.returnType
+        } ?: return null
+        return resolveScriptOutputTarget(method)
+    }
+
+    internal fun resolveScriptOutputTarget(method: MutableMethod): ScriptOutputTarget? {
+        val instructions = method.implementation?.instructions ?: return null
+        fun stringAt(index: Int): String? =
+            ((instructions.getOrNull(index) as? ReferenceInstruction)?.reference as? StringReference)
+                ?.string
+
+        val index = instructions.indices.singleOrNull { stringAt(it) == "{HINGLISH_OVERRIDE_RULE}" }
+            ?: return null
+        if (stringAt(index - 3) != "{GIF_EXTENSION_CONTEXT}" ||
+            stringAt(index + 4) != "{CURRENT_TEXT}" ||
+            stringAt(index + 1)?.startsWith("\n3. Hinglish Override: ") != true
+        ) return null
+
+        fun replaceInvokeAt(index: Int): FiveRegisterInstruction? {
+            val instruction = instructions.getOrNull(index) ?: return null
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                ?: return null
+            if (instruction.opcode != Opcode.INVOKE_VIRTUAL ||
+                reference.definingClass != "Ljava/lang/String;" || reference.name != "replace" ||
+                reference.parameterTypes.map { it.toString() } !=
+                    listOf("Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;") ||
+                reference.returnType != "Ljava/lang/String;"
+            ) return null
+            return instruction as? FiveRegisterInstruction
+        }
+
+        val previousReplace = replaceInvokeAt(index - 2) ?: return null
+        val result = instructions[index - 1]
+        val nextReplace = replaceInvokeAt(index + 2) ?: return null
+        val templateRegister = (result as? OneRegisterInstruction)?.registerA ?: return null
+        if (result.opcode != Opcode.MOVE_RESULT_OBJECT || nextReplace.registerC != templateRegister ||
+            templateRegister == nextReplace.registerD || templateRegister == nextReplace.registerE ||
+            previousReplace.registerD != (instructions[index - 3] as? OneRegisterInstruction)?.registerA ||
+            nextReplace.registerD != (instructions[index] as? OneRegisterInstruction)?.registerA ||
+            nextReplace.registerE != (instructions[index + 1] as? OneRegisterInstruction)?.registerA
+        ) return null
+
+        // This is the intermediate template after screen-context selection and before any
+        // draft or preference text is interpolated. The original template stays intact for retries.
+        return ScriptOutputTarget(method, index, templateRegister)
     }
 
     fun resolveSessionBundleTargets(extensionClass: MutableClass): SessionBundleTargets {

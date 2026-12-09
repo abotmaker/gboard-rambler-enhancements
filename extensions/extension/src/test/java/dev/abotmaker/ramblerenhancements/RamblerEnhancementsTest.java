@@ -1122,6 +1122,49 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
+    public void scriptPreferenceChangesOnlyRecognizedStockPrompts() {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.seedApplicationContext(context);
+        String dictation = "<language_requirements>Existing rules.{HINGLISH_OVERRIDE_RULE}"
+                + "</language_requirements>{CURRENT_TEXT}";
+        String cleanup = "<system_role>\nYou are an AI text cleanup engine for Google Gboard.\n"
+                + "1. SCRIPT GATE: Enforce active keyboard script (transliterate Indic scripts to "
+                + "ASCII Latin; preserve valid foreign scripts without translation; "
+                + "recover/delete hallucinations).\n"
+                + "Strictly adhere to alphabets and writing scripts associated with "
+                + "{ENABLED_LANGUAGES}.\n"
+                + "   * Mandatory Indic Romanization (Anti-Gravity Gate): Romanize Indic speech.\n"
+                + "     - If input text already contains all latin characters, "
+                + "then NEVER revert Romanized Indic words back into native scripts!\n"
+                + "   * Case 1 (Indic to ASCII): Use Romanized Hindi.\n"
+                + "   * Case 2 (Romaji to Native): Keep Japanese.\n"
+                + "2. DISFLUENCIES AND FILLERS (PRIORITY 2)\n"
+                + "Remove disfluencies. {PERSONAL_DICTIONARY_BULLETS}";
+        assertEquals(dictation, RamblerScriptOutput.applyPreference(dictation));
+        assertEquals(cleanup, RamblerScriptOutput.applyPreference(cleanup));
+
+        assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, true));
+        String preferredDictation = RamblerScriptOutput.applyPreference(dictation);
+        assertTrue(preferredDictation.contains("write English words in Latin"));
+        assertTrue(preferredDictation.endsWith("</language_requirements>{CURRENT_TEXT}"));
+        assertFalse(preferredDictation.contains("{HINGLISH_OVERRIDE_RULE}"));
+        String preferredCleanup = RamblerScriptOutput.applyPreference(cleanup);
+        assertTrue(preferredCleanup.contains("आप कैसे हैं? I'll call tomorrow."));
+        assertTrue(preferredCleanup.contains("Case 2 (Romaji to Native): Keep Japanese."));
+        assertTrue(preferredCleanup.endsWith("Remove disfluencies. {PERSONAL_DICTIONARY_BULLETS}"));
+        assertFalse(preferredCleanup.contains("Mandatory Indic Romanization"));
+        assertFalse(preferredCleanup.contains("transliterate Indic scripts to ASCII Latin"));
+        assertFalse(preferredCleanup.contains("NEVER revert Romanized Indic words"));
+        assertFalse(preferredCleanup.contains("Indic to ASCII"));
+        String unknownCleanup = cleanup.replace("Case 1 (Indic to ASCII)", "New example");
+        assertEquals(unknownCleanup, RamblerScriptOutput.applyPreference(unknownCleanup));
+
+        assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, false));
+        assertEquals(dictation, RamblerScriptOutput.applyPreference(dictation));
+        assertEquals(cleanup, RamblerScriptOutput.applyPreference(cleanup));
+    }
+
+    @Test
     public void backupManagerRoundTripsAllSettingsCleanly() {
         Context context = RuntimeEnvironment.getApplication();
         RamblerWaveformSettings.preferencesOrNull(context).edit().clear().commit();
@@ -1176,6 +1219,7 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.writeAppendOnly(context, true);
         RamblerEnhancementsSettings.writeAutoParallelRetryEnabled(context, true);
         RamblerEnhancementsSettings.writeMaxSessionSeconds(context, 900);
+        RamblerEnhancementsSettings.writePreferNativeIndicScript(context, true);
         RamblerEnhancementsSettings.writeDictationHapticsEnabled(context, true);
         RamblerEnhancementsSettings.writeDictationSoundsEnabled(context, true);
         RamblerEnhancementsSettings.writeDictationSoundsStyle(
@@ -1219,6 +1263,7 @@ public final class RamblerEnhancementsTest {
         assertTrue(RamblerEnhancementsSettings.readAppendOnly(context));
         assertTrue(RamblerEnhancementsSettings.readAutoParallelRetryEnabled(context));
         assertEquals(900, RamblerEnhancementsSettings.readMaxSessionSeconds(context));
+        assertTrue(RamblerEnhancementsSettings.readPreferNativeIndicScript(context));
         assertTrue(RamblerEnhancementsSettings.readDictationHapticsEnabled(context));
         assertTrue(RamblerEnhancementsSettings.readDictationSoundsEnabled(context));
         assertEquals(RamblerEnhancementsSettings.SOUND_STYLE_WOOD,

@@ -98,6 +98,7 @@ internal class RamblerPatchRunState {
     var prefsTargets: PrefsTargets? = null
     var prefLaunchTargets: PreferenceLaunchTargets? = null
     var sessionBundleTargets: SessionBundleTargets? = null
+    var scriptOutputHooked: Boolean = false
     var activateHookTargets: ActivateHookTargets? = null
     var commitPipelineTargets: CommitPipelineTargets? = null
     var voiceLifecycleTargets: VoiceLifecycleTargets? = null
@@ -194,6 +195,11 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             val sessionBundle = RamblerDynamicResolver.resolveSessionBundleTargets(agentic.extensionClass)
             state.sessionBundleTargets = sessionBundle
             installPerAppCustomInstructionHook(sessionBundle)
+            val scriptOutput = RamblerDynamicResolver.resolveScriptOutputTarget(this)
+            if (scriptOutput != null) {
+                installScriptOutputHook(scriptOutput)
+                state.scriptOutputHooked = true
+            }
         }
 
         val needsActivateHook =
@@ -268,6 +274,17 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
 
         rewriteDynamicConfigClinit(state)
     }
+}
+
+internal fun installScriptOutputHook(target: ScriptOutputTarget) {
+    val register = "v${target.templateRegister}"
+    target.method.addInstructions(
+        target.insertIndex,
+        """
+        invoke-static/range {$register .. $register}, Ldev/abotmaker/ramblerenhancements/RamblerScriptOutput;->applyPreference(Ljava/lang/String;)Ljava/lang/String;
+        move-result-object $register
+        """.trimIndent(),
+    )
 }
 
 internal fun installExtensionActivateHook(targets: ActivateHookTargets) {
@@ -898,6 +915,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     // Selected feature gates
     putBool("FEATURE_WAVEFORM", RamblerFeature.WAVEFORM in state.selectedFeatures)
     putBool("FEATURE_CUSTOM_INSTRUCTIONS", RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures)
+    putBool("FEATURE_SCRIPT_OUTPUT", state.scriptOutputHooked)
     putBool("FEATURE_PERSONAL_DICTIONARY", RamblerFeature.PERSONAL_DICTIONARY in state.selectedFeatures)
     putBool("FEATURE_CONTACT_NAMES", RamblerFeature.CONTACT_NAMES in state.selectedFeatures)
     putBool("FEATURE_CURSOR_EDITING", RamblerFeature.CURSOR_EDITING in state.selectedFeatures)

@@ -111,6 +111,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(context));
             behavior.put("spacebarLongPressMode",
                     RamblerEnhancementsSettings.readSpacebarLongPressMode(context));
+            behavior.put("preferNativeIndicScript",
+                    RamblerEnhancementsSettings.readPreferNativeIndicScript(context));
             behavior.put("dictationHapticsEnabled",
                     RamblerEnhancementsSettings.readDictationHapticsEnabled(context));
             behavior.put("dictationSoundsEnabled",
@@ -352,6 +354,10 @@ public final class RamblerBackupManager {
                             behavior.optString(
                                     "spacebarLongPressMode",
                                     RamblerEnhancementsSettings.DEFAULT_SPACEBAR_LONG_PRESS_MODE));
+                }
+                if (behavior.has("preferNativeIndicScript")) {
+                    RamblerEnhancementsSettings.writePreferNativeIndicScript(
+                            context, behavior.optBoolean("preferNativeIndicScript", false));
                 }
                 if (behavior.has("dictationHapticsEnabled")) {
                     RamblerEnhancementsSettings.writeDictationHapticsEnabled(

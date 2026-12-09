@@ -228,6 +228,14 @@ final class RamblerSettingsCatalog {
                     "Fallback custom prompt applied in apps without a matching rule.",
                     "prompt style tone grammar system instruction template",
                     RamblerUiKit.IconType.INSTRUCTIONS));
+            if (RamblerDynamicConfig.FEATURE_SCRIPT_OUTPUT) {
+                items.add(new SettingSearchItem(
+                        "output_script", null, sec, secLabel,
+                        "Prefer native Indic script",
+                        "Rambler output script for on-device dictation.",
+                        "language Devanagari Hindi Bengali Hinglish romanization transliteration",
+                        RamblerUiKit.IconType.INSTRUCTIONS));
+            }
             items.add(new SettingSearchItem(
                     "app_rules", null, sec, secLabel,
                     "Per-app rules & behavior overrides",

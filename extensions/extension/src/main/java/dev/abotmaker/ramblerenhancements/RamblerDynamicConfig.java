@@ -13,6 +13,7 @@ public final class RamblerDynamicConfig {
     // Feature selection flags (rewritten in <clinit> by selected patches)
     public static boolean FEATURE_WAVEFORM = false;
     public static boolean FEATURE_CUSTOM_INSTRUCTIONS = false;
+    public static boolean FEATURE_SCRIPT_OUTPUT = false;
     public static boolean FEATURE_PERSONAL_DICTIONARY = false;
     public static boolean FEATURE_CONTACT_NAMES = false;
     public static boolean FEATURE_CURSOR_EDITING = false;

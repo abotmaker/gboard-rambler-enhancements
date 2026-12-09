@@ -1589,6 +1589,25 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         addGroupToParent(contentContainer, defGroup);
 
+        if (RamblerDynamicConfig.FEATURE_SCRIPT_OUTPUT) {
+            addSectionHeader(contentContainer, "Rambler output script");
+            LinearLayout scriptGroup = RamblerUiKit.createCardGroup(this, false);
+            addGroupToggleRow(
+                    scriptGroup,
+                    "output_script",
+                    "Prefer native Indic script",
+                    null,
+                    "Use scripts like Devanagari for on-device Indic dictation and keep English in Latin script.",
+                    RamblerEnhancementsSettings.readPreferNativeIndicScript(this),
+                    checked -> {
+                        if (!RamblerEnhancementsSettings.writePreferNativeIndicScript(this, checked)) {
+                            showToast("Couldn't save the output script preference.");
+                            refreshUiPreservingScroll();
+                        }
+                    });
+            addGroupToParent(contentContainer, scriptGroup);
+        }
+
         addSectionHeader(contentContainer, "Per-app rules & behavior overrides");
         LinearLayout appRulesGroup = RamblerUiKit.createCardGroup(this, false);
         for (RamblerCustomInstructionRules.Rule rule : rules) {
