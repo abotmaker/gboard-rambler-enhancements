@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.1...v2.1.0-dev.2) (2026-12-09)
+
+### ✨ Improvements
+
+* **Gboard - abotmaker patches Branding & Community Links:** Rebrand the Rambler voice typing section as "Rambler Enhancements (abotmaker patches)" with a single Open Hub button, crisp vector icons, and direct GitHub Issues & X (@akhileshutup) rows, mirrored by a new "abotmaker patches" subtitle and Community & support card in the Rambler Enhancements Hub
+* **Gboard - Rambler-Only Voice Typing Entry:** Show the Rambler Enhancements entry on Gboard's Voice typing screen only when Rambler dictation is selected, hiding it automatically when switching to Standard dictation
+* **Gboard - GboardWu Patches Top Section:** Inject a dedicated "Rambler Enhancements (abotmaker patches)" section at the very top of the GboardWu Patches screen, styled to match the host palette and installed patch-order independently at app startup
+
+### 🐛 Bug Fixes
+
+* **Gboard - Starter Template Editors:** Fix rule names, voice snippet triggers, and per-language tags not auto-updating when switching starter templates, preserve user-typed custom values, and track the active template chip correctly across Default instruction, Per-App Rule, Per-Language Rule, and Snippet editors
+
 ## [2.1.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0...v2.1.0-dev.1) (2026-12-09)
 
 ### ✨ Improvements
