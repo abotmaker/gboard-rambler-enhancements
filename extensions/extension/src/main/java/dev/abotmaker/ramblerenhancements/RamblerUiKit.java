@@ -61,7 +61,9 @@ final class RamblerUiKit {
         CHEVRON,
         CLEAR,
         EXPAND_DOWN,
-        EXPAND_UP
+        EXPAND_UP,
+        GITHUB,
+        X_SOCIAL
     }
 
     interface IntSelectionConsumer {
@@ -121,10 +123,18 @@ final class RamblerUiKit {
      * Configures edge-to-edge system bars, hides the legacy ActionBar, and returns a clean
      * Material 3 top bar + ScrollView scaffold with WindowInsets handling.
      */
+    static TopBarScaffold createEdgeToEdgeScaffold(
+            Activity activity,
+            String title,
+            Runnable onNavigateUp) {
+        return createEdgeToEdgeScaffold(activity, title, null, onNavigateUp);
+    }
+
     @SuppressWarnings("deprecation")
     static TopBarScaffold createEdgeToEdgeScaffold(
             Activity activity,
             String title,
+            String subtitle,
             Runnable onNavigateUp) {
         try {
             activity.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -211,10 +221,32 @@ final class RamblerUiKit {
         titleView.setTextColor(pal.primary);
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        titleLp.leftMargin = dp(activity, 8);
-        barInner.addView(titleView, titleLp);
+
+        if (subtitle != null && !subtitle.trim().isEmpty()) {
+            LinearLayout titleStack = new LinearLayout(activity);
+            titleStack.setOrientation(LinearLayout.VERTICAL);
+            titleStack.addView(titleView);
+
+            TextView subtitleView = new TextView(activity);
+            subtitleView.setTag("topbar_subtitle");
+            subtitleView.setText(subtitle.trim());
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            subtitleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            subtitleView.setTextColor(pal.accent);
+            subtitleView.setSingleLine(true);
+            subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+            titleStack.addView(subtitleView);
+
+            LinearLayout.LayoutParams stackLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            stackLp.leftMargin = dp(activity, 8);
+            barInner.addView(titleStack, stackLp);
+        } else {
+            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+            titleLp.leftMargin = dp(activity, 8);
+            barInner.addView(titleView, titleLp);
+        }
 
         topBar.addView(barInner, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -680,9 +712,10 @@ final class RamblerUiKit {
     }
 
     /**
-     * Adds a compact "Starter templates" chip strip into any dialog or form container.
+     * Adds a compact "Starter templates" chip strip into any dialog or form container,
+     * with clear active/inactive visual state matching {@link InlineChipGroup}.
      */
-    static View addStarterTemplateStrip(
+    static TemplateChipStrip addStarterTemplateStrip(
             Context context,
             LinearLayout parent,
             String headerText,
@@ -703,26 +736,32 @@ final class RamblerUiKit {
         wrap.addView(header, hLp);
 
         FlowRowLayout flow = new FlowRowLayout(context, dp(context, 7), dp(context, 7));
-        for (TemplateChip template : templates) {
+        TextView[] chipViews = new TextView[templates.size()];
+        String[] labels = new String[templates.size()];
+        TemplateChipStrip strip = new TemplateChipStrip(context, wrap, labels, chipViews, pal);
+
+        for (int i = 0; i < templates.size(); i++) {
+            final TemplateChip template = templates.get(i);
             TextView chip = new TextView(context);
             chip.setText(template.label);
             chip.setSingleLine(true);
             chip.setGravity(Gravity.CENTER);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            chip.setTypeface(Typeface.DEFAULT_BOLD);
-            chip.setTextColor(pal.accent);
             chip.setPadding(dp(context, 12), dp(context, 7), dp(context, 12), dp(context, 7));
-            chip.setMinimumHeight(dp(context, 34));
-            chip.setBackground(pillBackground(context, pal.selected, pal.stroke, 1, pal.pressed));
+            chip.setMinimumHeight(dp(context, 36));
             chip.setClickable(true);
             chip.setFocusable(true);
             chip.setOnClickListener(v -> {
+                strip.setSelectedLabel(template.label);
                 if (onPicked != null) {
                     onPicked.onTemplatePicked(template);
                 }
             });
+            labels[i] = template.label;
+            chipViews[i] = chip;
             flow.addView(chip);
         }
+        strip.applyVisuals();
         wrap.addView(flow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -731,7 +770,60 @@ final class RamblerUiKit {
         wrapLp.topMargin = dp(context, 8);
         wrapLp.bottomMargin = dp(context, 4);
         parent.addView(wrap, wrapLp);
-        return wrap;
+        return strip;
+    }
+
+    static final class TemplateChipStrip {
+        final LinearLayout view;
+        private final Context context;
+        private final String[] labels;
+        private final TextView[] chips;
+        private final RamblerWaveformDialogs.Palette pal;
+        private String selectedLabel;
+
+        TemplateChipStrip(
+                Context context,
+                LinearLayout view,
+                String[] labels,
+                TextView[] chips,
+                RamblerWaveformDialogs.Palette pal) {
+            this.context = context;
+            this.view = view;
+            this.labels = labels;
+            this.chips = chips;
+            this.pal = pal;
+        }
+
+        String getSelectedLabel() {
+            return selectedLabel;
+        }
+
+        void setSelectedLabel(String label) {
+            this.selectedLabel = label;
+            applyVisuals();
+        }
+
+        void clearSelection() {
+            if (selectedLabel != null) {
+                selectedLabel = null;
+                applyVisuals();
+            }
+        }
+
+        void applyVisuals() {
+            for (int i = 0; i < labels.length; i++) {
+                boolean active = selectedLabel != null && selectedLabel.equals(labels[i]);
+                chips[i].setSelected(active);
+                chips[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                chips[i].setTextColor(active ? pal.accent : pal.primary);
+                chips[i].setBackground(pillBackground(
+                        context,
+                        active ? pal.selected : pal.surfaceAlt,
+                        active ? pal.accent : pal.stroke,
+                        1,
+                        pal.pressed));
+            }
+        }
     }
 
     interface TemplateChipConsumer {
@@ -1196,6 +1288,26 @@ final class RamblerUiKit {
                 case EXPAND_UP: {
                     canvas.drawLine(ox + s * 0.24f, oy + s * 0.62f, ox + s * 0.50f, oy + s * 0.36f, paint);
                     canvas.drawLine(ox + s * 0.50f, oy + s * 0.36f, ox + s * 0.76f, oy + s * 0.62f, paint);
+                    break;
+                }
+                case GITHUB: {
+                    // Clean issue / GitHub-style circle with centered dot (GitHub Issues mark)
+                    float cx = ox + s * 0.50f;
+                    float cy = oy + s * 0.50f;
+                    canvas.drawCircle(cx, cy, s * 0.36f, paint);
+                    canvas.drawCircle(cx, cy, s * 0.10f, fillPaint);
+                    break;
+                }
+                case X_SOCIAL: {
+                    // Crisp X social glyph matching the official X brand proportions
+                    path.reset();
+                    path.moveTo(ox + s * 0.14f, oy + s * 0.14f);
+                    path.lineTo(ox + s * 0.36f, oy + s * 0.14f);
+                    path.lineTo(ox + s * 0.86f, oy + s * 0.86f);
+                    path.lineTo(ox + s * 0.64f, oy + s * 0.86f);
+                    path.close();
+                    canvas.drawPath(path, paint);
+                    canvas.drawLine(ox + s * 0.84f, oy + s * 0.14f, ox + s * 0.16f, oy + s * 0.86f, paint);
                     break;
                 }
             }

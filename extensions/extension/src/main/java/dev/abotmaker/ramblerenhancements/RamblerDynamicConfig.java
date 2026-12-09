@@ -71,6 +71,8 @@ public final class RamblerDynamicConfig {
     // AndroidX Preference (Landroidx/preference/Preference;)
     public static String PREF_CONTEXT_FIELD = "j";
     public static String PREF_INTENT_FIELD = "s";
+    public static String PREF_KEY_FIELD = "r";
+    public static String PREF_SET_VISIBLE_METHOD = "W";
 
     // AgenticDictationExtension fields for per-app custom instructions (fhv in Gboard 18.5.4)
     public static String AGENTIC_CONTEXT_FIELD = "b";

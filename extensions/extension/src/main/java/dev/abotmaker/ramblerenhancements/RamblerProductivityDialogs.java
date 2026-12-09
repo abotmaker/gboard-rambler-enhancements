@@ -108,7 +108,9 @@ final class RamblerProductivityDialogs {
         snippetTemplates.add(new RamblerUiKit.TemplateChip("Calendar link", "my calendar|https://cal.com/yourname"));
         snippetTemplates.add(new RamblerUiKit.TemplateChip("Sign-off", "email sign off|Best regards,\nYour Name"));
         snippetTemplates.add(new RamblerUiKit.TemplateChip("Address", "my address|123 Main St, City, ST 12345"));
-        RamblerUiKit.addStarterTemplateStrip(
+        final String[] lastAutoFilledTrigger = {null};
+        final boolean[] syncingSnippetTemplate = {false};
+        RamblerUiKit.TemplateChipStrip snippetTemplateStrip = RamblerUiKit.addStarterTemplateStrip(
                 activity,
                 container,
                 "Starter templates",
@@ -117,11 +119,62 @@ final class RamblerProductivityDialogs {
                     int sep = chip.value.indexOf('|');
                     String trig = sep >= 0 ? chip.value.substring(0, sep) : "";
                     String exp = sep >= 0 ? chip.value.substring(sep + 1) : chip.value;
-                    triggerInput.setText(trig);
-                    triggerInput.setSelection(trig.length());
-                    expansionInput.setText(exp);
-                    expansionInput.setSelection(exp.length());
+                    syncingSnippetTemplate[0] = true;
+                    try {
+                        String currentTrig = triggerInput.getText() == null
+                                ? ""
+                                : triggerInput.getText().toString().trim();
+                        if (shouldAutoFillSnippetTrigger(
+                                currentTrig, lastAutoFilledTrigger[0], snippetTemplates)) {
+                            triggerInput.setText(trig);
+                            triggerInput.setSelection(trig.length());
+                            lastAutoFilledTrigger[0] = trig;
+                        }
+                        expansionInput.setText(exp);
+                        expansionInput.setSelection(exp.length());
+                    } finally {
+                        syncingSnippetTemplate[0] = false;
+                    }
                 });
+        syncMatchingSnippetTemplateSelection(
+                snippetTemplateStrip, snippetTemplates, expansionInput.getText());
+        triggerInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!syncingSnippetTemplate[0]) {
+                    String edited = s == null ? "" : s.toString().trim();
+                    if (lastAutoFilledTrigger[0] != null
+                            && !lastAutoFilledTrigger[0].equalsIgnoreCase(edited)) {
+                        lastAutoFilledTrigger[0] = null;
+                    }
+                }
+            }
+        });
+        expansionInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!syncingSnippetTemplate[0]) {
+                    syncMatchingSnippetTemplateSelection(
+                            snippetTemplateStrip, snippetTemplates, s);
+                }
+            }
+        });
 
         CheckBox enabledBox = new CheckBox(activity);
         enabledBox.setText("Enabled");
@@ -937,6 +990,44 @@ final class RamblerProductivityDialogs {
         } catch (Throwable ignored) {
             // Safe no-op in headless tests.
         }
+    }
+
+    private static boolean shouldAutoFillSnippetTrigger(
+            String currentTrigger,
+            String lastAutoFilledTrigger,
+            List<RamblerUiKit.TemplateChip> templates) {
+        if (currentTrigger == null || currentTrigger.isEmpty()) {
+            return true;
+        }
+        if (lastAutoFilledTrigger != null && currentTrigger.equalsIgnoreCase(lastAutoFilledTrigger)) {
+            return true;
+        }
+        for (RamblerUiKit.TemplateChip template : templates) {
+            int sep = template.value.indexOf('|');
+            if (sep > 0) {
+                String presetTrig = template.value.substring(0, sep);
+                if (currentTrigger.equalsIgnoreCase(presetTrig)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void syncMatchingSnippetTemplateSelection(
+            RamblerUiKit.TemplateChipStrip strip,
+            List<RamblerUiKit.TemplateChip> templates,
+            CharSequence currentExpansionSeq) {
+        String exp = currentExpansionSeq == null ? "" : currentExpansionSeq.toString();
+        for (RamblerUiKit.TemplateChip template : templates) {
+            int sep = template.value.indexOf('|');
+            String presetExp = sep >= 0 ? template.value.substring(sep + 1) : template.value;
+            if (exp.equals(presetExp)) {
+                strip.setSelectedLabel(template.label);
+                return;
+            }
+        }
+        strip.clearSelection();
     }
 
     private static TextView makeFieldLabel(

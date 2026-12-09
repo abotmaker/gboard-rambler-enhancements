@@ -153,6 +153,10 @@ public final class RamblerEnhancementsActivity extends Activity {
             "Toggle"
     };
 
+    static final String GITHUB_ISSUES_URL =
+            "https://github.com/abotmaker/gboard-rambler-enhancements/issues";
+    static final String X_PROFILE_URL = "https://x.com/akhileshutup";
+    static final String HUB_SUBTITLE = "abotmaker patches";
     public static final String EXTRA_SECTION = "section";
     public static final String EXTRA_HIGHLIGHT_KEY = "highlight_key";
     public static final String EXTRA_FALLBACK_HIGHLIGHT_KEY = "fallback_highlight_key";
@@ -234,7 +238,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         setTitle(pageTitle);
 
         RamblerUiKit.TopBarScaffold scaffold = RamblerUiKit.createEdgeToEdgeScaffold(
-                this, pageTitle, this::finish);
+                this, pageTitle, activeSection == null ? HUB_SUBTITLE : null, this::finish);
         scrollView = scaffold.scrollView;
         contentContainer = scaffold.contentContainer;
         setContentView(scaffold.root);
@@ -839,6 +843,27 @@ public final class RamblerEnhancementsActivity extends Activity {
                 () -> openSection(SECTION_BACKUP));
         addGroupToParent(hubBodyContainer, group3);
 
+        // Group 4: Community & support (GitHub Issues & X follow)
+        addSectionHeader(hubBodyContainer, "Community & support");
+        LinearLayout group4 = RamblerUiKit.createCardGroup(this, false);
+        LinearLayout githubRow = addHubCategoryRow(
+                group4,
+                RamblerUiKit.IconType.GITHUB,
+                "Issues & feedback on GitHub",
+                "Report bugs, request features, or browse releases.",
+                "GitHub",
+                () -> openExternalUrl(GITHUB_ISSUES_URL));
+        githubRow.setTag("hub_github_issues_row");
+        LinearLayout xRow = addHubCategoryRow(
+                group4,
+                RamblerUiKit.IconType.X_SOCIAL,
+                "Want to pay?",
+                "Pay me by following on X (@akhileshutup)",
+                "@akhileshutup",
+                () -> openExternalUrl(X_PROFILE_URL));
+        xRow.setTag("hub_x_follow_row");
+        addGroupToParent(hubBodyContainer, group4);
+
         // Credits footer
         TextView creditView = new TextView(this);
         creditView.setText(
@@ -1013,20 +1038,28 @@ public final class RamblerEnhancementsActivity extends Activity {
         Runnable applySandboxInputMode = () -> {
             int sel = sandboxInput.getSelectionEnd();
             if (sandboxSearchMode) {
+                String currentText = sandboxInput.getText() == null
+                        ? ""
+                        : sandboxInput.getText().toString();
+                if (currentText.indexOf('\n') >= 0 || currentText.indexOf('\r') >= 0) {
+                    String flattened = currentText.replaceAll("[\\r\\n]+", " ").trim();
+                    sandboxInput.setText(flattened);
+                    sel = Math.min(Math.max(0, sel), flattened.length());
+                }
+                sandboxInput.setInputType(
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                 sandboxInput.setSingleLine(true);
                 sandboxInput.setMinLines(1);
                 sandboxInput.setMaxLines(1);
-                sandboxInput.setInputType(
-                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                 sandboxInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
                 sandboxInput.setHint("Search bar mode (IME_ACTION_SEARCH) — dictate to test auto-search…");
             } else {
                 sandboxInput.setSingleLine(false);
-                sandboxInput.setMinLines(2);
-                sandboxInput.setMaxLines(5);
                 sandboxInput.setInputType(InputType.TYPE_CLASS_TEXT
                         | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                         | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                sandboxInput.setMinLines(2);
+                sandboxInput.setMaxLines(5);
                 sandboxInput.setImeOptions(EditorInfo.IME_ACTION_NONE);
                 sandboxInput.setHint("Tap here, then dictate with Rambler…");
             }
@@ -1159,7 +1192,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         return card;
     }
 
-    private void addHubCategoryRow(
+    private LinearLayout addHubCategoryRow(
             LinearLayout group,
             RamblerUiKit.IconType iconType,
             String title,
@@ -1233,6 +1266,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         card.addView(chevron, chevLp);
 
         group.addView(card, matchWrap());
+        return card;
     }
 
     // =========================================================================
@@ -1742,15 +1776,48 @@ public final class RamblerEnhancementsActivity extends Activity {
         templates.add(new RamblerUiKit.TemplateChip(
                 "British English",
                 "Use British English spelling (colour, organise, realise) and natural UK phrasing."));
-        RamblerUiKit.addStarterTemplateStrip(
+        final boolean[] syncingDefaultTemplate = {false};
+        RamblerUiKit.TemplateChipStrip defaultStrip = RamblerUiKit.addStarterTemplateStrip(
                 this,
                 container,
                 "Starter templates",
                 templates,
                 chip -> {
-                    input.setText(chip.value);
-                    input.setSelection(chip.value.length());
+                    syncingDefaultTemplate[0] = true;
+                    try {
+                        input.setText(chip.value);
+                        input.setSelection(chip.value.length());
+                    } finally {
+                        syncingDefaultTemplate[0] = false;
+                    }
                 });
+        Runnable syncDefaultStrip = () -> {
+            String cur = input.getText() == null ? "" : input.getText().toString().trim();
+            for (RamblerUiKit.TemplateChip template : templates) {
+                if (cur.equals(template.value)) {
+                    defaultStrip.setSelectedLabel(template.label);
+                    return;
+                }
+            }
+            defaultStrip.clearSelection();
+        };
+        syncDefaultStrip.run();
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!syncingDefaultTemplate[0]) {
+                    syncDefaultStrip.run();
+                }
+            }
+        });
 
         new AlertDialog.Builder(this)
                 .setTitle("Default custom instruction")
@@ -2045,9 +2112,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                     }
                 });
         commitPreviewBtn.setTag("sound_style_commit_preview");
-        commitPreviewBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        commitPreviewBtn.setPadding(dp(11), dp(5), dp(11), dp(5));
-        commitPreviewBtn.setMinimumHeight(dp(32));
+        commitPreviewBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        commitPreviewBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+        commitPreviewBtn.setMinimumHeight(dp(36));
         topLine.addView(commitPreviewBtn);
         card.addView(topLine, matchWrap());
 
@@ -3237,9 +3304,24 @@ public final class RamblerEnhancementsActivity extends Activity {
                 }
                 if (SECTION_HISTORY_LIST.equals(activeSection) && activeHistoryListRefresher != null) {
                     activeHistoryListRefresher.run();
-                } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
-                        || SECTION_PRODUCTIVITY.equals(activeSection)) {
-                    refreshUiPreservingScroll();
+                } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)) {
+                    if (!RamblerCustomInstructionRules.readRules(this).isEmpty()
+                            || !RamblerCustomInstructionRules.readDisabledApps(this).isEmpty()) {
+                        refreshUiPreservingScroll();
+                    }
+                } else if (SECTION_PRODUCTIVITY.equals(activeSection)) {
+                    boolean hasScopedPackages = !RamblerEnhancementsSettings.readAutoSearchApps(this).isEmpty();
+                    if (!hasScopedPackages) {
+                        for (RamblerTextPipeline.ReplaceRule rule : RamblerTextPipeline.readReplaceRules(this)) {
+                            if (!rule.packages.isEmpty()) {
+                                hasScopedPackages = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (hasScopedPackages) {
+                        refreshUiPreservingScroll();
+                    }
                 }
             });
         });
@@ -3664,6 +3746,12 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void toastOnMain(String message) {
         mainHandler.post(() -> showToast(message));
+    }
+
+    private void openExternalUrl(String url) {
+        if (!RamblerPreferenceLauncher.openExternalUrl(this, url)) {
+            showToast("Unable to open link.");
+        }
     }
 
     private void showToast(String message) {

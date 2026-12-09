@@ -107,6 +107,19 @@ internal data class PreferenceLaunchTargets(
     val performClickMethod: MutableMethod,
     val contextField: String,
     val intentField: String,
+    val keyField: String = "r",
+    val setVisibleMethod: String = "W",
+)
+
+internal data class VoiceSettingsVisibilityTargets(
+    val voiceSettingsClass: MutableClass,
+    val selectorUpdateMethod: MutableMethod?,
+    val setupUnifiedLayoutMethod: MutableMethod?,
+)
+
+internal data class AppStartupTargets(
+    val ownerClass: MutableClass,
+    val onCreateMethod: MutableMethod,
 )
 
 internal data class SessionBundleTargets(
@@ -211,6 +224,13 @@ internal object RamblerDynamicResolver {
         "Lcom/google/android/apps/inputmethod/latin/preference/OverrideFlagPreference;"
     private const val VOICE_CORRECTION_LIST_FRAGMENT_TYPE =
         "Lcom/google/android/apps/inputmethod/latin/preference/VoiceCorrectionListFragment;"
+    private const val VOICE_SETTINGS_FRAGMENT_TYPE =
+        "Lcom/google/android/apps/inputmethod/latin/preference/VoiceSettingsFragment;"
+    private const val CUSTOM_SELECTOR_PREF_TYPE =
+        "Lcom/google/android/libraries/inputmethod/preferencewidgets/CustomSelectorWithWidgetPreference;"
+    private const val HILT_LATIN_APP_TYPE =
+        "Lcom/google/android/apps/inputmethod/latin/HiltLatinApp;"
+    private const val ANDROID_APPLICATION_TYPE = "Landroid/app/Application;"
 
     private const val AGENTIC_EXTENSION_LOG_TAG =
         "com/google/android/apps/inputmethod/libs/agenticdictation/extension/AgenticDictationExtension"
@@ -266,12 +286,171 @@ internal object RamblerDynamicResolver {
         } ?: prefClass.instanceFields.firstOrNull { it.type == CONTEXT_TYPE }?.name
             ?: throw PatchException("Could not locate Context field on $ANDROIDX_PREFERENCE_TYPE")
 
+        val keyField = resolvePreferenceKeyField(prefClass) ?: "r"
+        val setVisibleMethod = resolvePreferenceSetVisibleMethod(prefClass) ?: "W"
+
         return PreferenceLaunchTargets(
             preferenceClass = prefClass,
             performClickMethod = performClick,
             contextField = contextField,
             intentField = intentField,
+            keyField = keyField,
+            setVisibleMethod = setVisibleMethod,
         )
+    }
+
+    internal fun resolvePreferenceKeyField(prefClass: ClassDef): String? {
+        val setKeyMethod = prefClass.methods.firstOrNull { method ->
+            method.parameterTypes.map { it.toString() } == listOf(STRING_TYPE) &&
+                method.returnType == "V" &&
+                method.containsString("Preference does not have a key assigned.")
+        }
+        val fromSetKey = setKeyMethod?.implementation?.instructions?.firstNotNullOfOrNull { insn ->
+            val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+            if (insn.opcode == Opcode.IPUT_OBJECT &&
+                ref?.definingClass == prefClass.type &&
+                ref.type == STRING_TYPE
+            ) {
+                ref.name
+            } else {
+                null
+            }
+        }
+        if (fromSetKey != null) return fromSetKey
+
+        // Fallback: hasKey()Z returns !TextUtils.isEmpty(this.keyField)
+        for (method in prefClass.methods) {
+            if (method.parameterTypes.isNotEmpty() || method.returnType != "Z") continue
+            val insns = method.implementation?.instructions?.toList() ?: continue
+            if (insns.size > 10) continue
+            val callsIsEmpty = insns.any { insn ->
+                val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                ref?.definingClass == "Landroid/text/TextUtils;" && ref.name == "isEmpty"
+            }
+            if (!callsIsEmpty) continue
+            val readKey = insns.firstNotNullOfOrNull { insn ->
+                val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                if (insn.opcode == Opcode.IGET_OBJECT &&
+                    ref?.definingClass == prefClass.type &&
+                    ref.type == STRING_TYPE
+                ) {
+                    ref.name
+                } else {
+                    null
+                }
+            }
+            if (readKey != null) return readKey
+        }
+        return null
+    }
+
+    internal fun resolvePreferenceSetVisibleMethod(prefClass: ClassDef): String? {
+        // AndroidX Preference.setVisible(boolean):
+        //   if (this.mVisible != visible) {
+        //       this.mVisible = visible;
+        //       if (mListener != null) mListener.onPreferenceVisibilityChange(this);
+        //   }
+        // Uniquely distinguished from setEnabled/setSelectable/setIconSpaceReserved because it
+        // invokes a listener method taking (Landroidx/preference/Preference;)V rather than calling
+        // Preference.notifyChanged()V.
+        return prefClass.methods.firstOrNull { method ->
+            (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                method.parameterTypes.map { it.toString() } == listOf("Z") &&
+                method.returnType == "V" &&
+                method.implementation?.instructions?.let { insns ->
+                    val writesBoolField = insns.any { insn ->
+                        val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                        insn.opcode == Opcode.IPUT_BOOLEAN &&
+                            ref?.definingClass == prefClass.type &&
+                            ref.type == "Z"
+                    }
+                    val notifiesListenerWithPref = insns.any { insn ->
+                        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                        ref != null &&
+                            ref.definingClass != prefClass.type &&
+                            ref.parameterTypes.map { it.toString() } == listOf(prefClass.type) &&
+                            ref.returnType == "V"
+                    }
+                    val callsZeroArgSelfNotify = insns.any { insn ->
+                        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                        ref != null &&
+                            ref.definingClass == prefClass.type &&
+                            ref.parameterTypes.isEmpty() &&
+                            ref.returnType == "V"
+                    }
+                    writesBoolField && notifiesListenerWithPref && !callsZeroArgSelfNotify
+                } == true
+        }?.name
+    }
+
+    fun resolveVoiceSettingsVisibilityTargets(
+        context: BytecodePatchContext,
+    ): VoiceSettingsVisibilityTargets? {
+        val voiceDef = context.classDefByOrNull(VOICE_SETTINGS_FRAGMENT_TYPE) ?: return null
+        val voiceClass = context.mutableClassDefBy(voiceDef.type)
+
+        val selectorCandidates = voiceClass.methods.filter { method ->
+            (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                !method.name.startsWith("morphe") &&
+                method.returnType == "V" &&
+                method.parameterTypes.size == 4 &&
+                method.parameterTypes[0].toString() == "Z" &&
+                method.parameterTypes[2].toString() == CUSTOM_SELECTOR_PREF_TYPE &&
+                method.parameterTypes[3].toString() == CUSTOM_SELECTOR_PREF_TYPE &&
+                method.implementation != null
+        }
+        val selectorUpdate = selectorCandidates.firstOrNull {
+            (it.accessFlags and AccessFlags.PUBLIC.value) != 0
+        } ?: selectorCandidates.firstOrNull()
+
+        val setupUnifiedLayout = voiceClass.methods.firstOrNull { method ->
+            (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                !method.name.startsWith("morphe") &&
+                method.parameterTypes.isEmpty() &&
+                method.returnType == "V" &&
+                method.implementation != null &&
+                (method.containsString("Jetson or Traditional preference is null") ||
+                    method.containsString("setupUnifiedLayout"))
+        }
+
+        if (selectorUpdate == null && setupUnifiedLayout == null) {
+            return null
+        }
+        return VoiceSettingsVisibilityTargets(
+            voiceSettingsClass = voiceClass,
+            selectorUpdateMethod = selectorUpdate,
+            setupUnifiedLayoutMethod = setupUnifiedLayout,
+        )
+    }
+
+    fun resolveAppStartupTargets(context: BytecodePatchContext): AppStartupTargets? {
+        // Walk HiltLatinApp -> superclass chain for the concrete Application.onCreate()V.
+        var curType: String? = HILT_LATIN_APP_TYPE
+        var depth = 0
+        while (curType != null && curType != ANDROID_APPLICATION_TYPE && depth < 12) {
+            val clsDef = context.classDefByOrNull(curType) ?: break
+            val hasOnCreate = clsDef.methods.any { method ->
+                (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                    method.name == "onCreate" &&
+                    method.parameterTypes.isEmpty() &&
+                    method.returnType == "V" &&
+                    method.implementation != null
+            }
+            if (hasOnCreate) {
+                val owner = context.mutableClassDefBy(clsDef.type)
+                val onCreate = owner.methods.first { method ->
+                    (method.accessFlags and AccessFlags.STATIC.value) == 0 &&
+                        method.name == "onCreate" &&
+                        method.parameterTypes.isEmpty() &&
+                        method.returnType == "V" &&
+                        method.implementation != null
+                }
+                return AppStartupTargets(ownerClass = owner, onCreateMethod = onCreate)
+            }
+            curType = clsDef.superclass
+            depth++
+        }
+        return null
     }
 
     fun resolveFlagTargets(context: BytecodePatchContext): FlagTargets {
