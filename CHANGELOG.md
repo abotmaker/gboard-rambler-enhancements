@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.2...v2.1.0-dev.3) (2026-12-09)
+
+### ✨ Improvements
+
+* Added **Prefer native Indic script** under **Instructions & app rules → Rambler output script**. It asks on-device Rambler to use native scripts such as Devanagari for Indic speech and keep English in Latin script. The setting is off by default and is included in backups.
+
 ## [2.1.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.1...v2.1.0-dev.2) (2026-12-09)
 
 ### ✨ Improvements
