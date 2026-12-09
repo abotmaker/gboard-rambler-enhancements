@@ -1596,8 +1596,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                     scriptGroup,
                     "output_script",
                     "Prefer native Indic script",
-                    null,
-                    "Ask Rambler to use scripts like Devanagari for Indic speech and keep English in Latin script.",
+                    "EXPERIMENTAL",
+                    "Very unstable. Native-script output is not guaranteed. Requests scripts "
+                            + "like Devanagari for Indic speech and Latin script for English.",
                     RamblerEnhancementsSettings.readPreferNativeIndicScript(this),
                     checked -> {
                         if (!RamblerEnhancementsSettings.writePreferNativeIndicScript(this, checked)) {

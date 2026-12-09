@@ -231,8 +231,8 @@ final class RamblerSettingsCatalog {
             if (RamblerDynamicConfig.FEATURE_SCRIPT_OUTPUT) {
                 items.add(new SettingSearchItem(
                         "output_script", null, sec, secLabel,
-                        "Prefer native Indic script",
-                        "Rambler output script for online and on-device dictation.",
+                        "Prefer native Indic script (Experimental)",
+                        "Very unstable. Native-script output is not guaranteed.",
                         "language Devanagari Hindi Bengali Hinglish romanization transliteration",
                         RamblerUiKit.IconType.INSTRUCTIONS));
             }
