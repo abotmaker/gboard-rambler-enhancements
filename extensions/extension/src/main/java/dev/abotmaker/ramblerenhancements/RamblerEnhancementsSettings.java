@@ -89,6 +89,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_dictation_sounds_volume";
     public static final String PREF_KEY_DICTATION_SOUNDS_HEADPHONES_ONLY =
             "pref_rambler_dictation_sounds_headphones_only";
+    public static final String PREF_KEY_MINIMIZE_KEYBOARD_BUTTON =
+            "pref_rambler_minimize_keyboard_button";
     private static final String PREF_KEY_PREFER_NATIVE_INDIC_SCRIPT =
             "pref_rambler_prefer_native_indic_script";
     public static final String PREF_KEY_AUTO_LEARN_FIXES =
@@ -153,6 +155,7 @@ public final class RamblerEnhancementsSettings {
     public static final String SOUND_VOLUME_LOUD = "loud";
     public static final String DEFAULT_DICTATION_SOUNDS_VOLUME = SOUND_VOLUME_SUBTLE;
     public static final boolean DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY = false;
+    public static final boolean DEFAULT_MINIMIZE_KEYBOARD_BUTTON = false;
     public static final boolean DEFAULT_AUTO_LEARN_FIXES = false;
     public static final boolean DEFAULT_AUTO_LEARN_TOAST = true;
 
@@ -558,6 +561,13 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY);
     }
 
+    public static boolean readMinimizeKeyboardButtonEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_MINIMIZE_KEYBOARD_BUTTON,
+                DEFAULT_MINIMIZE_KEYBOARD_BUTTON);
+    }
+
     public static boolean readAutoLearnFixesEnabled(Context context) {
         return readDedicatedBoolean(
                 context, PREF_KEY_AUTO_LEARN_FIXES, DEFAULT_AUTO_LEARN_FIXES);
@@ -804,6 +814,14 @@ public final class RamblerEnhancementsSettings {
     public static boolean writeDictationSoundsHeadphonesOnly(Context context, boolean enabled) {
         return writeDedicatedBoolean(
                 context, PREF_KEY_DICTATION_SOUNDS_HEADPHONES_ONLY, enabled);
+    }
+
+    public static boolean writeMinimizeKeyboardButtonEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(
+                context, PREF_KEY_MINIMIZE_KEYBOARD_BUTTON, enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
     }
 
     public static boolean writeAutoLearnFixesEnabled(Context context, boolean enabled) {

@@ -311,6 +311,14 @@ final class RamblerSettingsCatalog {
                         "Remove the final period on casual dictations while keeping abbreviations.",
                         "punctuation dot period casual",
                         RamblerUiKit.IconType.BEHAVIOR));
+                if (RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON) {
+                    items.add(new SettingSearchItem(
+                            "minimize_keyboard_button", null, sec, secLabel,
+                            "Minimize keyboard button on Rambler bar",
+                            "Show a downward arrow on the left of the Rambler bar to collapse the keyboard while dictating.",
+                            "minimize collapse hide keyboard arrow chevron compact bar fold screen space",
+                            RamblerUiKit.IconType.BEHAVIOR));
+                }
                 items.add(new SettingSearchItem(
                         "dictation_haptics", null, sec, secLabel,
                         "Dictation haptics",

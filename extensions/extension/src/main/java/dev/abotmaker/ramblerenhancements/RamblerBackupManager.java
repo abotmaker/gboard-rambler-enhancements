@@ -123,6 +123,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readDictationSoundsVolume(context));
             behavior.put("dictationSoundsHeadphonesOnly",
                     RamblerEnhancementsSettings.readDictationSoundsHeadphonesOnly(context));
+            behavior.put("minimizeKeyboardButton",
+                    RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(context));
             behavior.put("autoLearnFixesEnabled",
                     RamblerEnhancementsSettings.readAutoLearnFixesEnabled(context));
             behavior.put("autoLearnToastEnabled",
@@ -393,6 +395,13 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "dictationSoundsHeadphonesOnly",
                                     RamblerEnhancementsSettings.DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY));
+                }
+                if (behavior.has("minimizeKeyboardButton")) {
+                    RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "minimizeKeyboardButton",
+                                    RamblerEnhancementsSettings.DEFAULT_MINIMIZE_KEYBOARD_BUTTON));
                 }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(

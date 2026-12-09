@@ -135,6 +135,19 @@ internal data class ScriptOutputTarget(
     val templateRegister: Int,
 )
 
+internal data class RamblerToolbarFlagReadSite(
+    val method: MutableMethod,
+    val insertIndex: Int,
+    val boolRegister: Int,
+    val isCursorPositionFlag: Boolean,
+)
+
+internal data class RamblerMinimizeButtonTargets(
+    val alToolbarFieldDescriptor: String,
+    val cursorPositionFieldDescriptor: String?,
+    val sites: List<RamblerToolbarFlagReadSite>,
+)
+
 internal data class ScriptSpeechLocaleTarget(
     val owner: MutableClass,
     val sessionMethod: MutableMethod,
@@ -2554,6 +2567,261 @@ internal object RamblerDynamicResolver {
             agenticUiManagerField = agenticUiManagerField,
             uiManagerGetStateMethod = uiManagerGetStateMethod,
         )
+    }
+
+    private const val ENABLE_RAMBLER_AL_TOOLBAR_FLAG = "enable_rambler_al_toolbar"
+    private const val ENABLE_RAMBLER_TOOLBAR_AT_CURSOR_FLAG =
+        "enable_rambler_toolbar_at_cursor_position"
+
+    private data class FlagFieldId(
+        val definingClass: String,
+        val name: String,
+        val type: String,
+    ) {
+        fun descriptor(): String = "$definingClass->$name:$type"
+
+        fun matches(ref: FieldReference): Boolean =
+            ref.definingClass == definingClass && ref.name == name && ref.type == type
+    }
+
+    /**
+     * Resolves Gboard's static flag fields for {@code enable_rambler_al_toolbar} and
+     * {@code enable_rambler_toolbar_at_cursor_position} along with every bytecode read site
+     * ({@code sget-object -> invoke g() -> move-result-object -> check-cast Boolean -> booleanValue -> move-result}).
+     *
+     * <p>Hooking at the read sites lets Rambler Enhancements offer a live toggle for Gboard's
+     * native minimize-keyboard arrow without modifying GboardWu's {@code oki.g()} hook.</p>
+     */
+    fun resolveRamblerMinimizeButtonTargets(
+        context: BytecodePatchContext,
+    ): RamblerMinimizeButtonTargets? {
+        var alToolbarField: FlagFieldId? = null
+        var cursorPositionField: FlagFieldId? = null
+
+        context.classDefForEach { cls ->
+            if (alToolbarField != null && cursorPositionField != null) return@classDefForEach
+            if (cls.type.startsWith("Ldev/")) return@classDefForEach
+            val clinit = cls.methods.firstOrNull { it.name == "<clinit>" } ?: return@classDefForEach
+            val insns = clinit.implementation?.instructions?.toList() ?: return@classDefForEach
+            if (alToolbarField == null) {
+                alToolbarField = findStaticFlagFieldInClinit(insns, ENABLE_RAMBLER_AL_TOOLBAR_FLAG)
+            }
+            if (cursorPositionField == null) {
+                cursorPositionField = findStaticFlagFieldInClinit(
+                    insns,
+                    ENABLE_RAMBLER_TOOLBAR_AT_CURSOR_FLAG,
+                )
+            }
+        }
+
+        val resolvedAlField = alToolbarField ?: return null
+        val resolvedCursorField = cursorPositionField
+
+        data class RawSite(
+            val classType: String,
+            val methodName: String,
+            val paramTypes: List<String>,
+            val returnType: String,
+            val insertIndex: Int,
+            val boolRegister: Int,
+            val isCursorPositionFlag: Boolean,
+        )
+
+        val rawSites = mutableListOf<RawSite>()
+        var alSiteCount = 0
+
+        context.classDefForEach { cls ->
+            if (cls.type.startsWith("Ldev/")) return@classDefForEach
+            for (method in cls.methods) {
+                val insns = method.implementation?.instructions?.toList() ?: continue
+                val paramTypes = method.parameterTypes.map { it.toString() }
+                for (i in insns.indices) {
+                    val sget = insns[i]
+                    if (sget.opcode != Opcode.SGET_OBJECT) continue
+                    val fieldRef = (sget as? ReferenceInstruction)?.reference as? FieldReference
+                        ?: continue
+                    val isCursor = when {
+                        resolvedAlField.matches(fieldRef) -> false
+                        resolvedCursorField != null && resolvedCursorField.matches(fieldRef) -> true
+                        else -> continue
+                    }
+                    val flagReg = (sget as? OneRegisterInstruction)?.registerA ?: continue
+                    val match = matchBooleanFlagGetterSequence(insns, i, flagReg) ?: continue
+                    val nextInsn = insns.getOrNull(match.insertIndex)
+                    val nextRef = (nextInsn as? ReferenceInstruction)?.reference as? MethodReference
+                    if (nextRef != null &&
+                        nextRef.definingClass == FLAG_RUNTIME_TYPE &&
+                        (nextRef.name == "overrideRamblerAlToolbar" ||
+                            nextRef.name == "overrideRamblerToolbarAtCursor")
+                    ) {
+                        if (!isCursor) alSiteCount++
+                        continue
+                    }
+                    if (!isCursor) alSiteCount++
+                    rawSites.add(
+                        RawSite(
+                            classType = cls.type,
+                            methodName = method.name,
+                            paramTypes = paramTypes,
+                            returnType = method.returnType,
+                            insertIndex = match.insertIndex,
+                            boolRegister = match.boolRegister,
+                            isCursorPositionFlag = isCursor,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Stock 18.5.4 and 18.8.3 each have 11 read sites for enable_rambler_al_toolbar
+        // (RamblerUiVkController, DefaultRamblerUiManager, mode listener, WidgetViewShowingController, etc.).
+        if (alSiteCount < 3 || rawSites.isEmpty()) {
+            return null
+        }
+
+        val mutableClasses = mutableMapOf<String, MutableClass>()
+        val resolvedSites = rawSites.mapNotNull { raw ->
+            val mutableClass = mutableClasses.getOrPut(raw.classType) {
+                context.mutableClassDefBy(raw.classType)
+            }
+            val mutableMethod = mutableClass.methods.firstOrNull { m ->
+                m.name == raw.methodName &&
+                    m.returnType == raw.returnType &&
+                    m.parameterTypes.map { it.toString() } == raw.paramTypes
+            } ?: return@mapNotNull null
+            RamblerToolbarFlagReadSite(
+                method = mutableMethod,
+                insertIndex = raw.insertIndex,
+                boolRegister = raw.boolRegister,
+                isCursorPositionFlag = raw.isCursorPositionFlag,
+            )
+        }
+
+        if (resolvedSites.count { !it.isCursorPositionFlag } < 3) {
+            return null
+        }
+
+        return RamblerMinimizeButtonTargets(
+            alToolbarFieldDescriptor = resolvedAlField.descriptor(),
+            cursorPositionFieldDescriptor = resolvedCursorField?.descriptor(),
+            sites = resolvedSites,
+        )
+    }
+
+    private data class FlagReadMatch(
+        val insertIndex: Int,
+        val boolRegister: Int,
+    )
+
+    private fun findStaticFlagFieldInClinit(
+        insns: List<Instruction>,
+        flagName: String,
+    ): FlagFieldId? {
+        for (i in insns.indices) {
+            val strRef = (insns[i] as? ReferenceInstruction)?.reference as? StringReference
+                ?: continue
+            if (strRef.string != flagName) continue
+
+            val upper = minOf(insns.lastIndex, i + 8)
+            var flagObjType: String? = null
+            var flagObjReg: Int? = null
+            for (j in (i + 1)..upper) {
+                val insn = insns[j]
+                if (flagObjType == null &&
+                    (insn.opcode == Opcode.INVOKE_STATIC || insn.opcode == Opcode.INVOKE_STATIC_RANGE)
+                ) {
+                    val mRef = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    if (mRef != null &&
+                        mRef.parameterTypes.firstOrNull()?.toString() == STRING_TYPE &&
+                        mRef.returnType.startsWith("L") &&
+                        mRef.returnType != STRING_TYPE
+                    ) {
+                        val move = insns.getOrNull(j + 1)
+                        if (move?.opcode == Opcode.MOVE_RESULT_OBJECT) {
+                            flagObjType = mRef.returnType
+                            flagObjReg = (move as? OneRegisterInstruction)?.registerA
+                        }
+                    }
+                    continue
+                }
+                if (flagObjType != null && insn.opcode == Opcode.SPUT_OBJECT) {
+                    val reg = (insn as? OneRegisterInstruction)?.registerA
+                    val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                    if (fRef != null &&
+                        fRef.type == flagObjType &&
+                        (flagObjReg == null || reg == flagObjReg)
+                    ) {
+                        return FlagFieldId(fRef.definingClass, fRef.name, fRef.type)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun matchBooleanFlagGetterSequence(
+        insns: List<Instruction>,
+        sgetIndex: Int,
+        flagReg: Int,
+    ): FlagReadMatch? {
+        val searchEnd = minOf(insns.lastIndex - 4, sgetIndex + 3)
+        for (j in (sgetIndex + 1)..searchEnd) {
+            val call = insns[j]
+            if (call.opcode != Opcode.INVOKE_INTERFACE &&
+                call.opcode != Opcode.INVOKE_INTERFACE_RANGE &&
+                call.opcode != Opcode.INVOKE_VIRTUAL &&
+                call.opcode != Opcode.INVOKE_VIRTUAL_RANGE
+            ) {
+                continue
+            }
+            val getterRef = (call as? ReferenceInstruction)?.reference as? MethodReference
+                ?: continue
+            if (getterRef.parameterTypes.isNotEmpty() || getterRef.returnType != OBJECT_TYPE) {
+                continue
+            }
+            val receiverReg = when (call) {
+                is FiveRegisterInstruction -> if (call.registerCount == 1) call.registerC else -1
+                is RegisterRangeInstruction -> if (call.registerCount == 1) call.startRegister else -1
+                else -> -1
+            }
+            if (receiverReg != flagReg) continue
+
+            val moveObj = insns[j + 1]
+            if (moveObj.opcode != Opcode.MOVE_RESULT_OBJECT) continue
+            val objReg = (moveObj as? OneRegisterInstruction)?.registerA ?: continue
+
+            val cast = insns[j + 2]
+            if (cast.opcode != Opcode.CHECK_CAST) continue
+            val castReg = (cast as? OneRegisterInstruction)?.registerA ?: continue
+            val castType = ((cast as? ReferenceInstruction)?.reference as? TypeReference)?.type
+            if (castReg != objReg || castType != "Ljava/lang/Boolean;") continue
+
+            val unbox = insns[j + 3]
+            if (unbox.opcode != Opcode.INVOKE_VIRTUAL && unbox.opcode != Opcode.INVOKE_VIRTUAL_RANGE) {
+                continue
+            }
+            val unboxRef = (unbox as? ReferenceInstruction)?.reference as? MethodReference
+                ?: continue
+            if (unboxRef.definingClass != "Ljava/lang/Boolean;" ||
+                unboxRef.name != "booleanValue" ||
+                unboxRef.parameterTypes.isNotEmpty() ||
+                unboxRef.returnType != "Z"
+            ) {
+                continue
+            }
+            val unboxReg = when (unbox) {
+                is FiveRegisterInstruction -> if (unbox.registerCount == 1) unbox.registerC else -1
+                is RegisterRangeInstruction -> if (unbox.registerCount == 1) unbox.startRegister else -1
+                else -> -1
+            }
+            if (unboxReg != objReg) continue
+
+            val moveBool = insns[j + 4]
+            if (moveBool.opcode != Opcode.MOVE_RESULT) continue
+            val boolReg = (moveBool as? OneRegisterInstruction)?.registerA ?: continue
+            return FlagReadMatch(insertIndex = j + 5, boolRegister = boolReg)
+        }
+        return null
     }
 
     private fun descriptorToJavaName(descriptor: String): String {

@@ -101,6 +101,7 @@ internal class RamblerPatchRunState {
     var prefLaunchTargets: PreferenceLaunchTargets? = null
     var sessionBundleTargets: SessionBundleTargets? = null
     var scriptOutputHooked: Boolean = false
+    var minimizeKeyboardButtonHooked: Boolean = false
     var activateHookTargets: ActivateHookTargets? = null
     var commitPipelineTargets: CommitPipelineTargets? = null
     var voiceLifecycleTargets: VoiceLifecycleTargets? = null
@@ -238,6 +239,11 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             )
             state.learnedFixesTargets = learnedTargets
             installLearnedFixesHooks(learnedTargets)
+            val minimizeTargets = RamblerDynamicResolver.resolveRamblerMinimizeButtonTargets(this)
+            if (minimizeTargets != null) {
+                installRamblerMinimizeButtonHooks(minimizeTargets)
+                state.minimizeKeyboardButtonHooked = true
+            }
         }
 
         val prefLaunch = RamblerDynamicResolver.resolvePreferenceLaunchTargets(this)
@@ -729,6 +735,28 @@ private fun installConflictFreeFlagHook(targets: FlagTargets) {
     )
 }
 
+internal fun installRamblerMinimizeButtonHooks(targets: RamblerMinimizeButtonTargets) {
+    // Group per method and insert from highest instruction index downward so methods reading
+    // both flags (e.g. WidgetViewShowingController in 18.5.4) never shift earlier offsets.
+    for ((method, methodSites) in targets.sites.groupBy { it.method }) {
+        for (site in methodSites.sortedByDescending { it.insertIndex }) {
+            val reg = "v${site.boolRegister}"
+            val helper = if (site.isCursorPositionFlag) {
+                "overrideRamblerToolbarAtCursor"
+            } else {
+                "overrideRamblerAlToolbar"
+            }
+            method.addInstructions(
+                site.insertIndex,
+                """
+                invoke-static/range {$reg .. $reg}, $FLAG_RUNTIME_TYPE->$helper(Z)Z
+                move-result $reg
+                """.trimIndent(),
+            )
+        }
+    }
+}
+
 internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
     val insns = targets.contextConstructor.implementation?.instructions
         ?: throw PatchException("AgenticDictationExtension.<init> has no instructions")
@@ -969,6 +997,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_CURSOR_EDITING", RamblerFeature.CURSOR_EDITING in state.selectedFeatures)
     putBool("FEATURE_APP_CONTEXT", RamblerFeature.APP_CONTEXT in state.selectedFeatures)
     putBool("FEATURE_PRODUCTIVITY_TOOLS", RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures)
+    putBool("FEATURE_MINIMIZE_KEYBOARD_BUTTON", state.minimizeKeyboardButtonHooked)
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets

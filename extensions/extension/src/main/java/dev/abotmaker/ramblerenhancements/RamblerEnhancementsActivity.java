@@ -1931,6 +1931,17 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "Remove the final period on casual dictations while keeping ellipses (…) and abbreviations (e.g., Dr.). Can also be overridden per app.",
                     RamblerEnhancementsSettings.readStripTrailingPeriod(this),
                     checked -> RamblerEnhancementsSettings.writeStripTrailingPeriod(this, checked));
+            if (RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON) {
+                addGroupToggleRow(
+                        behaviorGroup,
+                        "minimize_keyboard_button",
+                        "Minimize keyboard button on Rambler bar",
+                        null,
+                        "Show Gboard's downward arrow on the left of the Rambler bar to collapse the keyboard into a compact voice bar while keeping dictation active.",
+                        RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(this),
+                        checked -> RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(
+                                this, checked));
+            }
         }
         if (behaviorGroup.getChildCount() > 0) {
             addGroupToParent(contentContainer, behaviorGroup);

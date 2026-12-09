@@ -72,6 +72,7 @@ public final class RamblerEnhancementsTest {
         RamblerDynamicConfig.FEATURE_CURSOR_EDITING = false;
         RamblerDynamicConfig.FEATURE_APP_CONTEXT = false;
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = false;
+        RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = false;
         RamblerDynamicConfig.FLAG_NAME_FIELD = "a";
         RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "x";
         RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "t";
@@ -210,7 +211,9 @@ public final class RamblerEnhancementsTest {
                 RamblerPreferenceLauncher.class.getMethod(
                         "syncVoiceSettingsVisibilityFromSelector", boolean.class, Object.class),
                 RamblerPreferenceLauncher.class.getMethod(
-                        "syncVoiceSettingsVisibilityFromFragment", Object.class)
+                        "syncVoiceSettingsVisibilityFromFragment", Object.class),
+                RamblerFlagRuntime.class.getMethod("overrideRamblerAlToolbar", boolean.class),
+                RamblerFlagRuntime.class.getMethod("overrideRamblerToolbarAtCursor", boolean.class)
         };
         for (java.lang.reflect.Method method : staticEntrypoints) {
             assertTrue(java.lang.reflect.Modifier.isPublic(method.getModifiers()));
@@ -3517,6 +3520,7 @@ public final class RamblerEnhancementsTest {
         RamblerDynamicConfig.FEATURE_CURSOR_EDITING = enabled;
         RamblerDynamicConfig.FEATURE_APP_CONTEXT = enabled;
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = enabled;
+        RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = enabled;
     }
 
     @Test
@@ -4017,6 +4021,76 @@ public final class RamblerEnhancementsTest {
         final int onAccentContainer = 0xFFD6E3FF;
         final int textPrimary = 0xFFE8EAED;
         final int textSecondary = 0xFF9AA0A6;
+    }
+
+    @Test
+    public void minimizeKeyboardButtonOverridesAlToolbarAndCursorFlagsAndRoundTripsBackup()
+            throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        RamblerFlagRuntime.seedApplicationContext(app);
+
+        // 1. When patch hook is inactive, interceptors pass stock/GboardWu values through untouched
+        //    and the setting stays hidden from Hub search.
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = false;
+        assertTrue(RamblerFlagRuntime.overrideRamblerAlToolbar(true));
+        assertFalse(RamblerFlagRuntime.overrideRamblerAlToolbar(false));
+        assertTrue(RamblerFlagRuntime.overrideRamblerToolbarAtCursor(true));
+        assertTrue(RamblerSettingsCatalog.filterSettings("minimize keyboard").stream()
+                .noneMatch(item -> "minimize_keyboard_button".equals(item.key)));
+
+        // 2. When patch hook is active and toggle is OFF (default), stock/GboardWu values still pass through.
+        RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = true;
+        RamblerDynamicConfig.FLAG_NAME_FIELD = "flagName";
+        RamblerDynamicConfig.FLAG_RECOMPUTE_METHOD = "recompute";
+        RamblerDynamicConfig.FLAG_NOTIFY_METHOD = "notifyListeners";
+        assertFalse(RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(app));
+        assertTrue(RamblerFlagRuntime.overrideRamblerAlToolbar(true));
+        assertFalse(RamblerFlagRuntime.overrideRamblerAlToolbar(false));
+        assertTrue(RamblerFlagRuntime.overrideRamblerToolbarAtCursor(true));
+        FakeOkiFlag jetsonToolbarFlag = new FakeOkiFlag(
+                RamblerFlagRuntime.JETSON_IN_TOOLBAR_FLAG, Boolean.FALSE);
+        assertEquals(
+                Boolean.FALSE,
+                RamblerFlagRuntime.applyResolvedFlag(jetsonToolbarFlag, Boolean.FALSE));
+
+        // 3. Enabling the toggle overrides AL toolbar + cursor positioning to false (even when GboardWu
+        //    returns true) and guarantees enable_jetson_in_toolbar stays true.
+        assertTrue(RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(app, true));
+        assertTrue(RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(app));
+        assertFalse(RamblerFlagRuntime.overrideRamblerAlToolbar(true));
+        assertFalse(RamblerFlagRuntime.overrideRamblerAlToolbar(false));
+        assertFalse(RamblerFlagRuntime.overrideRamblerToolbarAtCursor(true));
+        assertEquals(
+                Boolean.TRUE,
+                RamblerFlagRuntime.applyResolvedFlag(jetsonToolbarFlag, Boolean.FALSE));
+
+        // 4. Search catalog & Dictation behavior screen expose the toggle row.
+        assertTrue(RamblerSettingsCatalog.filterSettings("minimize keyboard").stream()
+                .anyMatch(item -> "minimize_keyboard_button".equals(item.key)));
+        android.content.Intent intent = new android.content.Intent(
+                app, RamblerEnhancementsActivity.class);
+        intent.putExtra(
+                RamblerEnhancementsActivity.EXTRA_SECTION,
+                RamblerEnhancementsActivity.SECTION_BEHAVIOR);
+        org.robolectric.android.controller.ActivityController<RamblerEnhancementsActivity> ctrl =
+                org.robolectric.Robolectric.buildActivity(RamblerEnhancementsActivity.class, intent)
+                        .setup();
+        assertTrue(ctrl.get().findRegisteredRowForTesting("minimize_keyboard_button") != null);
+
+        // 5. JSON backup & restore preserves the toggle cleanly.
+        String exported = RamblerBackupManager.exportJson(app);
+        org.json.JSONObject exportedBehavior = new org.json.JSONObject(exported)
+                .getJSONObject("behavior");
+        assertTrue(exportedBehavior.getBoolean("minimizeKeyboardButton"));
+        assertTrue(RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(app, false));
+        assertFalse(RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(app));
+        assertTrue(RamblerFlagRuntime.overrideRamblerAlToolbar(true));
+
+        RamblerBackupManager.ImportResult imported = RamblerBackupManager.importJson(app, exported);
+        assertTrue(imported.success);
+        assertTrue(RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(app));
+        assertFalse(RamblerFlagRuntime.overrideRamblerAlToolbar(true));
     }
 
     @SuppressWarnings("unused")

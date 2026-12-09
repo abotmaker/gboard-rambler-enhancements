@@ -1975,6 +1975,152 @@ class RamblerEnhancementsPatchTest {
         assertEquals(2, dex.classes.size)
     }
 
+    @Test
+    fun minimizeKeyboardButtonHooksHandleMultipleReadsInSameMethodAndRoundTripDex() {
+        val getFlagRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Lomh;",
+            "g",
+            emptyList(),
+            "Ljava/lang/Object;",
+        )
+        val boolValRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Ljava/lang/Boolean;",
+            "booleanValue",
+            emptyList(),
+            "Z",
+        )
+        val alFieldRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(
+            "Lmsb;",
+            "n",
+            "Lomh;",
+        )
+        val cursorFieldRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(
+            "Lmsb;",
+            "m",
+            "Lomh;",
+        )
+        val boolTypeRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference(
+            "Ljava/lang/Boolean;",
+        )
+
+        // Single method reading BOTH flags (mirrors 18.5.4 Lnkk;->g), with registerCount = 18
+        // to also exercise invoke-static/range in wide-register methods like Lfiu;->m.
+        val multiReadMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Lnlz;",
+            "j",
+            emptyList(),
+            "Z",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+            emptySet(),
+            emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                18,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                        com.android.tools.smali.dexlib2.Opcode.SGET_OBJECT, 6, alFieldRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_INTERFACE, 1, 6, 0, 0, 0, 0, getFlagRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT_OBJECT, 6,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                        com.android.tools.smali.dexlib2.Opcode.CHECK_CAST, 6, boolTypeRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL, 1, 6, 0, 0, 0, 0, boolValRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, 6,
+                    ),
+                    // Second flag read in same method (index 6..11)
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                        com.android.tools.smali.dexlib2.Opcode.SGET_OBJECT, 16, cursorFieldRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction3rc(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_INTERFACE_RANGE, 16, 1, getFlagRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT_OBJECT, 16,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                        com.android.tools.smali.dexlib2.Opcode.CHECK_CAST, 16, boolTypeRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction3rc(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL_RANGE, 16, 1, boolValRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, 16,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN, 6,
+                    ),
+                ),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val widgetClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lnlz;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(multiReadMethod),
+            ),
+        )
+        val mutableMethod = widgetClass.methods.single { it.name == "j" }
+        val targets = RamblerMinimizeButtonTargets(
+            alToolbarFieldDescriptor = "Lmsb;->n:Lomh;",
+            cursorPositionFieldDescriptor = "Lmsb;->m:Lomh;",
+            sites = listOf(
+                RamblerToolbarFlagReadSite(
+                    method = mutableMethod,
+                    insertIndex = 6,
+                    boolRegister = 6,
+                    isCursorPositionFlag = false,
+                ),
+                RamblerToolbarFlagReadSite(
+                    method = mutableMethod,
+                    insertIndex = 12,
+                    boolRegister = 16,
+                    isCursorPositionFlag = true,
+                ),
+            ),
+        )
+
+        installRamblerMinimizeButtonHooks(targets)
+
+        val insns = mutableMethod.implementation!!.instructions.toList()
+        assertEquals(17, insns.size)
+        val firstCall = (insns[6] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
+            as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals("overrideRamblerAlToolbar", firstCall.name)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, insns[7].opcode)
+
+        val secondCall = (insns[14] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
+            as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals("overrideRamblerToolbarAtCursor", secondCall.name)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, insns[15].opcode)
+
+        // Verify DexPool serialization succeeds (validates v16 invoke-static/range encoding too).
+        val pool = com.android.tools.smali.dexlib2.writer.pool.DexPool(
+            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+        )
+        pool.internClass(widgetClass)
+        val store = com.android.tools.smali.dexlib2.writer.io.MemoryDataStore()
+        pool.writeTo(store)
+        val dex = com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile(
+            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+            com.android.tools.smali.dexlib2.dexbacked.DexBuffer(store.data),
+        )
+        assertEquals(1, dex.classes.size)
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))
