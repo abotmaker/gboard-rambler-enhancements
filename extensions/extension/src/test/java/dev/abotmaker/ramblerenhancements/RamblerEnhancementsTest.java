@@ -1145,7 +1145,8 @@ public final class RamblerEnhancementsTest {
 
         assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, true));
         String preferredDictation = RamblerScriptOutput.applyPreference(dictation);
-        assertTrue(preferredDictation.contains("write English words in Latin"));
+        assertTrue(preferredDictation.contains("Keep spoken English and French in Latin"));
+        assertTrue(preferredDictation.contains("प्रणाम भाई"));
         assertTrue(preferredDictation.endsWith("</language_requirements>{CURRENT_TEXT}"));
         assertFalse(preferredDictation.contains("{HINGLISH_OVERRIDE_RULE}"));
         String preferredCleanup = RamblerScriptOutput.applyPreference(cleanup);
@@ -1162,6 +1163,49 @@ public final class RamblerEnhancementsTest {
         assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, false));
         assertEquals(dictation, RamblerScriptOutput.applyPreference(dictation));
         assertEquals(cleanup, RamblerScriptOutput.applyPreference(cleanup));
+    }
+
+    @Test
+    public void scriptPreferenceReachesSessionBundleAndRespectsDisabledApps() {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = true;
+        RamblerDynamicConfig.FEATURE_SCRIPT_OUTPUT = true;
+        RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD = "ctx";
+        RamblerDynamicConfig.AGENTIC_EDITOR_INFO_FIELD = "editor";
+        android.view.inputmethod.EditorInfo editor = new android.view.inputmethod.EditorInfo();
+        editor.packageName = "com.example.chat";
+        FakeAgenticExtension extension = new FakeAgenticExtension(context, editor);
+        String key = RamblerCustomInstructionRules.BUNDLE_USER_PREFERENCES_KEY;
+        String appContext = "<app_context>Chat</app_context>";
+        String custom = RamblerCustomInstructionRules.wrapCustomInstruction("Use casual wording.");
+        android.os.Bundle bundle = new android.os.Bundle();
+        bundle.putStringArrayList(key, new java.util.ArrayList<>(Arrays.asList(appContext, custom)));
+
+        assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, false));
+        RamblerCustomInstructionRules.captureSessionContext(extension);
+        RamblerCustomInstructionRules.applyPerAppCustomInstruction(bundle);
+        assertEquals(Arrays.asList(appContext, custom), bundle.getStringArrayList(key));
+
+        assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, true));
+        RamblerCustomInstructionRules.captureSessionContext(extension);
+        RamblerCustomInstructionRules.applyPerAppCustomInstruction(bundle);
+        List<String> preferences = bundle.getStringArrayList(key);
+        assertEquals(2, preferences.size());
+        assertEquals(appContext, preferences.get(0));
+        assertEquals(RamblerCustomInstructionRules.wrapCustomInstruction(
+                "Use casual wording.\n" + RamblerScriptOutput.NATIVE_INDIC_GUIDANCE), preferences.get(1));
+
+        android.os.Bundle emptyBundle = new android.os.Bundle();
+        RamblerCustomInstructionRules.captureSessionContext(extension);
+        RamblerCustomInstructionRules.applyPerAppCustomInstruction(emptyBundle);
+        assertEquals(Collections.singletonList(RamblerCustomInstructionRules.wrapCustomInstruction(
+                RamblerScriptOutput.NATIVE_INDIC_GUIDANCE)), emptyBundle.getStringArrayList(key));
+
+        assertTrue(RamblerCustomInstructionRules.writeDisabledApps(
+                context, Collections.singletonList(editor.packageName)));
+        RamblerCustomInstructionRules.captureSessionContext(extension);
+        RamblerCustomInstructionRules.applyPerAppCustomInstruction(bundle);
+        assertEquals(Collections.singletonList(appContext), bundle.getStringArrayList(key));
     }
 
     @Test

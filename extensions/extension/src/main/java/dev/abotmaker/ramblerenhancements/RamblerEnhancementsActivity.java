@@ -1597,7 +1597,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "output_script",
                     "Prefer native Indic script",
                     null,
-                    "Use scripts like Devanagari for on-device Indic dictation and keep English in Latin script.",
+                    "Ask Rambler to use scripts like Devanagari for Indic speech and keep English in Latin script.",
                     RamblerEnhancementsSettings.readPreferNativeIndicScript(this),
                     checked -> {
                         if (!RamblerEnhancementsSettings.writePreferNativeIndicScript(this, checked)) {

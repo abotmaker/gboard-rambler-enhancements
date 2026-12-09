@@ -3,13 +3,16 @@ package dev.abotmaker.ramblerenhancements;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Adjusts the stock Jetson Lite prompt before Gboard fills in dictation context. */
+/** Script preference shared by Rambler session instructions and the Jetson Lite prompt. */
 public final class RamblerScriptOutput {
     private static final String HINGLISH_PLACEHOLDER = "{HINGLISH_OVERRIDE_RULE}";
-    private static final String NATIVE_INDIC_GUIDANCE =
-            "Prefer the native writing system for clearly recognized Indic speech, even on a Latin "
-                    + "keyboard. Preserve existing native Indic text and write English words in Latin "
-                    + "script when speakers mix languages. Preserve meaning and code-switching.";
+    static final String NATIVE_INDIC_GUIDANCE =
+            "Write clearly recognized Indic speech in its usual native script, even when the "
+                    + "active keyboard uses Latin script. If the transcript is romanized Hindi, "
+                    + "restore its Devanagari spelling. Keep spoken English and French in Latin "
+                    + "script. Preserve meaning and code-switching. For example, write "
+                    + "\"प्रणाम भाई\" for \"Pranam bhai\" and \"आप कैसे हैं? I'll call tomorrow.\" "
+                    + "for \"Aap kaise hain? I'll call tomorrow.\"";
 
     private static final Pattern SCRIPT_SUMMARY = Pattern.compile(
             "(?m)^1\\. SCRIPT GATE: Enforce active keyboard script \\(transliterate Indic scripts "
@@ -44,7 +47,9 @@ public final class RamblerScriptOutput {
         if (template.contains(HINGLISH_PLACEHOLDER)) {
             // Gboard's next replacement only fills a placeholder that is still present.
             return template.replace(HINGLISH_PLACEHOLDER,
-                    "\n3. Indic script preference: " + NATIVE_INDIC_GUIDANCE);
+                    "\n3. Indic script preference: " + NATIVE_INDIC_GUIDANCE
+                            + " Use this rule for Indic speech before applying locale matching "
+                            + "or transliteration exceptions.\n");
         }
 
         Matcher summary = SCRIPT_SUMMARY.matcher(template);
