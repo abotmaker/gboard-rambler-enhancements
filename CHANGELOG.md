@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.1.0-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.5...v2.1.0-dev.6) (2026-12-09)
+
+* **Prefer native Indic script** is labeled **Experimental** in settings and search. Both explain that the feature is very unstable and native-script output is not guaranteed.
+
 ## [2.1.0-dev.5](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.4...v2.1.0-dev.5) (2026-12-09)
 
 ### 🐛 Bug Fixes
