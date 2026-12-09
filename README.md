@@ -8,23 +8,23 @@
 Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** — **[Hex](https://github.com/anomalyco/hex)** custom waveforms, procedural dictation sounds & voice productivity tools. Stacks cleanly with **[GboardWu](https://github.com/jasonwu1994/Gboard-patches)** (`v5.0.0+` on Gboard `18.8.3` & `v4.5.0+` on `18.5.4`).
 
 <p align="center">
-  <img src="assets/rambler-v2-waveforms-and-sounds.png" alt="Gboard Rambler Custom Waveforms and Dictation Sounds v2.0.0" width="840" />
+  <img src="assets/rambler-hex-waveforms-demo.gif" alt="Hex waveform animations demo" width="840" />
 </p>
 
 <details>
-  <summary>v2.0.0 Feature Overview (Smart Cursor, Ping-Pong Undo, Name Guard &amp; Per-Language Rules)</summary>
+  <summary>Settings Hub, Smart Search Bars &amp; Spacebar Quick Access preview</summary>
   <p align="center">
-    <img src="assets/rambler-v2-features-showcase.png" alt="Gboard Rambler Enhancements v2.0.0 feature overview" width="840" />
+    <img src="assets/rambler-settings-and-rules-showcase.png" alt="Rambler Enhancements settings and rules showcase" width="840" />
   </p>
 </details>
 
 <details>
-  <summary>Animated Hex Waveforms Demo (GIF) &amp; Settings Hub Preview</summary>
+  <summary>v2.0.0 Showcase — Custom Waveforms, Dictation Sounds &amp; New Features</summary>
   <p align="center">
-    <img src="assets/rambler-hex-waveforms-demo.gif" alt="Hex waveform animations demo" width="840" />
+    <img src="assets/rambler-v2-waveforms-and-sounds.png" alt="Gboard Rambler Custom Waveforms and Dictation Sounds v2.0.0" width="840" />
   </p>
   <p align="center">
-    <img src="assets/rambler-settings-and-rules-showcase.png" alt="Rambler Enhancements settings and rules showcase" width="840" />
+    <img src="assets/rambler-v2-features-showcase.png" alt="Gboard Rambler Enhancements v2.0.0 feature overview" width="840" />
   </p>
 </details>
 
