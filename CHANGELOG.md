@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0-dev.7](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.6...v2.1.0-dev.7) (2026-12-09)
+
+### ✨ New Features
+
+* **Gboard - Minimize Keyboard Button:** Adds an opt-in **Minimize keyboard button** toggle that restores Gboard's native `⌄⌄` collapse button on the Rambler voice typing bar so you can minimize the keyboard while continuing to dictate and tap `⌨️` to expand it again, without conflicting with GboardWu or Hex waveforms.
+* **Gboard - How to enable:** Open **Rambler Enhancements → Dictation & reliability → Dictation behavior → Minimize keyboard button** (off by default, included in JSON backups, takes effect on the next dictation session).
+
 ## [2.1.0-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.5...v2.1.0-dev.6) (2026-12-09)
 
 * **Prefer native Indic script** is labeled **Experimental** in settings and search. Both explain that the feature is very unstable and native-script output is not guaranteed.
