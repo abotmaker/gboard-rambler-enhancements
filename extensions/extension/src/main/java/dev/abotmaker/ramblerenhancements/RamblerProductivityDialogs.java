@@ -74,9 +74,11 @@ final class RamblerProductivityDialogs {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         String id = existing != null ? existing.id : ("snip_" + System.currentTimeMillis());
 
+        ScrollView scroll = new ScrollView(activity);
         LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 6));
+        scroll.addView(container, matchWrap());
 
         container.addView(makeFieldLabel(activity, "Spoken trigger phrase", pal));
         EditText triggerInput = new EditText(activity);
@@ -100,6 +102,27 @@ final class RamblerProductivityDialogs {
         expansionInput.setText(existing == null ? "" : existing.expansion);
         container.addView(expansionInput, matchWrap());
 
+        List<RamblerUiKit.TemplateChip> snippetTemplates = new ArrayList<RamblerUiKit.TemplateChip>();
+        snippetTemplates.add(new RamblerUiKit.TemplateChip("Email", "my email|name@example.com"));
+        snippetTemplates.add(new RamblerUiKit.TemplateChip("Phone", "my phone|+1 (555) 010-9999"));
+        snippetTemplates.add(new RamblerUiKit.TemplateChip("Calendar link", "my calendar|https://cal.com/yourname"));
+        snippetTemplates.add(new RamblerUiKit.TemplateChip("Sign-off", "email sign off|Best regards,\nYour Name"));
+        snippetTemplates.add(new RamblerUiKit.TemplateChip("Address", "my address|123 Main St, City, ST 12345"));
+        RamblerUiKit.addStarterTemplateStrip(
+                activity,
+                container,
+                "Starter templates",
+                snippetTemplates,
+                chip -> {
+                    int sep = chip.value.indexOf('|');
+                    String trig = sep >= 0 ? chip.value.substring(0, sep) : "";
+                    String exp = sep >= 0 ? chip.value.substring(sep + 1) : chip.value;
+                    triggerInput.setText(trig);
+                    triggerInput.setSelection(trig.length());
+                    expansionInput.setText(exp);
+                    expansionInput.setSelection(exp.length());
+                });
+
         CheckBox enabledBox = new CheckBox(activity);
         enabledBox.setText("Enabled");
         enabledBox.setTextColor(pal.primary);
@@ -110,7 +133,7 @@ final class RamblerProductivityDialogs {
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle(existing == null ? "Add voice snippet" : "Edit voice snippet")
-                .setView(container)
+                .setView(scroll)
                 .setPositiveButton("Save", null)
                 .setNegativeButton("Cancel", null);
         if (existing != null && onDelete != null) {

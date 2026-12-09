@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.1.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0...v2.1.0-dev.1) (2026-12-09)
+
+### ✨ Improvements
+
+* **Gboard - Material You & M3 Expressive Settings UI:** Refresh Rambler Settings with dynamic Material You (Monet) colors on Android 12+, M3 Expressive grouped cards, custom animated pill switches, procedural category icons, and an edge-to-edge custom top bar with proper status bar, display cutout, and keyboard inset handling
+* **Gboard - Hub Settings Search & Try Rambler Sandbox:** Add live settings search on the Hub that filters across all sections and deep-jumps directly to the matching setting with a brief highlight, plus a collapsible "Try Rambler here" dictation sandbox with a Search bar mode toggle (`IME_ACTION_SEARCH`) for testing triggers and auto-search in place
+* **Gboard - No-Flicker Controls & Inline 1-Tap Chips:** Update toggles and dependent rows in place with smooth layout transitions instead of rebuilding the screen, and replace modal pickers with inline 1-tap chips for Sound style (with instant Start + Commit auditioning), Sound volume, and Spacebar trigger mode
+* **Gboard - Waveform Commit Preview & 1-Tap Presets:** Keep the live waveform preview persistent across stage switches and edits, add a looping Commit stage preview (`Listening | Processing | Commit`), pause animation off-screen, and add 5 curated 1-tap Waveform Presets (`Hex Pearl`, `Ocean Glow`, `Amber Warmth`, `Neon Matrix`, `Minimal`)
+* **Gboard - Starter Templates & History Undo:** Add 1-tap starter template chips to the Default instruction, Per-App Rule, Per-Language Rule, and Voice Snippet editors, upgrade History actions (`Copy`, `Fix & learn`, `Delete`) to `>= 36dp` pill buttons, and add an inline Undo bar when deleting a history entry
+
 ## [2.0.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v1.3.10...v2.0.0) (2026-12-08)
 
 ### ✨ New Features

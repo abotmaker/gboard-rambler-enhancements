@@ -346,6 +346,36 @@ final class RamblerAppRuleDialogs {
         container.addView(instrInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        List<RamblerUiKit.TemplateChip> ruleTemplates = new ArrayList<RamblerUiKit.TemplateChip>();
+        ruleTemplates.add(new RamblerUiKit.TemplateChip(
+                "Casual chat",
+                "Use relaxed, natural conversational phrasing. Keep replies concise and skip trailing periods on short messages."));
+        ruleTemplates.add(new RamblerUiKit.TemplateChip(
+                "Work email",
+                "Write in polished, polite professional prose with clear paragraph breaks and proper punctuation."));
+        ruleTemplates.add(new RamblerUiKit.TemplateChip(
+                "Bullet notes",
+                "Format ideas as concise, scannable bullet points with clear action items."));
+        ruleTemplates.add(new RamblerUiKit.TemplateChip(
+                "Technical",
+                "Preserve exact technical terms, camelCase identifiers, CLI flags, and file paths without altering spelling."));
+        ruleTemplates.add(new RamblerUiKit.TemplateChip(
+                "Clean & concise",
+                "Remove filler words, fix grammar, and keep phrasing clear and concise without changing my meaning."));
+        RamblerUiKit.addStarterTemplateStrip(
+                activity,
+                container,
+                "Starter templates",
+                ruleTemplates,
+                chip -> {
+                    instrInput.setText(chip.value);
+                    instrInput.setSelection(chip.value.length());
+                    if (nameInput.getText() == null || nameInput.getText().toString().trim().isEmpty()) {
+                        nameInput.setText(chip.label);
+                        nameInput.setSelection(chip.label.length());
+                    }
+                });
+
         CheckBox combineBox = new CheckBox(activity);
         combineBox.setText("Combine with Default instruction (otherwise replaces Default)");
         combineBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -513,6 +543,39 @@ final class RamblerAppRuleDialogs {
         instrInput.setText(existing != null ? existing.instruction : "");
         container.addView(instrInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        List<RamblerUiKit.TemplateChip> localeTemplates = new ArrayList<RamblerUiKit.TemplateChip>();
+        localeTemplates.add(new RamblerUiKit.TemplateChip(
+                "British English",
+                "en-gb|Use British English spelling (colour, organise, realise) and natural UK phrasing."));
+        localeTemplates.add(new RamblerUiKit.TemplateChip(
+                "Spanish (casual)",
+                "es|Usa espa\u00f1ol natural e informal (tuteo), con ortograf\u00eda y acentos correctos."));
+        localeTemplates.add(new RamblerUiKit.TemplateChip(
+                "German (formal)",
+                "de|Nutze korrektes, klares Hochdeutsch mit h\u00f6flicher Sie-Anrede und sauberer Zeichensetzung."));
+        localeTemplates.add(new RamblerUiKit.TemplateChip(
+                "French (natural)",
+                "fr|Utilise un fran\u00e7ais naturel et soign\u00e9 avec les accents et la ponctuation corrects."));
+        localeTemplates.add(new RamblerUiKit.TemplateChip(
+                "Clean & concise",
+                "|Remove filler words and keep phrasing clear, natural, and concise in this language."));
+        RamblerUiKit.addStarterTemplateStrip(
+                activity,
+                container,
+                "Starter templates",
+                localeTemplates,
+                chip -> {
+                    int sep = chip.value.indexOf('|');
+                    String presetTag = sep >= 0 ? chip.value.substring(0, sep) : "";
+                    String presetText = sep >= 0 ? chip.value.substring(sep + 1) : chip.value;
+                    if (!presetTag.isEmpty()) {
+                        tagInput.setText(presetTag);
+                        tagInput.setSelection(presetTag.length());
+                    }
+                    instrInput.setText(presetText);
+                    instrInput.setSelection(presetText.length());
+                });
 
         CheckBox enabledBox = new CheckBox(activity);
         enabledBox.setText("Enable this language rule");
