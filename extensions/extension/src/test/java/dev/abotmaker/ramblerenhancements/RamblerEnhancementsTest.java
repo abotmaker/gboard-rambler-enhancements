@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, manifest = Config.NONE)
@@ -1163,6 +1164,20 @@ public final class RamblerEnhancementsTest {
         assertTrue(RamblerEnhancementsSettings.writePreferNativeIndicScript(context, false));
         assertEquals(dictation, RamblerScriptOutput.applyPreference(dictation));
         assertEquals(cleanup, RamblerScriptOutput.applyPreference(cleanup));
+    }
+
+    @Test
+    public void hindiKeyboardLocalesUseTheVoiceRecognitionTag() {
+        Locale hindiIndia = Locale.forLanguageTag("hi-IN");
+        assertEquals(hindiIndia, RamblerScriptOutput.nativeHindiSpeechLocale(
+                Locale.forLanguageTag("hi-Deva-IN")));
+        assertEquals(hindiIndia, RamblerScriptOutput.nativeHindiSpeechLocale(
+                Locale.forLanguageTag("hi-Latn-IN")));
+        assertEquals(hindiIndia, RamblerScriptOutput.nativeHindiSpeechLocale(hindiIndia));
+        assertNull(RamblerScriptOutput.nativeHindiSpeechLocale(Locale.ENGLISH));
+        assertNull(RamblerScriptOutput.nativeHindiSpeechLocale(Locale.FRENCH));
+        assertNull(RamblerScriptOutput.nativeHindiSpeechLocale(Locale.forLanguageTag("mr-Deva-IN")));
+        assertNull(RamblerScriptOutput.nativeHindiSpeechLocale(null));
     }
 
     @Test

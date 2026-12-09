@@ -135,6 +135,18 @@ internal data class ScriptOutputTarget(
     val templateRegister: Int,
 )
 
+internal data class ScriptSpeechLocaleTarget(
+    val owner: MutableClass,
+    val sessionMethod: MutableMethod,
+    val lookupIndex: Int,
+    val argumentRegisters: List<Int>,
+    val stockLookup: MethodReference,
+    val keyboardLookup: MethodReference,
+    val toLocale: MethodReference,
+    val fromLocale: MethodReference,
+    val acceptsSpeechLocale: MethodReference,
+)
+
 internal data class ActivateHookTargets(
     val activateMethod: MutableMethod,
     val contextField: String,
@@ -778,6 +790,80 @@ internal object RamblerDynamicResolver {
         // This is the intermediate template after screen-context selection and before any
         // draft or preference text is interpolated. The original template stays intact for retries.
         return ScriptOutputTarget(method, index, templateRegister)
+    }
+
+    fun resolveScriptSpeechLocaleTarget(context: BytecodePatchContext): ScriptSpeechLocaleTarget? {
+        val candidates = mutableListOf<Method>()
+        context.classDefForEach { cls ->
+            candidates += cls.methods.filter {
+                it.parameterTypes.map(CharSequence::toString) == listOf(EDITOR_INFO_TYPE, OBJECT_TYPE) &&
+                    it.containsString("session_type") && it.containsString("getSessionParams") &&
+                    it.containsString("user_preferences")
+            }
+        }
+        val original = candidates.singleOrNull() ?: return null
+        val instructions = original.implementation?.instructions?.toList() ?: return null
+        // The primary locale lookup is followed by the branch selecting Rambler's
+        // list of secondary locales. Pass the same session flag to the wrapper.
+        val (index, stockLookup, registers) = instructions.indices.mapNotNull { i ->
+            val invoke = instructions[i] as? FiveRegisterInstruction ?: return@mapNotNull null
+            val ref = (invoke as? ReferenceInstruction)?.reference as? MethodReference
+                ?: return@mapNotNull null
+            val branch = instructions.getOrNull(i + 2) as? OneRegisterInstruction
+                ?: return@mapNotNull null
+            if (invoke.opcode != Opcode.INVOKE_STATIC ||
+                ref.parameterTypes.size != 2 || ref.parameterTypes.first() != CONTEXT_TYPE ||
+                ref.returnType == OBJECT_TYPE || !ref.returnType.startsWith("L") ||
+                instructions[i + 1].opcode != Opcode.MOVE_RESULT_OBJECT ||
+                branch.opcode != Opcode.IF_EQZ || branch.registerA > 15
+            ) return@mapNotNull null
+            Triple(i, ref, listOf(invoke.registerC, invoke.registerD, branch.registerA))
+        }.singleOrNull() ?: return null
+
+        val tagType = stockLookup.returnType
+        val supportedType = stockLookup.parameterTypes[1].toString()
+        val utils = context.classDefByOrNull(stockLookup.definingClass) ?: return null
+        val tagClass = context.classDefByOrNull(tagType) ?: return null
+        val localeType = "Ljava/util/Locale;"
+        val keyboardLookup = utils.methods.singleOrNull { method ->
+            AccessFlags.STATIC.isSet(method.accessFlags) && method.returnType == tagType &&
+                method.parameterTypes.map(CharSequence::toString) == listOf(CONTEXT_TYPE) &&
+                !method.hasInstruction { (it as? ReferenceInstruction)?.reference == stockLookup }
+        } ?: return null
+        val toLocale = tagClass.virtualMethods.singleOrNull {
+            it.parameterTypes.isEmpty() && it.returnType == localeType
+        } ?: return null
+        val fromLocale = tagClass.directMethods.singleOrNull {
+            AccessFlags.STATIC.isSet(it.accessFlags) && it.returnType == tagType &&
+                it.parameterTypes.map(CharSequence::toString) == listOf(localeType)
+        } ?: return null
+
+        val filteredLookup = utils.methods.singleOrNull { it == stockLookup } ?: return null
+        val selector = filteredLookup.implementation?.instructions?.mapNotNull {
+            val ref = (it as? ReferenceInstruction)?.reference as? MethodReference
+                ?: return@mapNotNull null
+            ref.takeIf { candidate ->
+                it.opcode == Opcode.INVOKE_STATIC && candidate.definingClass == utils.type &&
+                    candidate.returnType == tagType && candidate.parameterTypes.lastOrNull() == supportedType
+            }
+        }?.singleOrNull() ?: return null
+        val acceptsSpeechLocale = utils.methods.singleOrNull { it == selector }
+            ?.implementation?.instructions?.mapNotNull {
+                val ref = (it as? ReferenceInstruction)?.reference as? MethodReference
+                    ?: return@mapNotNull null
+                ref.takeIf { candidate ->
+                    it.opcode == Opcode.INVOKE_VIRTUAL && candidate.definingClass == supportedType &&
+                        candidate.returnType == "Z" &&
+                        candidate.parameterTypes.map(CharSequence::toString) == listOf(tagType)
+                }
+            }?.distinct()?.singleOrNull() ?: return null
+
+        val owner = context.mutableClassDefBy(original.definingClass)
+        val method = owner.methods.single { it == original }
+        return ScriptSpeechLocaleTarget(
+            owner, method, index, registers, stockLookup, keyboardLookup,
+            toLocale, fromLocale, acceptsSpeechLocale,
+        )
     }
 
     fun resolveSessionBundleTargets(extensionClass: MutableClass): SessionBundleTargets {

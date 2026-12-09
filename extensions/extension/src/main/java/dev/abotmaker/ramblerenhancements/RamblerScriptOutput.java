@@ -1,5 +1,8 @@
 package dev.abotmaker.ramblerenhancements;
 
+import android.content.Context;
+
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,9 +33,21 @@ public final class RamblerScriptOutput {
     private RamblerScriptOutput() {
     }
 
+    public static boolean isNativeScriptPreferred(Context context) {
+        return RamblerEnhancementsSettings.readPreferNativeIndicScript(context);
+    }
+
+    public static Locale nativeHindiSpeechLocale(Locale keyboardLocale) {
+        if (keyboardLocale == null || !"hi".equals(keyboardLocale.getLanguage())) {
+            return null;
+        }
+        // Gboard's speech allowlist accepts hi-IN. The keyboard can use hi-Deva-IN or hi-Latn-IN.
+        return Locale.forLanguageTag("hi-IN");
+    }
+
     public static String applyPreference(String template) {
         try {
-            if (template == null || !RamblerEnhancementsSettings.readPreferNativeIndicScript(
+            if (template == null || !isNativeScriptPreferred(
                     RamblerFlagRuntime.resolveContext())) {
                 return template;
             }
