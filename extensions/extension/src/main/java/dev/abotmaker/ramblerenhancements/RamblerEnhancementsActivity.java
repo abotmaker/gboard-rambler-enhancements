@@ -1942,6 +1942,24 @@ public final class RamblerEnhancementsActivity extends Activity {
                         checked -> RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(
                                 this, checked));
             }
+            if (RamblerDynamicConfig.FEATURE_ROTATION_GRACE) {
+                addGroupToggleRow(
+                        behaviorGroup,
+                        "survive_screen_rotation",
+                        "Survive screen rotation",
+                        null,
+                        "Give active dictation up to 2.5 seconds to reconnect when the keyboard detaches.",
+                        RamblerEnhancementsSettings.readSurviveScreenRotation(this),
+                        checked -> RamblerEnhancementsSettings.writeSurviveScreenRotation(this, checked));
+                addGroupToggleRow(
+                        behaviorGroup,
+                        "rescue_detached_transcript",
+                        "Rescue detached transcript to clipboard",
+                        null,
+                        "With Survive screen rotation enabled, copy the finalized transcript if the original text field stays detached.",
+                        RamblerEnhancementsSettings.readRescueDetachedTranscript(this),
+                        checked -> RamblerEnhancementsSettings.writeRescueDetachedTranscript(this, checked));
+            }
         }
         if (behaviorGroup.getChildCount() > 0) {
             addGroupToParent(contentContainer, behaviorGroup);

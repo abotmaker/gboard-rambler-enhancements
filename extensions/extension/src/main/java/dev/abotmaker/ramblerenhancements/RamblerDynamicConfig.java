@@ -20,6 +20,7 @@ public final class RamblerDynamicConfig {
     public static boolean FEATURE_APP_CONTEXT = false;
     public static boolean FEATURE_PRODUCTIVITY_TOOLS = false;
     public static boolean FEATURE_MINIMIZE_KEYBOARD_BUTTON = false;
+    public static boolean FEATURE_ROTATION_GRACE = false;
 
     // Flag class (oki in Gboard 18.5.4, adfs in 18.8.0, omn in 18.8.3)
     public static String FLAG_NAME_FIELD = "a";

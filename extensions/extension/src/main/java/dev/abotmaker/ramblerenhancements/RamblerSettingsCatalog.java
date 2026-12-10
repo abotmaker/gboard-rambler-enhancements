@@ -319,6 +319,20 @@ final class RamblerSettingsCatalog {
                             "minimize collapse hide keyboard arrow chevron compact bar fold screen space",
                             RamblerUiKit.IconType.BEHAVIOR));
                 }
+                if (RamblerDynamicConfig.FEATURE_ROTATION_GRACE) {
+                    items.add(new SettingSearchItem(
+                            "survive_screen_rotation", null, sec, secLabel,
+                            "Survive screen rotation",
+                            "Give active dictation 2.5 seconds to reconnect when the keyboard detaches.",
+                            "orientation rotate portrait landscape reconnect",
+                            RamblerUiKit.IconType.BEHAVIOR));
+                    items.add(new SettingSearchItem(
+                            "rescue_detached_transcript", null, sec, secLabel,
+                            "Rescue detached transcript to clipboard",
+                            "Copy the finalized transcript if the original text field stays detached.",
+                            "clipboard rescue copy transcript detached rotation",
+                            RamblerUiKit.IconType.BEHAVIOR));
+                }
                 items.add(new SettingSearchItem(
                         "dictation_haptics", null, sec, secLabel,
                         "Dictation haptics",

@@ -108,6 +108,7 @@ internal class RamblerPatchRunState {
     var sessionBundleTargets: SessionBundleTargets? = null
     var scriptOutputHooked: Boolean = false
     var minimizeKeyboardButtonHooked: Boolean = false
+    var rotationGraceHooked: Boolean = false
     var collapsedWidgetThemeTargets: CollapsedWidgetThemeTargets? = null
     var activateHookTargets: ActivateHookTargets? = null
     var commitPipelineTargets: CommitPipelineTargets? = null
@@ -246,6 +247,7 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             )
             state.learnedFixesTargets = learnedTargets
             installLearnedFixesHooks(learnedTargets)
+            state.rotationGraceHooked = installRamblerRotationHooks(this, agentic.extensionClass)
             val minimizeTargets = RamblerDynamicResolver.resolveRamblerMinimizeButtonTargets(this)
             if (minimizeTargets != null) {
                 installRamblerMinimizeButtonHooks(minimizeTargets)
@@ -1101,6 +1103,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_APP_CONTEXT", RamblerFeature.APP_CONTEXT in state.selectedFeatures)
     putBool("FEATURE_PRODUCTIVITY_TOOLS", RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures)
     putBool("FEATURE_MINIMIZE_KEYBOARD_BUTTON", state.minimizeKeyboardButtonHooked)
+    putBool("FEATURE_ROTATION_GRACE", state.rotationGraceHooked)
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets

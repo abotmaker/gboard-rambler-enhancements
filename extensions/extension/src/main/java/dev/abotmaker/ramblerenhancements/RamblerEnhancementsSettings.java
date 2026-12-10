@@ -568,6 +568,14 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_MINIMIZE_KEYBOARD_BUTTON);
     }
 
+    public static boolean readSurviveScreenRotation(Context context) {
+        return readDedicatedBoolean(context, "pref_rambler_survive_screen_rotation", false);
+    }
+
+    public static boolean readRescueDetachedTranscript(Context context) {
+        return readDedicatedBoolean(context, "pref_rambler_rescue_detached_transcript", false);
+    }
+
     public static boolean readAutoLearnFixesEnabled(Context context) {
         return readDedicatedBoolean(
                 context, PREF_KEY_AUTO_LEARN_FIXES, DEFAULT_AUTO_LEARN_FIXES);
@@ -822,6 +830,14 @@ public final class RamblerEnhancementsSettings {
                 context, PREF_KEY_MINIMIZE_KEYBOARD_BUTTON, enabled);
         RamblerFlagRuntime.refreshLiveFlags();
         return ok;
+    }
+
+    public static boolean writeSurviveScreenRotation(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, "pref_rambler_survive_screen_rotation", enabled);
+    }
+
+    public static boolean writeRescueDetachedTranscript(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, "pref_rambler_rescue_detached_transcript", enabled);
     }
 
     public static boolean writeAutoLearnFixesEnabled(Context context, boolean enabled) {

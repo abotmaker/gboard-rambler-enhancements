@@ -125,6 +125,10 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readDictationSoundsHeadphonesOnly(context));
             behavior.put("minimizeKeyboardButton",
                     RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(context));
+            behavior.put("surviveScreenRotation",
+                    RamblerEnhancementsSettings.readSurviveScreenRotation(context));
+            behavior.put("rescueDetachedTranscript",
+                    RamblerEnhancementsSettings.readRescueDetachedTranscript(context));
             behavior.put("autoLearnFixesEnabled",
                     RamblerEnhancementsSettings.readAutoLearnFixesEnabled(context));
             behavior.put("autoLearnToastEnabled",
@@ -402,6 +406,14 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "minimizeKeyboardButton",
                                     RamblerEnhancementsSettings.DEFAULT_MINIMIZE_KEYBOARD_BUTTON));
+                }
+                if (behavior.has("surviveScreenRotation")) {
+                    RamblerEnhancementsSettings.writeSurviveScreenRotation(
+                            context, behavior.optBoolean("surviveScreenRotation"));
+                }
+                if (behavior.has("rescueDetachedTranscript")) {
+                    RamblerEnhancementsSettings.writeRescueDetachedTranscript(
+                            context, behavior.optBoolean("rescueDetachedTranscript"));
                 }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(
