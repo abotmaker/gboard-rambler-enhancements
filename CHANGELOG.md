@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.0-dev.8](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.7...v2.1.0-dev.8) (2026-12-10)
+
+* With **Minimize keyboard button** enabled, the active Rambler bar adds a **✕** beside the collapse and expand controls. Tapping **✕** cancels dictation and leaves the minimized bar available.
+* The minimized bar uses a contrasting background when a custom dark, AMOLED, gradient, or photo theme leaves the pill white with light icons.
+
 ## [2.1.0-dev.7](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.6...v2.1.0-dev.7) (2026-12-09)
 
 ### ✨ New Features
