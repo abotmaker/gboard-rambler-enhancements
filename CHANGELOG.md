@@ -4,6 +4,8 @@
 
 * With **Minimize keyboard button** enabled, the active Rambler bar adds a **✕** beside the collapse and expand controls. Tapping **✕** cancels dictation and leaves the minimized bar available.
 * The minimized bar uses a contrasting background when a custom dark, AMOLED, gradient, or photo theme leaves the pill white with light icons.
+* **Survive screen rotation** gives an active dictation up to 2.5 seconds to reconnect to its original text field.
+* **Rescue detached transcript to clipboard** copies finalized dictation if the original field stays detached. Both settings are off by default and included in JSON Backup & Restore.
 
 ## [2.1.0-dev.7](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.6...v2.1.0-dev.7) (2026-12-09)
 
