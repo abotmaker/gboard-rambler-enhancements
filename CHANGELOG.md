@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0...v2.1.0) (2026-12-10)
+
+* **Minimize the keyboard while dictating.** Tap `⌄⌄` to collapse the keyboard, `⌨️` to reopen it, or `✕` to cancel dictation. The minimize button is on by default and respects saved preferences. The compact bar has better contrast on custom themes.
+* **Keep dictating through screen rotation.** Enable **Survive screen rotation** to give Rambler up to 2.5 seconds to reconnect to the original text field. Optionally enable **Rescue detached transcript to clipboard** to save finalized text if the field stays detached. Both settings are off by default and included in JSON backups.
+* **Find and try settings faster.** The redesigned Material You hub adds live search, a dictation sandbox, and waveform presets with listening, processing, and commit previews.
+* **Set up rules and snippets faster.** Custom instructions, app and language rules, and voice snippets have starter templates. Deleted history entries can be restored with **Undo**.
+* **Try Devanagari output for Hindi.** The experimental **Prefer native Indic script** setting works with online and on-device requests. Output script can vary.
+* **Open the hub from Gboard.** Rambler Enhancements has its own section at the top of GboardWu Patches and an entry in Gboard’s Voice typing settings when Rambler is selected.
+
 ## [2.1.0-dev.8](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.7...v2.1.0-dev.8) (2026-12-10)
 
 * **Minimize keyboard button** is now on by default. You can turn it off under **Rambler Enhancements → Dictation & reliability → Dictation behavior**. Saved preferences are preserved.
