@@ -409,7 +409,10 @@ public final class RamblerBackupManager {
                 }
                 if (behavior.has("surviveScreenRotation")) {
                     RamblerEnhancementsSettings.writeSurviveScreenRotation(
-                            context, behavior.optBoolean("surviveScreenRotation"));
+                            context,
+                            behavior.optBoolean(
+                                    "surviveScreenRotation",
+                                    RamblerEnhancementsSettings.DEFAULT_SURVIVE_SCREEN_ROTATION));
                 }
                 if (behavior.has("rescueDetachedTranscript")) {
                     RamblerEnhancementsSettings.writeRescueDetachedTranscript(

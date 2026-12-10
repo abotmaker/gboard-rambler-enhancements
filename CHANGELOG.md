@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.2-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.1...v2.1.2-dev.1) (2026-12-10)
+
+* **Survive screen rotation is on by default.** Saved choices are preserved, and **Rescue detached transcript to clipboard** remains opt-in.
+* **Keep the dictation sandbox open when rotating.** The **Try Rambler here** editor stays in place when the settings screen rotates.
+
 ## [2.1.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0...v2.1.1) (2026-12-10)
 
 * **Fix Rambler failing to start.** Corrected a rotation patch error that could prevent Android from loading Rambler even with **Survive screen rotation** turned off. Refresh the Morphe source and reapply the patches to update an affected installation.

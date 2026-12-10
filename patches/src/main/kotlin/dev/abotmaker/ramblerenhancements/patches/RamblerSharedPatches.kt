@@ -1653,6 +1653,8 @@ internal fun registerSettingsActivity(manifestDoc: Document) {
     activity.setAndroidAttr("exported", "false")
     activity.setAndroidAttr("theme", "@android:style/Theme.DeviceDefault.Settings")
     activity.setAndroidAttr("label", "@string/rambler_enhancements_entry_title")
+    // Keep the focused sandbox editor attached when its window is resized by rotation.
+    activity.setAndroidAttr("configChanges", "orientation|screenSize")
 
     val filter = activity.childElements("intent-filter").firstOrNull { f ->
         f.childElements("action").any { it.androidAttr("name") == OPEN_SETTINGS_ACTION }

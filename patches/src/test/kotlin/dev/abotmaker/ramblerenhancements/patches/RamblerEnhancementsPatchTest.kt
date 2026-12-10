@@ -66,6 +66,7 @@ class RamblerEnhancementsPatchTest {
         assertEquals(1, activities.size)
         assertEquals("false", activities.single().androidAttr("exported"))
         assertEquals(SETTINGS_ACTIVITY_CLASS, activities.single().androidAttr("name"))
+        assertEquals("orientation|screenSize", activities.single().androidAttr("configChanges"))
         val queries = manifest.documentElement.childElements("queries")
         assertEquals(1, queries.size)
         assertEquals(1, queries.single().childElements("intent").size)

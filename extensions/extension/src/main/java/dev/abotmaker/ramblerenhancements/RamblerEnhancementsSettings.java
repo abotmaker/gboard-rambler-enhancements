@@ -156,6 +156,7 @@ public final class RamblerEnhancementsSettings {
     public static final String DEFAULT_DICTATION_SOUNDS_VOLUME = SOUND_VOLUME_SUBTLE;
     public static final boolean DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY = false;
     public static final boolean DEFAULT_MINIMIZE_KEYBOARD_BUTTON = true;
+    public static final boolean DEFAULT_SURVIVE_SCREEN_ROTATION = true;
     public static final boolean DEFAULT_AUTO_LEARN_FIXES = false;
     public static final boolean DEFAULT_AUTO_LEARN_TOAST = true;
 
@@ -569,7 +570,8 @@ public final class RamblerEnhancementsSettings {
     }
 
     public static boolean readSurviveScreenRotation(Context context) {
-        return readDedicatedBoolean(context, "pref_rambler_survive_screen_rotation", false);
+        return readDedicatedBoolean(
+                context, "pref_rambler_survive_screen_rotation", DEFAULT_SURVIVE_SCREEN_ROTATION);
     }
 
     public static boolean readRescueDetachedTranscript(Context context) {
