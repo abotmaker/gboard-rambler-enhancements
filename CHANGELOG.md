@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.1.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0...v2.1.1) (2026-12-10)
+
+* **Fix Rambler failing to start.** Corrected a rotation patch error that could prevent Android from loading Rambler even with **Survive screen rotation** turned off. Refresh the Morphe source and reapply the patches to update an affected installation.
+
 ## [2.1.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.0.0...v2.1.0) (2026-12-10)
 
 * **Minimize the keyboard while dictating.** Tap `⌄⌄` to collapse the keyboard, `⌨️` to reopen it, or `✕` to cancel dictation. The minimize button is on by default and respects saved preferences. The compact bar has better contrast on custom themes.

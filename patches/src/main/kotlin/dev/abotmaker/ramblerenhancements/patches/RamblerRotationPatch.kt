@@ -128,12 +128,15 @@ internal fun installRamblerRotationHooks(context: BytecodePatchContext, owner: M
         move-result-wide v0
         return-wide v0
     """)
+    // Keep the null return separate so ART never merges the UI controller and enum types.
     owner.addBridge("ramblerRotationUiState", ENUM, emptyList(), 2, """
         iget-object v0, p0, $uiField
-        if-eqz v0, :done
+        if-eqz v0, :no_state
         invoke-virtual {v0}, $stateGetter
         move-result-object v0
-        :done
+        return-object v0
+        :no_state
+        const/4 v0, 0x0
         return-object v0
     """)
     owner.addBridge("ramblerRotationStop", "Z", emptyList(), 2, """
