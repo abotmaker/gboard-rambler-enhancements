@@ -117,6 +117,10 @@ public final class RamblerDynamicConfig {
     public static String SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = "c";
     public static String SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = "h";
 
+    // Gboard StyledLayoutInflater CSS color lookup methods (18.5.4 / 18.8.3 defaults)
+    public static String STYLED_INFLATER_BG_COLOR_METHOD = "a";
+    public static String STYLED_INFLATER_FG_COLOR_METHOD = "d";
+
     private RamblerDynamicConfig() {
     }
 }

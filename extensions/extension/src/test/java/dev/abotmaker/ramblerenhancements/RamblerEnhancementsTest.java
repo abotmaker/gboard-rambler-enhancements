@@ -198,6 +198,7 @@ public final class RamblerEnhancementsTest {
                 RamblerSpacebarTrigger.class,
                 RamblerLearnedFixesTracker.class,
                 RamblerPatchesHostBridge.class,
+                RamblerWidgetThemeHelper.class,
                 RamblerEnhancementsActivity.class
         };
         for (Class<?> cls : hookedClasses) {
@@ -213,7 +214,9 @@ public final class RamblerEnhancementsTest {
                 RamblerPreferenceLauncher.class.getMethod(
                         "syncVoiceSettingsVisibilityFromFragment", Object.class),
                 RamblerFlagRuntime.class.getMethod("overrideRamblerAlToolbar", boolean.class),
-                RamblerFlagRuntime.class.getMethod("overrideRamblerToolbarAtCursor", boolean.class)
+                RamblerFlagRuntime.class.getMethod("overrideRamblerToolbarAtCursor", boolean.class),
+                RamblerWidgetThemeHelper.class.getMethod(
+                        "ensureCollapsedWidgetTheme", android.view.View.class)
         };
         for (java.lang.reflect.Method method : staticEntrypoints) {
             assertTrue(java.lang.reflect.Modifier.isPublic(method.getModifiers()));
@@ -4091,6 +4094,207 @@ public final class RamblerEnhancementsTest {
         assertTrue(imported.success);
         assertTrue(RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(app));
         assertFalse(RamblerFlagRuntime.overrideRamblerAlToolbar(true));
+    }
+
+    @Test
+    public void ramblerCloseCancelsOnceAndLeavesTheBarAndExpandKeyAvailable() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = true;
+        RamblerFlagRuntime.setMinimizeKeyboardButtonOverrideForTesting(false);
+        FrameLayout bar = new FrameLayout(activity);
+        activity.setContentView(bar);
+        android.view.View waveform = new android.view.View(activity);
+        android.view.View expand = new android.view.View(activity);
+        expand.setId(android.view.View.generateViewId());
+        int[] cancelCount = {0};
+        int[] expandCount = {0};
+        expand.setOnClickListener(view -> expandCount[0]++);
+        bar.addView(waveform, new FrameLayout.LayoutParams(600, 100));
+        bar.addView(expand, new FrameLayout.LayoutParams(56, 100));
+        Runnable cancel = () -> cancelCount[0]++;
+
+        RamblerCloseButton.update(bar, waveform, expand.getId(), CloseTestState.LISTENING, cancel);
+        assertEquals(2, bar.getChildCount());
+        RamblerFlagRuntime.setMinimizeKeyboardButtonOverrideForTesting(true);
+
+        RamblerCloseButton.update(bar, waveform, expand.getId(), CloseTestState.IDLING, cancel);
+        assertEquals(2, bar.getChildCount());
+        RamblerCloseButton.update(bar, waveform, expand.getId(), CloseTestState.WAITING, cancel);
+        RamblerCloseButton.update(bar, waveform, expand.getId(), CloseTestState.LISTENING, cancel);
+        assertEquals(3, bar.getChildCount());
+        RamblerCloseButton close = (RamblerCloseButton) bar.getChildAt(2);
+        int exact = android.view.View.MeasureSpec.EXACTLY;
+        bar.measure(android.view.View.MeasureSpec.makeMeasureSpec(600, exact),
+                android.view.View.MeasureSpec.makeMeasureSpec(100, exact));
+        bar.layout(0, 0, 600, 100);
+        close.onPreDraw();
+        assertEquals(expand.getRight(), close.getX(), 0f);
+        float[] insets = new float[2];
+        RamblerCloseButton.reserveWaveformSpace(waveform, 1f, insets);
+        assertEquals(close.getX() + close.getWidth(), insets[0], 0f);
+
+        expand.setTranslationX(544);
+        close.onPreDraw();
+        assertEquals(544f, close.getX() + close.getWidth(), 0f);
+        RamblerCloseButton.reserveWaveformSpace(waveform, 1f, insets);
+        assertEquals(600f - close.getX(), insets[1], 0f);
+        expand.setTranslationX(0);
+        close.onPreDraw();
+
+        android.view.MotionEvent expandDown = android.view.MotionEvent.obtain(
+                0, 0, android.view.MotionEvent.ACTION_DOWN, 10, 50, 0);
+        android.view.MotionEvent closeDown = android.view.MotionEvent.obtain(
+                1, 1, android.view.MotionEvent.ACTION_DOWN, close.getX() + 10, close.getY() + 10, 0);
+        android.view.MotionEvent closeUp = android.view.MotionEvent.obtain(
+                1, 2, android.view.MotionEvent.ACTION_UP, close.getX() + 10, close.getY() + 10, 0);
+        try {
+            assertFalse(RamblerCloseButton.dispatchTouchEvent(bar, expandDown));
+            assertTrue(RamblerCloseButton.dispatchTouchEvent(bar, closeDown));
+            assertTrue(RamblerCloseButton.dispatchTouchEvent(bar, closeUp));
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(1, cancelCount[0]);
+            assertEquals(2, bar.getChildCount());
+            assertTrue(bar.isShown());
+            assertTrue(expand.performClick());
+            assertEquals(1, expandCount[0]);
+            assertFalse(RamblerCloseButton.dispatchTouchEvent(bar, closeDown));
+        } finally {
+            expandDown.recycle();
+            closeDown.recycle();
+            closeUp.recycle();
+        }
+    }
+
+    private enum CloseTestState {
+        IDLING, WAITING, LISTENING
+    }
+
+    @Test
+    public void collapsedWidgetThemeFixesUnthemedWhitePillAndPreservesProperlyThemedPill() {
+        Application app = RuntimeEnvironment.getApplication();
+        String prevBgMethod = RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD;
+        String prevFgMethod = RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD;
+        RamblerWidgetThemeHelper.clearForTesting();
+        try {
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = "bg";
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = "fg";
+
+            // 1. Dark custom/AMOLED theme where WidgetSoftKeyboardView + inner container kept XML
+            //    @android:color/white (#FFFFFF) while icons are light gray (#EBEBEB).
+            FakeStyledLayoutInflater amoledInflater = new FakeStyledLayoutInflater();
+            amoledInflater.fgColors.put(".icon", 0xFFEBEBEB);
+            amoledInflater.bgColors.put(".keyboard-header-area", 0xFF141414);
+            Context amoledContext = new android.content.ContextWrapper(app) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return amoledInflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+
+            android.widget.FrameLayout root = new android.widget.FrameLayout(amoledContext);
+            root.setBackground(new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE));
+            root.layout(0, 0, 1080, 144);
+            android.widget.FrameLayout inner = new android.widget.FrameLayout(amoledContext);
+            inner.setBackground(new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE));
+            root.addView(inner);
+
+            RamblerWidgetThemeHelper.applyCollapsedWidgetTheme(root);
+
+            assertNull("Stray white ColorDrawable on inner container must be cleared", inner.getBackground());
+            assertTrue(
+                    "Root pill background must be replaced with themed PillBackgroundDrawable",
+                    root.getBackground() instanceof RamblerWidgetThemeHelper.PillBackgroundDrawable);
+            RamblerWidgetThemeHelper.PillBackgroundDrawable pill =
+                    (RamblerWidgetThemeHelper.PillBackgroundDrawable) root.getBackground();
+            assertEquals(0xFF141414, pill.fillColor);
+            assertEquals("Very dark pill should get a subtle hairline outline", 0x2EFFFFFF, pill.strokeColor);
+            assertEquals(72.0f, pill.cornerRadiusPx, 0.5f);
+
+            // Repeated layout pass with unchanged theme/height must reuse the same drawable (no realloc).
+            RamblerWidgetThemeHelper.applyCollapsedWidgetTheme(root);
+            org.junit.Assert.assertSame(pill, root.getBackground());
+
+            // 2. Active custom waveform drawable on inner container must NEVER be cleared.
+            Drawable fakeWaveform = new android.graphics.drawable.ShapeDrawable();
+            inner.setBackground(fakeWaveform);
+            RamblerWidgetThemeHelper.applyCollapsedWidgetTheme(root);
+            org.junit.Assert.assertSame(fakeWaveform, inner.getBackground());
+
+            // 3. Dark gradient theme where .keyboard-header-area / .keyboard-body-area are transparent (0)
+            //    falls through to .widget-inner-for-al-rambler.
+            FakeStyledLayoutInflater gradientInflater = new FakeStyledLayoutInflater();
+            gradientInflater.fgColors.put(".icon", 0xFFEBEBEB);
+            gradientInflater.bgColors.put(".keyboard-header-area", 0x00000000);
+            gradientInflater.bgColors.put(".keyboard-body-area", 0x00000000);
+            gradientInflater.bgColors.put(".widget-inner-for-al-rambler", 0xFF2B323C);
+            Context gradientContext = new android.content.ContextWrapper(app) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return gradientInflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+            android.widget.FrameLayout gradientRoot = new android.widget.FrameLayout(gradientContext);
+            gradientRoot.setBackground(new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE));
+            gradientRoot.layout(0, 0, 1080, 144);
+            RamblerWidgetThemeHelper.applyCollapsedWidgetTheme(gradientRoot);
+            RamblerWidgetThemeHelper.PillBackgroundDrawable gradientPill =
+                    (RamblerWidgetThemeHelper.PillBackgroundDrawable) gradientRoot.getBackground();
+            assertEquals(0xFF2B323C, gradientPill.fillColor);
+
+            // 4. Already properly themed Dynamic Color Dark (#333A42 with #E3E2E6 icons) &
+            //    Light Material (#FFFFFF with #1F1F1F icons) are left untouched.
+            android.graphics.drawable.ColorDrawable stockDarkBg =
+                    new android.graphics.drawable.ColorDrawable(0xFF333A42);
+            android.widget.FrameLayout stockDarkRoot = new android.widget.FrameLayout(amoledContext);
+            stockDarkRoot.setBackground(stockDarkBg);
+            RamblerWidgetThemeHelper.applyCollapsedWidgetTheme(stockDarkRoot);
+            org.junit.Assert.assertSame(stockDarkBg, stockDarkRoot.getBackground());
+
+            FakeStyledLayoutInflater lightInflater = new FakeStyledLayoutInflater();
+            lightInflater.fgColors.put(".icon", 0xFF1F1F1F);
+            Context lightContext = new android.content.ContextWrapper(app) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return lightInflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+            android.graphics.drawable.ColorDrawable stockLightBg =
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE);
+            android.widget.FrameLayout stockLightRoot = new android.widget.FrameLayout(lightContext);
+            stockLightRoot.setBackground(stockLightBg);
+            RamblerWidgetThemeHelper.applyCollapsedWidgetTheme(stockLightRoot);
+            org.junit.Assert.assertSame(stockLightBg, stockLightRoot.getBackground());
+        } finally {
+            RamblerWidgetThemeHelper.clearForTesting();
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeStyledLayoutInflater {
+        final java.util.Map<String, Integer> bgColors = new java.util.HashMap<String, Integer>();
+        final java.util.Map<String, Integer> fgColors = new java.util.HashMap<String, Integer>();
+
+        public android.content.res.ColorStateList bg(String tag) {
+            Integer color = bgColors.get(tag);
+            return color == null ? null : android.content.res.ColorStateList.valueOf(color);
+        }
+
+        public android.content.res.ColorStateList fg(String tag) {
+            Integer color = fgColors.get(tag);
+            return color == null ? null : android.content.res.ColorStateList.valueOf(color);
+        }
     }
 
     @SuppressWarnings("unused")

@@ -2121,6 +2121,89 @@ class RamblerEnhancementsPatchTest {
         assertEquals(1, dex.classes.size)
     }
 
+    @Test
+    fun collapsedWidgetThemeHookInsertsAfterSuperOnLayoutAndRoundTripsDex() {
+        val superOnLayoutRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            "Lcom/google/android/libraries/inputmethod/widgets/ShadowedSoftKeyboardView;",
+            "onLayout",
+            listOf("Z", "I", "I", "I", "I"),
+            "V",
+        )
+        val onLayoutMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Lcom/google/android/libraries/inputmethod/companionwidget/widget/WidgetSoftKeyboardView;",
+            "onLayout",
+            listOf("Z", "I", "I", "I", "I").map {
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
+            },
+            "V",
+            com.android.tools.smali.dexlib2.AccessFlags.PROTECTED.value or
+                com.android.tools.smali.dexlib2.AccessFlags.FINAL.value,
+            emptySet(),
+            emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                6,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction3rc(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER_RANGE,
+                        0,
+                        6,
+                        superOnLayoutRef,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                    ),
+                ),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        val widgetViewClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                "Lcom/google/android/libraries/inputmethod/companionwidget/widget/WidgetSoftKeyboardView;",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                "Lcom/google/android/libraries/inputmethod/widgets/ShadowedSoftKeyboardView;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                listOf(onLayoutMethod),
+            ),
+        )
+        val mutableOnLayout = widgetViewClass.methods.single { it.name == "onLayout" }
+        val targets = CollapsedWidgetThemeTargets(
+            widgetOnLayoutMethod = mutableOnLayout,
+            insertIndex = 1,
+            styledInflaterBgColorMethod = "a",
+            styledInflaterFgColorMethod = "d",
+        )
+
+        installCollapsedWidgetThemeHook(targets)
+        // Idempotent second call must not insert a duplicate hook.
+        installCollapsedWidgetThemeHook(targets)
+
+        val insns = mutableOnLayout.implementation!!.instructions.toList()
+        assertEquals(3, insns.size)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER_RANGE, insns[0].opcode)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, insns[1].opcode)
+        val hookRef = (insns[1] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
+            as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals(WIDGET_THEME_HELPER_TYPE, hookRef.definingClass)
+        assertEquals("ensureCollapsedWidgetTheme", hookRef.name)
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.RETURN_VOID, insns[2].opcode)
+
+        val pool = com.android.tools.smali.dexlib2.writer.pool.DexPool(
+            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+        )
+        pool.internClass(widgetViewClass)
+        val store = com.android.tools.smali.dexlib2.writer.io.MemoryDataStore()
+        pool.writeTo(store)
+        val dex = com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile(
+            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+            com.android.tools.smali.dexlib2.dexbacked.DexBuffer(store.data),
+        )
+        assertEquals(1, dex.classes.size)
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

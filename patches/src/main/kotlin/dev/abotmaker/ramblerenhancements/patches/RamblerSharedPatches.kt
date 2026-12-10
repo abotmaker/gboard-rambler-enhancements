@@ -20,6 +20,8 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import java.util.WeakHashMap
@@ -76,6 +78,10 @@ internal const val LEARNED_FIXES_TRACKER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerLearnedFixesTracker;"
 internal const val PATCHES_HOST_BRIDGE_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerPatchesHostBridge;"
+internal const val WIDGET_THEME_HELPER_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerWidgetThemeHelper;"
+internal const val CLOSE_BUTTON_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerCloseButton;"
 internal const val GITHUB_ISSUES_URL =
     "https://github.com/abotmaker/gboard-rambler-enhancements/issues"
 internal const val X_PROFILE_URL = "https://x.com/akhileshutup"
@@ -102,6 +108,7 @@ internal class RamblerPatchRunState {
     var sessionBundleTargets: SessionBundleTargets? = null
     var scriptOutputHooked: Boolean = false
     var minimizeKeyboardButtonHooked: Boolean = false
+    var collapsedWidgetThemeTargets: CollapsedWidgetThemeTargets? = null
     var activateHookTargets: ActivateHookTargets? = null
     var commitPipelineTargets: CommitPipelineTargets? = null
     var voiceLifecycleTargets: VoiceLifecycleTargets? = null
@@ -243,6 +250,12 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             if (minimizeTargets != null) {
                 installRamblerMinimizeButtonHooks(minimizeTargets)
                 state.minimizeKeyboardButtonHooked = true
+                val collapsedThemeTargets =
+                    RamblerDynamicResolver.resolveCollapsedWidgetThemeTargets(this)
+                if (collapsedThemeTargets != null) {
+                    state.collapsedWidgetThemeTargets = collapsedThemeTargets
+                    installCollapsedWidgetThemeHook(collapsedThemeTargets)
+                }
             }
         }
 
@@ -278,7 +291,11 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             )
             if (spacebarTargets != null) {
                 state.spacebarTriggerTargets = spacebarTargets
-                installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets)
+                val closeButton = if (state.minimizeKeyboardButtonHooked &&
+                    spacebarTargets.softKeyboardDispatchTouchMethod?.implementation != null
+                ) RamblerDynamicResolver.resolveRamblerCloseButtonTargets(this) else null
+                closeButton?.let(::installRamblerCloseButtonHooks)
+                installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets, closeButton != null)
             }
         }
 
@@ -757,6 +774,78 @@ internal fun installRamblerMinimizeButtonHooks(targets: RamblerMinimizeButtonTar
     }
 }
 
+internal fun installCollapsedWidgetThemeHook(targets: CollapsedWidgetThemeTargets) {
+    val insns = targets.widgetOnLayoutMethod.implementation?.instructions ?: return
+    val alreadyHooked = insns.any { insn ->
+        val ref = (insn as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        ref?.definingClass == WIDGET_THEME_HELPER_TYPE &&
+            ref.name == "ensureCollapsedWidgetTheme"
+    }
+    if (alreadyHooked) return
+    targets.widgetOnLayoutMethod.addInstructions(
+        targets.insertIndex,
+        "invoke-static/range {p0 .. p0}, $WIDGET_THEME_HELPER_TYPE->ensureCollapsedWidgetTheme(Landroid/view/View;)V",
+    )
+}
+
+private fun installRamblerCloseButtonHooks(targets: RamblerCloseButtonTargets) {
+    val owner = targets.controller
+    val update = "morpheRamblerUpdateCloseButton"
+    val clear = "morpheRamblerClearCloseButton"
+    fun addHelper(name: String, registers: Int, code: String) {
+        val method = ImmutableMethod(
+            owner.type, name, emptyList(), "V", AccessFlags.PRIVATE.value,
+            emptySet(), emptySet(), MutableMethodImplementation(registers),
+        ).toMutable()
+        method.addInstructions(0, code.trimIndent())
+        owner.methods.add(method)
+    }
+
+    addHelper(update, 6, """
+        iget-object v0, p0, ${targets.rootField}
+        iget-object v1, p0, ${targets.waveformField}
+        invoke-virtual {p0}, ${targets.anchorIdGetter}
+        move-result v2
+        iget-object v3, p0, ${targets.stateField}
+        iget-object v4, p0, ${targets.cancelField}
+        invoke-static {v0, v1, v2, v3, v4}, $CLOSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;Ljava/lang/Runnable;)V
+        return-void
+    """)
+    addHelper(clear, 2, """
+        iget-object v0, p0, ${targets.rootField}
+        invoke-static {v0}, $CLOSE_BUTTON_TYPE->clear(Landroid/view/ViewGroup;)V
+        return-void
+    """)
+
+    for (method in targets.stateMethods) {
+        val instructions = method.implementation!!.instructions
+        for (index in instructions.indices.reversed()) {
+            val insn = instructions[index]
+            if (insn.opcode == Opcode.IPUT_OBJECT && insn is TwoRegisterInstruction &&
+                (insn as ReferenceInstruction).reference == targets.stateField
+            ) {
+                val receiver = "v${insn.registerB}"
+                method.addInstructions(index + 1,
+                    "invoke-direct/range {$receiver .. $receiver}, ${owner.type}->$update()V")
+            }
+        }
+    }
+    val bind = targets.bindMethod
+    val bindInstructions = bind.implementation!!.instructions
+    for (index in bindInstructions.indices.reversed()) {
+        if (bindInstructions[index].opcode == Opcode.RETURN_VOID) {
+            // Return labels must land on the update, including the null-view path.
+            bind.replaceInstruction(index,
+                "invoke-direct/range {p0 .. p0}, ${owner.type}->$update()V")
+            bind.addInstructions(index + 1, "return-void")
+        }
+    }
+    val clearCall = "invoke-direct/range {p0 .. p0}, ${owner.type}->$clear()V"
+    bind.addInstructions(0, clearCall)
+    targets.unbindMethod.addInstructions(0, clearCall)
+}
+
 internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
     val insns = targets.contextConstructor.implementation?.instructions
         ?: throw PatchException("AgenticDictationExtension.<init> has no instructions")
@@ -781,6 +870,7 @@ internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
 internal fun installSpacebarTriggerHooks(
     agenticTargets: AgenticExtensionTargets,
     targets: SpacebarTriggerTargets,
+    closeButtonHooked: Boolean = false,
 ) {
     // 1. Capture live AgenticDictationExtension instance right before constructor return-void
     //    (using p0 only so R8 register reuse of p1 on 18.8.0+ is never touched).
@@ -893,7 +983,7 @@ internal fun installSpacebarTriggerHooks(
         langPickerClass.methods.add(wrapper)
     }
 
-    // 4. Observe keyboard touch release via a branchless wrapper on SoftKeyboardView.dispatchTouchEvent(MotionEvent)Z
+    // 4. Observe keyboard touch release via a wrapper on SoftKeyboardView.dispatchTouchEvent(MotionEvent)Z
     //    for Hold-to-Talk & Smart Hybrid modes.
     //    Wrapping (rename existing method verbatim -> branchless wrapper) instead of prepending with
     //    `addInstructions(0, ...)` guarantees zero instruction shifts in any existing wrapper installed
@@ -947,6 +1037,19 @@ internal fun installSpacebarTriggerHooks(
             return v0
             """.trimIndent(),
         )
+        if (closeButtonHooked) {
+            // Gboard's keyboard can bypass ViewGroup touch dispatch for its own gesture handling.
+            touchWrapper.addInstructionsWithLabels(
+                0,
+                """
+                invoke-static {p0, p1}, $CLOSE_BUTTON_TYPE->dispatchTouchEvent(Landroid/view/ViewGroup;Landroid/view/MotionEvent;)Z
+                move-result v0
+                if-eqz v0, :stock
+                return v0
+                """.trimIndent(),
+                ExternalLabel("stock", touchWrapper.implementation!!.instructions.first()),
+            )
+        }
         softKeyboardClass.methods.add(touchWrapper)
     }
 }
@@ -1107,6 +1210,11 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("SPACEBAR_LP_AGENTIC_CLASS", sp?.agenticClassName ?: "fhv")
     putStr("SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD", sp?.agenticUiManagerField ?: "c")
     putStr("SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD", sp?.uiManagerGetStateMethod ?: "h")
+
+    // StyledLayoutInflater CSS color lookup methods (resolved or 18.5.4 / 18.8.3 defaults)
+    val wt = state.collapsedWidgetThemeTargets
+    putStr("STYLED_INFLATER_BG_COLOR_METHOD", wt?.styledInflaterBgColorMethod ?: "a")
+    putStr("STYLED_INFLATER_FG_COLOR_METHOD", wt?.styledInflaterFgColorMethod ?: "d")
 
     sb.appendLine("return-void")
     clinit.addInstructions(0, sb.toString().trimIndent())

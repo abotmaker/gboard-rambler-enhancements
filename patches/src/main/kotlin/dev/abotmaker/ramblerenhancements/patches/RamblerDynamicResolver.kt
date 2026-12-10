@@ -148,6 +148,25 @@ internal data class RamblerMinimizeButtonTargets(
     val sites: List<RamblerToolbarFlagReadSite>,
 )
 
+internal data class RamblerCloseButtonTargets(
+    val controller: MutableClass,
+    val rootField: FieldReference,
+    val waveformField: FieldReference,
+    val stateField: FieldReference,
+    val cancelField: FieldReference,
+    val anchorIdGetter: MethodReference,
+    val bindMethod: MutableMethod,
+    val unbindMethod: MutableMethod,
+    val stateMethods: List<MutableMethod>,
+)
+
+internal data class CollapsedWidgetThemeTargets(
+    val widgetOnLayoutMethod: MutableMethod,
+    val insertIndex: Int,
+    val styledInflaterBgColorMethod: String,
+    val styledInflaterFgColorMethod: String,
+)
+
 internal data class ScriptSpeechLocaleTarget(
     val owner: MutableClass,
     val sessionMethod: MutableMethod,
@@ -262,6 +281,9 @@ internal object RamblerDynamicResolver {
     private const val HILT_LATIN_APP_TYPE =
         "Lcom/google/android/apps/inputmethod/latin/HiltLatinApp;"
     private const val ANDROID_APPLICATION_TYPE = "Landroid/app/Application;"
+    private const val WIDGET_SOFT_KEYBOARD_VIEW_TYPE =
+        "Lcom/google/android/libraries/inputmethod/companionwidget/widget/WidgetSoftKeyboardView;"
+    private const val COLOR_STATE_LIST_TYPE = "Landroid/content/res/ColorStateList;"
 
     private const val AGENTIC_EXTENSION_LOG_TAG =
         "com/google/android/apps/inputmethod/libs/agenticdictation/extension/AgenticDictationExtension"
@@ -2820,6 +2842,186 @@ internal object RamblerDynamicResolver {
             if (moveBool.opcode != Opcode.MOVE_RESULT) continue
             val boolReg = (moveBool as? OneRegisterInstruction)?.registerA ?: continue
             return FlagReadMatch(insertIndex = j + 5, boolRegister = boolReg)
+        }
+        return null
+    }
+
+    fun resolveCollapsedWidgetThemeTargets(
+        context: BytecodePatchContext,
+    ): CollapsedWidgetThemeTargets? {
+        val widgetClassDef = context.classDefByOrNull(WIDGET_SOFT_KEYBOARD_VIEW_TYPE) ?: return null
+        val widgetClass = context.mutableClassDefBy(widgetClassDef.type)
+        val onLayout = widgetClass.methods.firstOrNull { method ->
+            method.name == "onLayout" &&
+                method.returnType == "V" &&
+                method.parameterTypes.map { it.toString() } == listOf("Z", "I", "I", "I", "I")
+        } ?: return null
+
+        val insns = onLayout.implementation?.instructions?.toList() ?: return null
+        val superIdx = insns.indices.firstOrNull { idx ->
+            val insn = insns[idx]
+            if (insn.opcode != Opcode.INVOKE_SUPER && insn.opcode != Opcode.INVOKE_SUPER_RANGE) {
+                return@firstOrNull false
+            }
+            val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.name == "onLayout" &&
+                ref.parameterTypes.map { it.toString() } == listOf("Z", "I", "I", "I", "I")
+        }
+        val insertIndex = if (superIdx != null) superIdx + 1 else 0
+
+        val (bgMethod, fgMethod) = resolveStyledInflaterColorMethods(context)
+        return CollapsedWidgetThemeTargets(
+            widgetOnLayoutMethod = onLayout,
+            insertIndex = insertIndex,
+            styledInflaterBgColorMethod = bgMethod,
+            styledInflaterFgColorMethod = fgMethod,
+        )
+    }
+
+    fun resolveRamblerCloseButtonTargets(context: BytecodePatchContext): RamblerCloseButtonTargets? {
+        val viewGroupType = "Landroid/view/ViewGroup;"
+        val runnableType = "Ljava/lang/Runnable;"
+        var controllerType: String? = null
+        context.classDefForEach { cls ->
+            if (controllerType != null || !AccessFlags.ABSTRACT.isSet(cls.accessFlags)) {
+                return@classDefForEach
+            }
+            if (cls.instanceFields.none { it.type == runnableType }) return@classDefForEach
+            if (cls.methods.any { it.containsString("ramble_close") && it.containsString("push_to_ramble") }) {
+                controllerType = cls.type
+            }
+        }
+        val controller = context.mutableClassDefBy(controllerType ?: return null)
+        val resetKeys = controller.methods.singleOrNull {
+            it.containsString("ramble_close") && it.containsString("push_to_ramble")
+        } ?: return null
+        val stateType = resetKeys.parameterTypes.firstOrNull()?.toString() ?: return null
+        val stateClass = context.classDefByOrNull(stateType) ?: return null
+        if (stateClass.superclass != "Ljava/lang/Enum;" ||
+            !stateClass.collectStrings().containsAll(listOf("IDLING", "WAITING", "LISTENING", "PROCESSING"))
+        ) return null
+
+        val fields = controller.instanceFields
+        val state = fields.singleOrNull { it.type == stateType } ?: return null
+        val root = fields.singleOrNull { it.type == viewGroupType } ?: return null
+        val waveform = fields.singleOrNull {
+            it.type == VIEW_TYPE && AccessFlags.PROTECTED.isSet(it.accessFlags)
+        } ?: return null
+        val cancel = fields.singleOrNull { it.type == runnableType } ?: return null
+
+        fun Instruction.writes(field: FieldReference): Boolean =
+            opcode == Opcode.IPUT_OBJECT && (this as? ReferenceInstruction)?.reference == field
+
+        val bind = controller.methods.singleOrNull {
+            it.parameterTypes.map(CharSequence::toString) == listOf(viewGroupType) &&
+                it.hasInstruction { insn -> insn.writes(root) }
+        } ?: return null
+        val unbind = controller.methods.singleOrNull {
+            it.parameterTypes.map(CharSequence::toString) == listOf("Z") &&
+                it.hasInstruction { insn -> insn.writes(root) }
+        } ?: return null
+
+        // The base controller binds the minimize/expand slot first and the microphone slot second.
+        val bindInsns = bind.implementation?.instructions?.toList() ?: return null
+        val anchorLookup = bindInsns.indexOfFirst {
+            val ref = (it as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.name == "findViewById" && ref.returnType == VIEW_TYPE
+        }
+        val anchorGetter = (bindInsns.getOrNull(anchorLookup - 2) as? ReferenceInstruction)
+            ?.reference as? MethodReference ?: return null
+        if (anchorGetter.definingClass != controller.type || anchorGetter.returnType != "I" ||
+            anchorGetter.parameterTypes.isNotEmpty()
+        ) return null
+
+        val stateMethods = controller.methods.filter { method ->
+            method.name != "<init>" && method.hasInstruction { it.writes(state) }
+        }
+        if (stateMethods.isEmpty()) return null
+        return RamblerCloseButtonTargets(
+            controller, root, waveform, state, cancel, anchorGetter, bind, unbind, stateMethods,
+        )
+    }
+
+    private fun resolveStyledInflaterColorMethods(
+        context: BytecodePatchContext,
+    ): Pair<String, String> {
+        var styledInflaterClass: ClassDef? = null
+        var bgHelperClass: ClassDef? = null
+        context.classDefForEach { classDef ->
+            if (classDef.type.startsWith("Ldev/")) return@classDefForEach
+            if (styledInflaterClass == null &&
+                classDef.methods.any { it.containsString("StyledLayoutInflater.applyStyles") }
+            ) {
+                styledInflaterClass = classDef
+            }
+            if (bgHelperClass == null &&
+                classDef.methods.any { it.containsString("inflateBackgroundColorFromTag(...)") }
+            ) {
+                bgHelperClass = classDef
+            }
+        }
+        val inflater = styledInflaterClass ?: return "" to ""
+        val bgWrapperMethodName = bgHelperClass?.let(::findInflateBgColorWrapperMethodName)
+        val twoArgColorMethods = inflater.methods.filter { method ->
+            method.returnType == COLOR_STATE_LIST_TYPE &&
+                method.parameterTypes.map { it.toString() } == listOf(STRING_TYPE, "I")
+        }
+        if (twoArgColorMethods.isEmpty()) return "" to ""
+
+        val bgWrapper = twoArgColorMethods.firstOrNull { it.name == bgWrapperMethodName }
+            ?: return "" to ""
+        val fgWrapper = twoArgColorMethods.firstOrNull { it.name != bgWrapper.name }
+
+        val bgSingle = extractSingleArgColorLookupMethod(bgWrapper).orEmpty()
+        val fgSingle = fgWrapper?.let(::extractSingleArgColorLookupMethod).orEmpty()
+        return bgSingle to fgSingle
+    }
+
+    private fun findInflateBgColorWrapperMethodName(helperClass: ClassDef): String? {
+        for (method in helperClass.methods) {
+            val insns = method.implementation?.instructions?.toList() ?: continue
+            val markerIdx = insns.indexOfFirst { insn ->
+                ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string ==
+                    "inflateBackgroundColorFromTag(...)"
+            }
+            if (markerIdx < 0) continue
+            for (i in markerIdx - 1 downTo 0) {
+                val insn = insns[i]
+                if (insn.opcode != Opcode.INVOKE_INTERFACE &&
+                    insn.opcode != Opcode.INVOKE_INTERFACE_RANGE &&
+                    insn.opcode != Opcode.INVOKE_VIRTUAL &&
+                    insn.opcode != Opcode.INVOKE_VIRTUAL_RANGE
+                ) {
+                    continue
+                }
+                val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ?: continue
+                if (ref.returnType == COLOR_STATE_LIST_TYPE &&
+                    ref.parameterTypes.map { it.toString() } == listOf(STRING_TYPE, "I")
+                ) {
+                    return ref.name
+                }
+            }
+        }
+        return null
+    }
+
+    private fun extractSingleArgColorLookupMethod(method: Method): String? {
+        val insns = method.implementation?.instructions ?: return null
+        for (insn in insns) {
+            if (insn.opcode != Opcode.INVOKE_INTERFACE &&
+                insn.opcode != Opcode.INVOKE_INTERFACE_RANGE &&
+                insn.opcode != Opcode.INVOKE_VIRTUAL &&
+                insn.opcode != Opcode.INVOKE_VIRTUAL_RANGE
+            ) {
+                continue
+            }
+            val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference ?: continue
+            if (ref.returnType == COLOR_STATE_LIST_TYPE &&
+                ref.parameterTypes.map { it.toString() } == listOf(STRING_TYPE)
+            ) {
+                return ref.name
+            }
         }
         return null
     }
