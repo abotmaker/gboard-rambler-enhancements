@@ -155,7 +155,7 @@ public final class RamblerEnhancementsSettings {
     public static final String SOUND_VOLUME_LOUD = "loud";
     public static final String DEFAULT_DICTATION_SOUNDS_VOLUME = SOUND_VOLUME_SUBTLE;
     public static final boolean DEFAULT_DICTATION_SOUNDS_HEADPHONES_ONLY = false;
-    public static final boolean DEFAULT_MINIMIZE_KEYBOARD_BUTTON = false;
+    public static final boolean DEFAULT_MINIMIZE_KEYBOARD_BUTTON = true;
     public static final boolean DEFAULT_AUTO_LEARN_FIXES = false;
     public static final boolean DEFAULT_AUTO_LEARN_TOAST = true;
 

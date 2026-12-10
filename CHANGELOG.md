@@ -2,6 +2,7 @@
 
 ## [2.1.0-dev.8](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.0-dev.7...v2.1.0-dev.8) (2026-12-10)
 
+* **Minimize keyboard button** is now on by default. You can turn it off under **Rambler Enhancements → Dictation & reliability → Dictation behavior**. Saved preferences are preserved.
 * With **Minimize keyboard button** enabled, the active Rambler bar adds a **✕** beside the collapse and expand controls. Tapping **✕** cancels dictation and leaves the minimized bar available.
 * The minimized bar uses a contrasting background when a custom dark, AMOLED, gradient, or photo theme leaves the pill white with light icons.
 * **Survive screen rotation** gives an active dictation up to 2.5 seconds to reconnect to its original text field.
