@@ -5,6 +5,7 @@
 * **Fixed “Describe your edit” in Gboard’s AI Rewrite.** Custom instructions could return an error or produce no rewrite. You can now submit an instruction such as “Make this shorter and friendlier” and get a rewritten draft.
 * **Save an instruction once and run it from the toolbar.** Tap `☆` next to **Describe your edit** to save an instruction. Tap a saved prompt above the input or on the **AI Rewrite** bar to run it. Use **Show on AI Rewrite bar** to choose which prompts appear on the toolbar panel.
 * **Choose what appears on the AI Rewrite bar.** Tap **⚙ Manage** or open **Rambler Enhancements → Appearance & prompts → AI Write & saved prompts**. Hide or restore built-in styles, choose where saved prompts appear, and add, edit, reorder, or remove prompts. JSON Backup & Restore includes your saved prompts and bar settings.
+* **Fixed an Auto-Learn freeze when dragging the cursor after dictation.** Auto-Learn now uses the text updates Gboard already provides while tracking corrections, avoiding an extra editor read that could block the keyboard during a drag. ([#11](https://github.com/abotmaker/gboard-rambler-enhancements/issues/11))
 
 **Updating**
 
