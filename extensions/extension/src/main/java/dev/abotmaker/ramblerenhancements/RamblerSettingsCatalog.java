@@ -256,6 +256,29 @@ final class RamblerSettingsCatalog {
                     RamblerUiKit.IconType.INSTRUCTIONS));
         }
 
+        if (RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
+            String sec = RamblerEnhancementsActivity.SECTION_WRITING_TOOLS;
+            String secLabel = "AI Write & saved prompts";
+            items.add(new SettingSearchItem(
+                    "writing_tools_prompt_fix", null, sec, secLabel,
+                    "Fix \"Describe your edit\" (v10)",
+                    "Repairs Gboard Writing Tools V2 server prompt formatting and <DRAFT> recovery.",
+                    "ai write writing tools describe your edit v10 prompt fix jarvis rewrite",
+                    RamblerUiKit.IconType.INSTRUCTIONS));
+            items.add(new SettingSearchItem(
+                    "writing_tools_saved_prompts_bar", null, sec, secLabel,
+                    "Show saved prompts bar in AI Write",
+                    "Show quick-tap saved instruction chips and a save star button in AI Write.",
+                    "ai write chips quick bar star bookmark describe your edit",
+                    RamblerUiKit.IconType.INSTRUCTIONS));
+            items.add(new SettingSearchItem(
+                    "writing_tools_saved_prompts", null, sec, secLabel,
+                    "Saved AI Write prompts",
+                    "Add, edit, reorder, or delete custom edit instructions shown in AI Write.",
+                    "saved prompts custom instructions presets manage ai write chips",
+                    RamblerUiKit.IconType.INSTRUCTIONS));
+        }
+
         if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING
                 || RamblerDynamicConfig.FEATURE_APP_CONTEXT
                 || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {

@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.1.2-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.2-dev.1...v2.1.2-dev.2) (2026-12-11)
+
+* **Fixed “Describe your edit” in Gboard’s AI Rewrite.** Custom instructions could return an error or produce no rewrite. You can now submit an instruction such as “Make this shorter and friendlier” and get a rewritten draft.
+* **Save an instruction once and run it from the toolbar.** Tap `☆` next to **Describe your edit** to save an instruction. Tap a saved prompt above the input or on the **AI Rewrite** bar to run it. Use **Show on AI Rewrite bar** to choose which prompts appear on the toolbar panel.
+* **Choose what appears on the AI Rewrite bar.** Tap **⚙ Manage** or open **Rambler Enhancements → Appearance & prompts → AI Write & saved prompts**. Hide or restore built-in styles, choose where saved prompts appear, and add, edit, reorder, or remove prompts. JSON Backup & Restore includes your saved prompts and bar settings.
+
+**Updating**
+
+Refresh the Rambler Enhancements source in Morphe Manager and reapply the patches with **Rambler AI Write & Saved Prompts** selected. The patch is selected by default. The custom rewrite fix was tested on Gboard **18.8.3** with GboardWu **v5.0.1** using the Gboard-server backend.
+
 ## [2.1.2-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.1...v2.1.2-dev.1) (2026-12-10)
 
 * **Survive screen rotation is on by default.** Saved choices are preserved, and **Rescue detached transcript to clipboard** remains opt-in.

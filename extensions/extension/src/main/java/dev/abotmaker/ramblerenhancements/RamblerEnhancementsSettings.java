@@ -97,6 +97,10 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_auto_learn_fixes";
     public static final String PREF_KEY_AUTO_LEARN_TOAST =
             "pref_rambler_auto_learn_toast";
+    public static final String PREF_KEY_WRITING_TOOLS_PROMPT_FIX =
+            "pref_rambler_writing_tools_prompt_fix";
+    public static final String PREF_KEY_WRITING_TOOLS_SAVED_PROMPTS_BAR =
+            "pref_rambler_writing_tools_saved_prompts_bar";
     public static final String PREF_KEY_SEEDED_CONTACTS =
             "pref_rambler_contacts_seeded_names";
     public static final String PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE =
@@ -159,6 +163,8 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SURVIVE_SCREEN_ROTATION = true;
     public static final boolean DEFAULT_AUTO_LEARN_FIXES = false;
     public static final boolean DEFAULT_AUTO_LEARN_TOAST = true;
+    public static final boolean DEFAULT_WRITING_TOOLS_PROMPT_FIX = true;
+    public static final boolean DEFAULT_WRITING_TOOLS_SAVED_PROMPTS_BAR = true;
 
     private static final ThreadLocal<Boolean> IN_GBOARD_PREFS_LOOKUP = new ThreadLocal<Boolean>();
     private static volatile GboardPrefsBridge cachedGboardBridge;
@@ -588,6 +594,18 @@ public final class RamblerEnhancementsSettings {
                 context, PREF_KEY_AUTO_LEARN_TOAST, DEFAULT_AUTO_LEARN_TOAST);
     }
 
+    public static boolean readWritingToolsPromptFixEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_WRITING_TOOLS_PROMPT_FIX, DEFAULT_WRITING_TOOLS_PROMPT_FIX);
+    }
+
+    public static boolean readWritingToolsSavedPromptsBarEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_WRITING_TOOLS_SAVED_PROMPTS_BAR,
+                DEFAULT_WRITING_TOOLS_SAVED_PROMPTS_BAR);
+    }
+
     public static int readTypingBaselineWpm(Context context) {
         SharedPreferences prefs = preferencesOrNull(context);
         if (prefs == null) {
@@ -851,6 +869,19 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeAutoLearnToastEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_AUTO_LEARN_TOAST, enabled);
+    }
+
+    public static boolean writeWritingToolsPromptFixEnabled(Context context, boolean enabled) {
+        RamblerFlagRuntime.seedApplicationContext(context);
+        boolean ok = writeDedicatedBoolean(context, PREF_KEY_WRITING_TOOLS_PROMPT_FIX, enabled);
+        RamblerFlagRuntime.refreshLiveFlags();
+        return ok;
+    }
+
+    public static boolean writeWritingToolsSavedPromptsBarEnabled(
+            Context context, boolean enabled) {
+        return writeDedicatedBoolean(
+                context, PREF_KEY_WRITING_TOOLS_SAVED_PROMPTS_BAR, enabled);
     }
 
     public static boolean writeTypingBaselineWpm(Context context, int wpm) {
