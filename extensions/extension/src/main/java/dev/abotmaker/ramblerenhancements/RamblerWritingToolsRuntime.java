@@ -1553,15 +1553,45 @@ public final class RamblerWritingToolsRuntime {
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        int anchorIndex = anchorChild != null ? panelColumn.indexOfChild(anchorChild) : -1;
-        if (anchorIndex >= 0) {
-            panelColumn.addView(bar, anchorIndex, barLp);
+        LinearLayout headerContainer = findMeasuredHeaderContainer(panelColumn, anchorChild);
+        if (headerContainer != null) {
+            // Placing the strip inside Gboard's WRAP_CONTENT header container (this.l) ensures
+            // JarvisPromptKeyboard's OnGlobalLayoutListener (hzk) automatically includes the
+            // strip's exact height when sizing JarvisPromptExtensionView, preventing the
+            // "What do you want to write?" input box from clipping behind the toolbar when empty.
+            headerContainer.addView(bar, barLp);
+            headerContainer.requestLayout();
         } else {
-            panelColumn.addView(bar, barLp);
+            int anchorIndex = anchorChild != null ? panelColumn.indexOfChild(anchorChild) : -1;
+            if (anchorIndex >= 0) {
+                panelColumn.addView(bar, anchorIndex, barLp);
+            } else {
+                panelColumn.addView(bar, barLp);
+            }
         }
 
         session.chipsBarRef = new WeakReference<HorizontalScrollView>(bar);
         session.chipsRowRef = new WeakReference<LinearLayout>(row);
+    }
+
+    private static LinearLayout findMeasuredHeaderContainer(
+            LinearLayout panelColumn, View anchorChild) {
+        if (panelColumn == null || panelColumn.getChildCount() < 2) {
+            return null;
+        }
+        View firstChild = panelColumn.getChildAt(0);
+        if (!(firstChild instanceof LinearLayout) || firstChild == anchorChild) {
+            return null;
+        }
+        LinearLayout candidate = (LinearLayout) firstChild;
+        if (candidate.getOrientation() != LinearLayout.VERTICAL) {
+            return null;
+        }
+        ViewGroup.LayoutParams lp = candidate.getLayoutParams();
+        if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+            return null;
+        }
+        return candidate;
     }
 
     private static void rebuildChips(PanelSession session) {
@@ -1732,8 +1762,8 @@ public final class RamblerWritingToolsRuntime {
                 : findNearestLinearLayout(editText, LinearLayout.VERTICAL);
         if (panelColumn != null) {
             View bar = panelColumn.findViewWithTag(TAG_CHIPS_BAR);
-            if (bar != null) {
-                panelColumn.removeView(bar);
+            if (bar != null && bar.getParent() instanceof ViewGroup) {
+                ((ViewGroup) bar.getParent()).removeView(bar);
             }
         }
     }

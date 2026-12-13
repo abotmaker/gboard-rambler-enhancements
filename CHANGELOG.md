@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.2-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.1...v3.0.2-dev.1) (2026-12-13)
+
+### 🐛 Bug Fixes
+
+* **Gboard - Empty Text Box AI Rewrite Layout Fix:** Moved the saved-prompt quick chip bar inside Gboard's measured Writing Tools header container so tapping the AI Rewrite toolbar icon in an empty text box automatically reserves enough drawer height and no longer clips the "What do you want to write?" input box behind the keyboard toolbar.
+
 ## [3.0.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.0...v3.0.1) (2026-12-13)
 
 ### 🐛 Bug Fixes
