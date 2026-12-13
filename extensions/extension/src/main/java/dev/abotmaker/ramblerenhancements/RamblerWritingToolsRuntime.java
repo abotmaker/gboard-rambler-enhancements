@@ -40,9 +40,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -144,7 +146,13 @@ public final class RamblerWritingToolsRuntime {
 
     public static String prepareServerPrompt(String prompt) {
         try {
-            return RamblerWritingToolsPrompts.prepareServerPrompt(prompt);
+            String repaired = RamblerWritingToolsPrompts.prepareServerPrompt(prompt);
+            int inLen = prompt == null ? -1 : prompt.length();
+            int outLen = repaired == null ? -1 : repaired.length();
+            boolean changed = prompt != null ? !prompt.equals(repaired) : repaired != null;
+            Log.i(TAG, "WT prompt prepared: inLen=" + inLen + " outLen=" + outLen
+                    + " changed=" + changed);
+            return repaired;
         } catch (Throwable err) {
             Log.w(TAG, "prepareServerPrompt failed", err);
             return prompt;
@@ -153,7 +161,11 @@ public final class RamblerWritingToolsRuntime {
 
     public static String normalizeServerPromptModel(String modelVersion) {
         try {
-            return RamblerWritingToolsPrompts.normalizeServerPromptModel(modelVersion);
+            String normalized = RamblerWritingToolsPrompts.normalizeServerPromptModel(modelVersion);
+            if (modelVersion == null ? normalized != null : !modelVersion.equals(normalized)) {
+                Log.i(TAG, "WT model normalized: in=" + modelVersion + " out=" + normalized);
+            }
+            return normalized;
         } catch (Throwable err) {
             Log.w(TAG, "normalizeServerPromptModel failed", err);
             return modelVersion;
@@ -162,11 +174,294 @@ public final class RamblerWritingToolsRuntime {
 
     public static String[] recoverParsedDrafts(String rawResponse, String[] parsedDrafts) {
         try {
-            return RamblerWritingToolsPrompts.recoverParsedDrafts(rawResponse, parsedDrafts);
+            if (!RamblerFlagRuntime.isWritingToolsPromptFixEnabled()) {
+                return parsedDrafts;
+            }
+            RamblerWritingToolsPrompts.RecoveryOutcome outcome =
+                    RamblerWritingToolsPrompts.recoverParsedDraftsDetailed(
+                            rawResponse, parsedDrafts);
+            Log.i(TAG, "WT response parse: "
+                    + RamblerWritingToolsPrompts.describeResponseShape(
+                            rawResponse, parsedDrafts, outcome));
+            return outcome.drafts;
         } catch (Throwable err) {
             Log.w(TAG, "recoverParsedDrafts failed", err);
             return parsedDrafts;
         }
+    }
+
+    /**
+     * Intercepts {@code GenAiGrpcClient.c(Context, wyx, EditorInfo, otd)} when the user has
+     * enabled and configured a Bring-Your-Own-Key (BYOK) LLM provider (Gemini / OpenAI-compatible).
+     *
+     * @return a Gboard {@code ListenableFuture<ImmutableList<ovv>>} ({@code ycb}) when BYOK handles
+     *         the request, or {@code null} to fall straight through to Gboard Server.
+     */
+    public static Object maybeExecuteCustomLlmPrompt(
+            Object grpcClient,
+            Context context,
+            List<?> messages,
+            Object editorInfo,
+            Object options) {
+        if (!RamblerDynamicConfig.FEATURE_WRITING_TOOLS
+                || grpcClient == null
+                || messages == null
+                || messages.isEmpty()) {
+            return null;
+        }
+        try {
+            Context appContext = context != null ? context.getApplicationContext() : null;
+            if (appContext == null) {
+                appContext = context != null ? context : RamblerFlagRuntime.resolveContext();
+            }
+            if (appContext == null) {
+                return null;
+            }
+            RamblerFlagRuntime.seedAndRefreshIfNeeded(appContext);
+            final RamblerWritingToolsByokClient.Config config =
+                    RamblerWritingToolsByokClient.readConfig(appContext);
+            if (!config.isReady()) {
+                return null;
+            }
+            final String rawPrompt = extractPromptTextFromMessages(messages);
+            if (rawPrompt == null || rawPrompt.isEmpty()) {
+                return null;
+            }
+            Object executor = resolveGrpcClientExecutor(grpcClient);
+            if (executor == null) {
+                Log.w(TAG, "WT BYOK: could not resolve GenAiGrpcClient executor; falling back");
+                return null;
+            }
+            Method scheduleMethod = findScheduleCallableMethod(executor.getClass());
+            if (scheduleMethod == null) {
+                Log.w(TAG, "WT BYOK: could not resolve schedule(Callable,long,TimeUnit); falling back");
+                return null;
+            }
+
+            final Context toastContext = appContext;
+            final ClassLoader gboardLoader = grpcClient.getClass().getClassLoader();
+            Callable<Object> task = () -> {
+                RamblerWritingToolsByokClient.CallResult result =
+                        RamblerWritingToolsByokClient.executePrompt(config, rawPrompt);
+                if (result.success) {
+                    Log.i(TAG, "WT BYOK success: provider=" + config.providerLabel()
+                            + " model=" + config.model
+                            + " ms=" + result.elapsedMs
+                            + " outLen=" + result.text.length());
+                    Object responseList = buildGboardPromptResponseList(
+                            gboardLoader, result.text, null);
+                    if (responseList != null) {
+                        return responseList;
+                    }
+                    Log.w(TAG, "WT BYOK: failed to build Gboard response wrapper");
+                } else {
+                    Log.w(TAG, "WT BYOK failed: provider=" + config.providerLabel()
+                            + " err=" + result.errorSummary
+                            + " ms=" + result.elapsedMs);
+                }
+
+                if (config.fallbackToGboard) {
+                    final String fallbackToast = result.httpCode > 0
+                            ? (config.providerLabel() + " API failed (HTTP " + result.httpCode
+                                    + ") — falling back to Gboard Server")
+                            : (config.providerLabel() + " API failed — falling back to Gboard Server");
+                    MAIN_HANDLER.post(() -> Toast.makeText(
+                            toastContext,
+                            fallbackToast,
+                            Toast.LENGTH_SHORT).show());
+                    Object fallback = invokeOriginalGboardPromptRequest(
+                            grpcClient, context, messages, editorInfo, options);
+                    if (fallback != null) {
+                        return fallback;
+                    }
+                }
+                final String errMsg = result.errorSummary == null || result.errorSummary.isEmpty()
+                        ? "Request failed"
+                        : result.errorSummary;
+                MAIN_HANDLER.post(() -> Toast.makeText(
+                        toastContext,
+                        "AI Rewrite BYOK (" + config.providerLabel() + "): " + errMsg,
+                        Toast.LENGTH_LONG).show());
+                return buildGboardPromptResponseList(gboardLoader, "", "OTHER");
+            };
+
+            return scheduleMethod.invoke(
+                    executor, task, Long.valueOf(0L), TimeUnit.MILLISECONDS);
+        } catch (Throwable err) {
+            Log.w(TAG, "maybeExecuteCustomLlmPrompt failed; falling back to Gboard Server", err);
+            return null;
+        }
+    }
+
+    private static String extractPromptTextFromMessages(List<?> messages) {
+        String methodName = RamblerDynamicConfig.WRITING_TOOLS_BYOK_MSG_TEXT_METHOD;
+        for (Object msg : messages) {
+            if (msg == null) {
+                continue;
+            }
+            try {
+                Method m = findMethodByNameAndArity(msg.getClass(), methodName, 0);
+                if (m != null && m.getReturnType() == String.class) {
+                    Object val = m.invoke(msg);
+                    if (val instanceof String && !((String) val).trim().isEmpty()) {
+                        return (String) val;
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Non-text modality (e.g. image message) throws on text getter; skip.
+            }
+        }
+        return null;
+    }
+
+    private static Object resolveGrpcClientExecutor(Object grpcClient) {
+        Object byName = readField(grpcClient, RamblerDynamicConfig.WRITING_TOOLS_BYOK_EXECUTOR_FIELD);
+        if (byName instanceof ScheduledExecutorService) {
+            return byName;
+        }
+        Class<?> cls = grpcClient.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                if (ScheduledExecutorService.class.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(grpcClient);
+                        if (val != null) {
+                            return val;
+                        }
+                    } catch (Throwable ignored) {
+                        // Try next field.
+                    }
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+        return null;
+    }
+
+    private static Method findScheduleCallableMethod(Class<?> executorClass) {
+        String preferred = RamblerDynamicConfig.WRITING_TOOLS_BYOK_EXECUTOR_SCHEDULE_METHOD;
+        if (preferred != null && !preferred.isEmpty()) {
+            try {
+                Method m = executorClass.getMethod(
+                        preferred, Callable.class, long.class, TimeUnit.class);
+                m.setAccessible(true);
+                return m;
+            } catch (Throwable ignored) {
+                // Fallback to signature scan below.
+            }
+        }
+        for (Method m : executorClass.getMethods()) {
+            Class<?>[] params = m.getParameterTypes();
+            if (params.length == 3
+                    && params[0] == Callable.class
+                    && params[1] == long.class
+                    && params[2] == TimeUnit.class
+                    && Future.class.isAssignableFrom(m.getReturnType())) {
+                m.setAccessible(true);
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static Object buildGboardPromptResponseList(
+            ClassLoader loader, String responseText, String errorEnumName) {
+        try {
+            Class<?> responseClass = Class.forName(
+                    RamblerDynamicConfig.WRITING_TOOLS_BYOK_RESPONSE_CLASS, false, loader);
+            Method emptyBuilderMethod = findMethodByNameAndArity(
+                    responseClass,
+                    RamblerDynamicConfig.WRITING_TOOLS_BYOK_RESPONSE_EMPTY_BUILDER_METHOD,
+                    0);
+            if (emptyBuilderMethod == null) {
+                return null;
+            }
+            Object builder = emptyBuilderMethod.invoke(null);
+            if (builder == null) {
+                return null;
+            }
+
+            if (errorEnumName != null) {
+                Method errorMethod = findMethodByNameAndArity(
+                        builder.getClass(),
+                        RamblerDynamicConfig.WRITING_TOOLS_BYOK_BUILDER_ERROR_METHOD,
+                        1);
+                if (errorMethod != null) {
+                    Class<?> errEnumCls = errorMethod.getParameterTypes()[0];
+                    Object[] constants = errEnumCls.getEnumConstants();
+                    Object chosen = null;
+                    if (constants != null) {
+                        for (Object c : constants) {
+                            if (c instanceof Enum<?>
+                                    && errorEnumName.equals(((Enum<?>) c).name())) {
+                                chosen = c;
+                                break;
+                            }
+                        }
+                        if (chosen == null && constants.length > 0) {
+                            chosen = constants[constants.length - 1];
+                        }
+                    }
+                    if (chosen != null) {
+                        errorMethod.invoke(builder, chosen);
+                    }
+                }
+            } else {
+                Method textMethod = findSingleArgMethod(
+                        builder.getClass(),
+                        RamblerDynamicConfig.WRITING_TOOLS_BYOK_BUILDER_TEXT_METHOD,
+                        String.class);
+                if (textMethod == null) {
+                    return null;
+                }
+                textMethod.invoke(builder, responseText == null ? "" : responseText);
+            }
+
+            Method buildMethod = findMethodByNameAndArity(
+                    builder.getClass(),
+                    RamblerDynamicConfig.WRITING_TOOLS_BYOK_BUILDER_BUILD_METHOD,
+                    0);
+            if (buildMethod == null) {
+                return null;
+            }
+            Object ovv = buildMethod.invoke(builder);
+            if (ovv == null) {
+                return null;
+            }
+
+            Class<?> listClass = Class.forName(
+                    RamblerDynamicConfig.WRITING_TOOLS_BYOK_LIST_CLASS, false, loader);
+            Method ofMethod = listClass.getMethod(
+                    RamblerDynamicConfig.WRITING_TOOLS_BYOK_LIST_OF_METHOD, Object.class);
+            ofMethod.setAccessible(true);
+            return ofMethod.invoke(null, ovv);
+        } catch (Throwable err) {
+            Log.w(TAG, "buildGboardPromptResponseList failed", err);
+            return null;
+        }
+    }
+
+    private static Object invokeOriginalGboardPromptRequest(
+            Object grpcClient,
+            Context context,
+            List<?> messages,
+            Object editorInfo,
+            Object options) {
+        try {
+            Method orig = findMethodByNameAndArity(
+                    grpcClient.getClass(), "rambler$origPromptRequest", 4);
+            if (orig == null) {
+                return null;
+            }
+            Object futureObj = orig.invoke(grpcClient, context, messages, editorInfo, options);
+            if (futureObj instanceof Future<?>) {
+                return ((Future<?>) futureObj).get(20, TimeUnit.SECONDS);
+            }
+        } catch (Throwable err) {
+            Log.w(TAG, "Fallback to Gboard Server failed", err);
+        }
+        return null;
     }
 
     // =========================================================================
@@ -426,6 +721,7 @@ public final class RamblerWritingToolsRuntime {
                 return false;
             }
             plan.pendingClickSlotIndex = -1;
+            plan.selectedSlotIndex = -1;
             return false;
         } catch (Throwable err) {
             Log.w(TAG, "onMainPanelBeforeChipSelect failed", err);
@@ -463,9 +759,15 @@ public final class RamblerWritingToolsRuntime {
             if (plan == null) {
                 return false;
             }
-            int slotIdx = plan.pendingClickSlotIndex >= 0
-                    ? plan.pendingClickSlotIndex
-                    : plan.firstSavedPromptIndex;
+            int slotIdx;
+            if (plan.pendingClickSlotIndex >= 0) {
+                slotIdx = plan.pendingClickSlotIndex;
+            } else if (plan.selectedSlotIndex >= 0) {
+                slotIdx = plan.selectedSlotIndex;
+            } else {
+                // Built-in SUGGEST chip (not a Rambler saved-prompt slot) — defer to Gboard.
+                return false;
+            }
             plan.pendingClickSlotIndex = -1;
             if (slotIdx < 0 || slotIdx >= plan.slots.size()) {
                 return false;
@@ -547,11 +849,25 @@ public final class RamblerWritingToolsRuntime {
             getPromptExecutor().execute(() -> {
                 List<Object> drafts = null;
                 boolean failed = false;
+                Future<?> activeFuture = future;
                 try {
-                    Object result = future.get(25, TimeUnit.SECONDS);
-                    drafts = extractDraftsFromPromptResult(result);
+                    Object result = activeFuture.get(25, TimeUnit.SECONDS);
+                    drafts = extractDraftsFromPromptResult(result, instruction);
+                    if ((drafts == null || drafts.isEmpty())
+                            && !activeFuture.isCancelled()
+                            && reqState.seq.get() == reqId) {
+                        Log.i(TAG, "Main panel saved prompt returned empty drafts; retrying once");
+                        resetPromptHandlerSessionId(promptHandler);
+                        Object retryFutureObj = fetchMethod.invoke(promptHandler, rcoWithPrompt);
+                        if (retryFutureObj instanceof Future<?>) {
+                            activeFuture = (Future<?>) retryFutureObj;
+                            reqState.inFlightFuture = activeFuture;
+                            Object retryResult = activeFuture.get(25, TimeUnit.SECONDS);
+                            drafts = extractDraftsFromPromptResult(retryResult, instruction);
+                        }
+                    }
                 } catch (Throwable err) {
-                    if (!future.isCancelled()) {
+                    if (!activeFuture.isCancelled()) {
                         Log.w(TAG, "Main panel saved prompt request failed", err);
                         failed = true;
                     }
@@ -717,7 +1033,7 @@ public final class RamblerWritingToolsRuntime {
         return buildMethod.invoke(builder);
     }
 
-    private static List<Object> extractDraftsFromPromptResult(Object result) {
+    private static List<Object> extractDraftsFromPromptResult(Object result, String instruction) {
         if (!(result instanceof List<?>)) {
             return Collections.emptyList();
         }
@@ -734,7 +1050,7 @@ public final class RamblerWritingToolsRuntime {
             if (draftField != null) {
                 try {
                     Object ovv = draftField.get(item);
-                    if (ovv != null) {
+                    if (ovv != null && !isInstructionEcho(ovv, instruction)) {
                         drafts.add(ovv);
                     }
                 } catch (Throwable ignored) {
@@ -743,6 +1059,36 @@ public final class RamblerWritingToolsRuntime {
             }
         }
         return drafts;
+    }
+
+    private static boolean isInstructionEcho(Object draft, String instruction) {
+        if (!RamblerFlagRuntime.isWritingToolsPromptFixEnabled()
+                || instruction == null
+                || instruction.trim().isEmpty()) {
+            return false;
+        }
+        if (draft instanceof CharSequence) {
+            return RamblerWritingToolsPrompts.repeatsInstruction(draft.toString(), instruction);
+        }
+        for (Field field : draft.getClass().getDeclaredFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                    || !CharSequence.class.isAssignableFrom(field.getType())) {
+                continue;
+            }
+            try {
+                field.setAccessible(true);
+                CharSequence text = (CharSequence) field.get(draft);
+                if (text != null
+                        && RamblerWritingToolsPrompts.repeatsInstruction(
+                                text.toString(), instruction)) {
+                    Log.i(TAG, "WT response rejected: verbatim instruction echo");
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                // Leave unfamiliar result layouts to Gboard.
+            }
+        }
+        return false;
     }
 
     private static Field findDraftItemField(Class<?> hzcClass) {

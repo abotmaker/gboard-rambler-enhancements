@@ -391,7 +391,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             return "Instructions & app rules";
         }
         if (SECTION_WRITING_TOOLS.equals(normalized)) {
-            return "AI Write & saved prompts";
+            return "AI Rewrite enhancements";
         }
         if (SECTION_BEHAVIOR.equals(normalized)) {
             return "Dictation & reliability";
@@ -639,11 +639,62 @@ public final class RamblerEnhancementsActivity extends Activity {
         sandboxLp.bottomMargin = dp(6);
         hubBodyContainer.addView(sandboxCard, sandboxLp);
 
-        // Group 1: Appearance & prompts
+        // Dedicated Group 0: AI Rewrite enhancements (Writing Tools V2 + BYOK)
+        if (RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
+            addSectionHeader(hubBodyContainer, "AI Rewrite enhancements");
+            LinearLayout aiRewriteGroup = RamblerUiKit.createCardGroup(this, false);
+
+            List<RamblerWritingToolsPrompts.SavedPrompt> wtPrompts =
+                    RamblerWritingToolsPrompts.readPrompts(this);
+            boolean fixOn = RamblerEnhancementsSettings.readWritingToolsPromptFixEnabled(this);
+            boolean barOn =
+                    RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(this);
+            String wtBadge = wtPrompts.isEmpty()
+                    ? (fixOn ? "v10 fix" : "Off")
+                    : (wtPrompts.size() + " saved");
+            String wtSummary = "Describe your edit fix " + (fixOn ? "ON" : "OFF")
+                    + " · Saved bar " + (barOn ? "ON" : "OFF")
+                    + (wtPrompts.isEmpty()
+                            ? " · Tap to add saved prompts"
+                            : (" · " + wtPrompts.size()
+                                    + (wtPrompts.size() == 1 ? " prompt" : " prompts")));
+            addHubCategoryRow(
+                    aiRewriteGroup,
+                    RamblerUiKit.IconType.AI_REWRITE,
+                    "AI Rewrite & saved prompts",
+                    wtSummary,
+                    wtBadge,
+                    () -> openSection(SECTION_WRITING_TOOLS));
+
+            RamblerWritingToolsByokClient.Config byokCfg =
+                    RamblerWritingToolsByokClient.readConfig(this);
+            String byokHubBadge = byokCfg.isReady()
+                    ? byokCfg.providerLabel()
+                    : (byokCfg.hasCredentials() ? "Paused" : "Setup");
+            String byokHubSummary = byokCfg.hasCredentials()
+                    ? (byokCfg.providerLabel() + " · " + byokCfg.model
+                            + " · Key " + byokCfg.maskedKey()
+                            + (byokCfg.fallbackToGboard ? " · Fallback ON" : "")
+                            + (byokCfg.enabled ? "" : " · Paused"))
+                    : "Use Groq (free default), Gemini, OpenRouter, OpenAI, or Ollama for unlimited length & translation.";
+            addHubCategoryRow(
+                    aiRewriteGroup,
+                    RamblerUiKit.IconType.LLM_API,
+                    "Custom LLM API (BYOK)",
+                    byokHubSummary,
+                    byokHubBadge,
+                    () -> openSection(
+                            SECTION_WRITING_TOOLS,
+                            "writing_tools_byok_config",
+                            "writing_tools_byok_enabled"));
+
+            addGroupToParent(hubBodyContainer, aiRewriteGroup);
+        }
+
+        // Group 1: Voice dictation & appearance
         if (RamblerDynamicConfig.FEATURE_WAVEFORM
-                || RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS
-                || RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
-            addSectionHeader(hubBodyContainer, "Appearance & prompts");
+                || RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
+            addSectionHeader(hubBodyContainer, "Voice dictation & appearance");
             LinearLayout group1 = RamblerUiKit.createCardGroup(this, false);
             if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
                 SharedPreferences prefs = RamblerWaveformSettings.preferencesOrNull(this);
@@ -690,29 +741,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                         summary,
                         badge,
                         () -> openSection(SECTION_CUSTOM_INSTRUCTIONS));
-            }
-            if (RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
-                List<RamblerWritingToolsPrompts.SavedPrompt> wtPrompts =
-                        RamblerWritingToolsPrompts.readPrompts(this);
-                boolean fixOn = RamblerEnhancementsSettings.readWritingToolsPromptFixEnabled(this);
-                boolean barOn =
-                        RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(this);
-                String wtBadge = wtPrompts.isEmpty()
-                        ? (fixOn ? "v10 fix" : "Off")
-                        : (wtPrompts.size() + " saved");
-                String wtSummary = "Describe your edit fix " + (fixOn ? "ON" : "OFF")
-                        + " · Quick chips " + (barOn ? "ON" : "OFF")
-                        + (wtPrompts.isEmpty()
-                                ? " · Tap to add saved prompts"
-                                : (" · " + wtPrompts.size()
-                                        + (wtPrompts.size() == 1 ? " prompt" : " prompts")));
-                addHubCategoryRow(
-                        group1,
-                        RamblerUiKit.IconType.INSTRUCTIONS,
-                        "AI Write & saved prompts",
-                        wtSummary,
-                        wtBadge,
-                        () -> openSection(SECTION_WRITING_TOOLS));
             }
             addGroupToParent(hubBodyContainer, group1);
         }
@@ -1577,7 +1605,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerWritingToolsPrompts.readHiddenBuiltInStyles(this);
         String placement = RamblerWritingToolsPrompts.readMainPanelPlacement(this);
 
-        addSectionHeader(contentContainer, "Writing Tools V2 (AI Write)");
+        addSectionHeader(contentContainer, "AI Rewrite & Describe your edit");
         LinearLayout wtGroup = RamblerUiKit.createCardGroup(this, false);
         addGroupToggleRow(
                 wtGroup,
@@ -1589,21 +1617,21 @@ public final class RamblerEnhancementsActivity extends Activity {
                 promptFixOn,
                 checked -> {
                     if (!RamblerEnhancementsSettings.writeWritingToolsPromptFixEnabled(this, checked)) {
-                        showToast("Couldn't save AI Write prompt fix preference.");
+                        showToast("Couldn't save AI Rewrite prompt fix preference.");
                         refreshUiPreservingScroll();
                     }
                 });
         addGroupToggleRow(
                 wtGroup,
                 "writing_tools_saved_prompts_bar",
-                "Show saved prompts in AI Rewrite & Describe your edit",
+                "Show saved prompts on AI Rewrite bar",
                 null,
                 "Adds your saved prompts as native pills on the AI Rewrite bar and quick-tap chips "
                         + "above \"Describe your edit\", plus a quick-save star button.",
                 chipsBarOn,
                 checked -> {
                     if (!RamblerEnhancementsSettings.writeWritingToolsSavedPromptsBarEnabled(this, checked)) {
-                        showToast("Couldn't save AI Write bar preference.");
+                        showToast("Couldn't save AI Rewrite bar preference.");
                         refreshUiPreservingScroll();
                     }
                 });
@@ -1613,11 +1641,52 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "Saved prompt position on AI Rewrite bar",
                 "Choose where saved prompts appear relative to built-in styles.",
                 RamblerWritingToolsPrompts.placementLabel(placement),
-                false,
+                true,
                 () -> showWritingToolsPlacementDialog(placement));
         addGroupToParent(contentContainer, wtGroup);
 
-        addSectionHeader(contentContainer, "Saved AI Write prompts (" + savedPrompts.size() + ")");
+        RamblerWritingToolsByokClient.Config byokConfig =
+                RamblerWritingToolsByokClient.readConfig(this);
+        addSectionHeader(contentContainer, "Custom LLM API (BYOK)");
+        LinearLayout byokGroup = RamblerUiKit.createCardGroup(this, false);
+        addGroupToggleRow(
+                byokGroup,
+                "writing_tools_byok_enabled",
+                "Use custom LLM API for AI Rewrite",
+                null,
+                "Routes \"Describe your edit\" & Saved Prompts to Groq, Gemini, OpenRouter, "
+                        + "OpenAI, or local Ollama for unlimited length & accurate translation.",
+                byokConfig.isReady(),
+                checked -> {
+                    if (checked && !byokConfig.hasCredentials()) {
+                        RamblerWritingToolsDialogs.showByokConfigDialog(
+                                this, this::refreshUiPreservingScroll);
+                        refreshUiPreservingScroll();
+                        return;
+                    }
+                    if (!RamblerWritingToolsByokClient.writeEnabled(this, checked)) {
+                        showToast("Couldn't save BYOK preference.");
+                    }
+                    refreshUiPreservingScroll();
+                });
+        String byokSubtitle = byokConfig.hasCredentials()
+                ? (byokConfig.providerLabel() + " · " + byokConfig.model
+                        + " · Key " + byokConfig.maskedKey()
+                        + (byokConfig.fallbackToGboard ? " · Fallback ON" : "")
+                        + (byokConfig.enabled ? "" : " · Paused"))
+                : "Tap to set Groq (free default), Gemini, OpenRouter, OpenAI, or custom URL & test connection.";
+        addGroupRow(
+                byokGroup,
+                "writing_tools_byok_config",
+                "Provider, model & API key",
+                byokSubtitle,
+                byokConfig.isReady() ? "Change" : (byokConfig.hasCredentials() ? "Edit" : "Setup"),
+                true,
+                () -> RamblerWritingToolsDialogs.showByokConfigDialog(
+                        this, this::refreshUiPreservingScroll));
+        addGroupToParent(contentContainer, byokGroup);
+
+        addSectionHeader(contentContainer, "Saved AI Rewrite prompts (" + savedPrompts.size() + ")");
         LinearLayout promptsGroup = RamblerUiKit.createCardGroup(this, false);
 
         for (int i = 0; i < savedPrompts.size(); i++) {
@@ -1641,7 +1710,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     },
                     () -> showConfirmDialog(
                             "Delete \"" + prompt.displayLabel() + "\"?",
-                            "This prompt will be removed from your AI Write quick chips.",
+                            "This prompt will be removed from your AI Rewrite quick chips.",
                             () -> {
                                 RamblerWritingToolsPrompts.deletePrompt(this, prompt.id);
                                 showToast("Deleted prompt.");
@@ -1714,7 +1783,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             TextView deleteBtn = RamblerUiKit.createPillButton(this, "Delete", false, pal, () ->
                     showConfirmDialog(
                             "Delete \"" + prompt.displayLabel() + "\"?",
-                            "This prompt will be removed from your AI Write quick chips.",
+                            "This prompt will be removed from your AI Rewrite quick chips.",
                             () -> {
                                 RamblerWritingToolsPrompts.deletePrompt(this, prompt.id);
                                 showToast("Deleted prompt.");
@@ -1732,7 +1801,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         RowHandle addRow = addGroupRow(
                 promptsGroup,
                 savedPrompts.isEmpty() ? "writing_tools_saved_prompts" : null,
-                "+ Add AI Write prompt",
+                "+ Add AI Rewrite prompt",
                 savedPrompts.isEmpty()
                         ? "Save instructions you use often (or tap \u2606 inside \"Describe your edit\" in Gboard)."
                         : "Create another quick-tap chip for the AI Rewrite & Describe your edit bars.",
@@ -1788,7 +1857,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "Show all built-in styles",
                     "Restore all hidden built-in pills on the AI Rewrite bar.",
                     "Reset",
-                    false,
+                    true,
                     () -> {
                         RamblerWritingToolsPrompts.resetBuiltInStyles(this);
                         showToast("Restored all built-in AI Rewrite styles.");

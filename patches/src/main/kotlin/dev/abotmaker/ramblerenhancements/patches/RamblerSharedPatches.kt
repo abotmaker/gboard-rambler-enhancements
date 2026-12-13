@@ -1252,6 +1252,19 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("WRITING_TOOLS_PROMPT_BUILD_METHOD", wtMain.promptBuildMethod)
     putStr("WRITING_TOOLS_PROMPT_FETCH_METHOD", wtMain.promptFetchMethod)
 
+    // Writing Tools V2 BYOK async response bridge bindings
+    val wtByok = writingTools?.byokBindings ?: WritingToolsByokBindings()
+    putStr("WRITING_TOOLS_BYOK_EXECUTOR_FIELD", wtByok.executorField)
+    putStr("WRITING_TOOLS_BYOK_EXECUTOR_SCHEDULE_METHOD", wtByok.executorScheduleMethod)
+    putStr("WRITING_TOOLS_BYOK_MSG_TEXT_METHOD", wtByok.messageTextMethod)
+    putStr("WRITING_TOOLS_BYOK_RESPONSE_CLASS", wtByok.responseClass)
+    putStr("WRITING_TOOLS_BYOK_RESPONSE_EMPTY_BUILDER_METHOD", wtByok.responseEmptyBuilderMethod)
+    putStr("WRITING_TOOLS_BYOK_BUILDER_TEXT_METHOD", wtByok.builderTextMethod)
+    putStr("WRITING_TOOLS_BYOK_BUILDER_ERROR_METHOD", wtByok.builderErrorMethod)
+    putStr("WRITING_TOOLS_BYOK_BUILDER_BUILD_METHOD", wtByok.builderBuildMethod)
+    putStr("WRITING_TOOLS_BYOK_LIST_CLASS", wtByok.listClass)
+    putStr("WRITING_TOOLS_BYOK_LIST_OF_METHOD", wtByok.listOfMethod)
+
     sb.appendLine("return-void")
     clinit.addInstructions(0, sb.toString().trimIndent())
     configClass.methods.add(clinit)

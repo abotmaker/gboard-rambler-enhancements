@@ -145,6 +145,18 @@ public final class RamblerDynamicConfig {
     public static String WRITING_TOOLS_PROMPT_BUILD_METHOD = "a";
     public static String WRITING_TOOLS_PROMPT_FETCH_METHOD = "h";
 
+    // Writing Tools V2 BYOK async response bridge bindings (18.8.3 defaults)
+    public static String WRITING_TOOLS_BYOK_EXECUTOR_FIELD = "e";
+    public static String WRITING_TOOLS_BYOK_EXECUTOR_SCHEDULE_METHOD = "b";
+    public static String WRITING_TOOLS_BYOK_MSG_TEXT_METHOD = "c";
+    public static String WRITING_TOOLS_BYOK_RESPONSE_CLASS = "ovv";
+    public static String WRITING_TOOLS_BYOK_RESPONSE_EMPTY_BUILDER_METHOD = "r";
+    public static String WRITING_TOOLS_BYOK_BUILDER_TEXT_METHOD = "i";
+    public static String WRITING_TOOLS_BYOK_BUILDER_ERROR_METHOD = "c";
+    public static String WRITING_TOOLS_BYOK_BUILDER_BUILD_METHOD = "a";
+    public static String WRITING_TOOLS_BYOK_LIST_CLASS = "wyx";
+    public static String WRITING_TOOLS_BYOK_LIST_OF_METHOD = "q";
+
     private RamblerDynamicConfig() {
     }
 }

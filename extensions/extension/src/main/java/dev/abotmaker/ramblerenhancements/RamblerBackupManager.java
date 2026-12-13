@@ -204,6 +204,13 @@ public final class RamblerBackupManager {
                             RamblerWritingToolsPrompts.readHiddenBuiltInStyles(context))));
             writingTools.put("mainPanelPlacement",
                     RamblerWritingToolsPrompts.readMainPanelPlacement(context));
+            // Export non-secret BYOK config only (never write API keys into plaintext backups).
+            RamblerWritingToolsByokClient.Config byok =
+                    RamblerWritingToolsByokClient.readConfig(context);
+            writingTools.put("byokProvider", byok.provider);
+            writingTools.put("byokBaseUrl", byok.baseUrl);
+            writingTools.put("byokModel", byok.model);
+            writingTools.put("byokFallbackToGboard", byok.fallbackToGboard);
             root.put("writingTools", writingTools);
 
             // 6. Voice dictionary (MUSE_STATS) words if store is ready
@@ -600,6 +607,23 @@ public final class RamblerBackupManager {
                             writingToolsObj.optString(
                                     "mainPanelPlacement",
                                     RamblerWritingToolsPrompts.PLACEMENT_AFTER_FIRST));
+                }
+                if (writingToolsObj.has("byokProvider")
+                        || writingToolsObj.has("byokBaseUrl")
+                        || writingToolsObj.has("byokModel")
+                        || writingToolsObj.has("byokFallbackToGboard")) {
+                    RamblerWritingToolsByokClient.Config existingByok =
+                            RamblerWritingToolsByokClient.readConfig(context);
+                    RamblerWritingToolsByokClient.writeConfig(
+                            context,
+                            new RamblerWritingToolsByokClient.Config(
+                                    existingByok.enabled,
+                                    writingToolsObj.optString("byokProvider", existingByok.provider),
+                                    existingByok.apiKey,
+                                    writingToolsObj.optString("byokBaseUrl", existingByok.baseUrl),
+                                    writingToolsObj.optString("byokModel", existingByok.model),
+                                    writingToolsObj.optBoolean(
+                                            "byokFallbackToGboard", existingByok.fallbackToGboard)));
                 }
                 restoredSections++;
             }

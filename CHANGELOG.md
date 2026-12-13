@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.2-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.2-dev.2...v2.1.2-dev.3) (2026-12-13)
+
+### ✨ New Features
+
+* **Gboard - Custom LLM API (BYOK) for AI Rewrite:** Optional Bring-Your-Own-Key backend for **Describe your edit** and **Saved AI Rewrite prompts** supporting **Groq (Free · Default, `qwen/qwen3.8-27b`)**, **Gemini (Free, `gemini-3.5-flash-lite`)**, **OpenRouter (Free, `openrouter/free`)**, **OpenAI (`gpt-6-luna`)**, and local OpenAI-compatible endpoints (e.g. Ollama) for unlimited length and accurate translation without Google's ~256-token server cap. Built-in styles stay on fast stock Gboard Server.
+* **Gboard - Encrypted Per-Provider API Keys & Key Links:** Switch providers anytime with 1-tap presets, direct **Get free API key ↗** links per provider, live **Test API connection**, and per-provider API keys encrypted locally via Android Keystore (AES-256-GCM) and never exported in JSON backups.
+* **Gboard - Automatic Fallback with Toast Notification:** Optional **Fallback to Gboard Server if API fails** (ON by default) automatically falls back to Google's server and shows a brief toast with the provider/HTTP status when your custom API fails.
+* **Gboard - How to enable:** Open **Rambler Enhancements → AI Rewrite enhancements → Custom LLM API (BYOK)**, pick a provider preset (Groq free tier is pre-filled by default), paste your API key, tap **Test API connection**, and **Save**.
+
+### ✨ Improvements
+
+* **Gboard - Dedicated AI Rewrite Enhancements Section:** Promoted **AI Rewrite enhancements** into its own top-level Hub section with dedicated **AI Rewrite & saved prompts** and **Custom LLM API (BYOK)** rows, custom sparkle & key icons, consistent AI Rewrite naming, and updated Hub search entries.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Gboard Server Prompt Reliability & Recovery:** Compacted the v10 prompt header, added `<DRAFT>` prefill and translation examples to avoid context-echo cutoffs on `composer_stylization_base`, and added safe recovery for truncated/untagged drafts while rejecting request replays and chatbot refusals.
+* **Gboard - Clickable AI Rewrite Settings Rows:** Fixed **Provider, model & API key**, **Saved prompt position on AI Rewrite bar**, and **Show all built-in styles** rows appearing disabled/unclickable, and ensured pausing/resuming BYOK preserves saved credentials.
+
 ## [2.1.2-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.2-dev.1...v2.1.2-dev.2) (2026-12-11)
 
 * **Fixed “Describe your edit” in Gboard’s AI Rewrite.** Custom instructions could return an error or produce no rewrite. You can now submit an instruction such as “Make this shorter and friendlier” and get a rewritten draft.

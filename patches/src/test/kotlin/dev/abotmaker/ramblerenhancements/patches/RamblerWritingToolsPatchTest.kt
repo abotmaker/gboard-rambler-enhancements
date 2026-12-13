@@ -58,8 +58,22 @@ class RamblerWritingToolsPatchTest {
             }
 
         val oso = mutableCache["Loso;"]!!
-        assertTrue(hasHookCall(oso, "c", "prepareServerPrompt"))
-        assertTrue(hasHookCall(oso, "c", "normalizeServerPromptModel"))
+        assertTrue(hasHookCall(oso, "c", "maybeExecuteCustomLlmPrompt"))
+        assertTrue(hasHookCall(oso, "rambler\$origPromptRequest", "prepareServerPrompt"))
+        assertTrue(hasHookCall(oso, "rambler\$origPromptRequest", "normalizeServerPromptModel"))
+
+        // Dynamically fingerprinted BYOK bindings match verified Gboard 18.8.3 symbols
+        val byok = targets.byokBindings
+        assertEquals("e", byok.executorField)
+        assertEquals("b", byok.executorScheduleMethod)
+        assertEquals("c", byok.messageTextMethod)
+        assertEquals("ovv", byok.responseClass)
+        assertEquals("r", byok.responseEmptyBuilderMethod)
+        assertEquals("i", byok.builderTextMethod)
+        assertEquals("c", byok.builderErrorMethod)
+        assertEquals("a", byok.builderBuildMethod)
+        assertEquals("wyx", byok.listClass)
+        assertEquals("q", byok.listOfMethod)
 
         val hzf = mutableCache["Lhzf;"]!!
         assertTrue(hasHookCall(hzf, "apply", "recoverParsedDrafts"))

@@ -66,13 +66,102 @@ public final class RamblerWritingToolsPrompts {
 
     public static final String DEFAULT_SERVER_MODEL_VERSION = "composer_stylization_base";
     private static final String BROKEN_CONFIG_MODEL_VERSION = "202504090000_writing_tools_config";
+    private static final String V10_PROMPT_PREFIX = "# Your Mission\n";
+    private static final String V10_REQUEST_MARKER =
+            "\n---\n## User's Current Request: Context Information\n";
+    // Gboard's built-in v9/v10 template has ~6,984 chars of boilerplate before any user text,
+    // which pushes medium drafts past composer_stylization_base's ~2K-token context window.
+    // This compact header preserves the exact v10 XML output contract (<INSTRUCTION_CLASS> +
+    // <DRAFT>) and concrete few-shot examples in ~1,500 chars (~5,500 chars of extra headroom).
+    private static final String COMPACT_V10_HEADER =
+            "# Mission\n"
+                    + "You are Gboard Writing Tools. Follow the user's <INSTRUCTION> to write, edit, or translate <CURRENT_DRAFT>. Never chat or explain.\n"
+                    + "\n"
+                    + "# Rules\n"
+                    + "* Execute <INSTRUCTION> on <CURRENT_DRAFT>: edit, rephrase, change tone, format, shorten, expand, translate into the requested language, or draft new text if <CURRENT_DRAFT> is empty.\n"
+                    + "* When <INSTRUCTION> asks to translate or write in another language, write the entire <DRAFT> in that target language.\n"
+                    + "* Preserve the core meaning and facts of <CURRENT_DRAFT> unless <INSTRUCTION> asks to change them.\n"
+                    + "* Output ONLY these two XML tags and nothing else (never repeat <CONTEXT>, <CURRENT_DRAFT>, <INSTRUCTION>, or <EXAMPLE>):\n"
+                    + "<INSTRUCTION_CLASS>COMPOSITION|MODIFICATION|USER_COMPOSED</INSTRUCTION_CLASS>\n"
+                    + "<DRAFT>your result here</DRAFT>\n"
+                    + "\n"
+                    + "## Examples\n"
+                    + "<EXAMPLE>\n"
+                    + "<CONTEXT>\n"
+                    + "<CURRENT_DRAFT>\n"
+                    + "Hi, I think the best way forward is to probably perform both of the repairs you mentioned the other day. Please let me know what you think.\n"
+                    + "</CURRENT_DRAFT>\n"
+                    + "</CONTEXT>\n"
+                    + "<INSTRUCTION>Make it more concise.</INSTRUCTION>\n"
+                    + "Your output:\n"
+                    + "<INSTRUCTION_CLASS>MODIFICATION</INSTRUCTION_CLASS>\n"
+                    + "<DRAFT>I'd like to go ahead with both repairs. What do you think?</DRAFT>\n"
+                    + "</EXAMPLE>\n"
+                    + "\n"
+                    + "<EXAMPLE>\n"
+                    + "<CONTEXT>\n"
+                    + "<CURRENT_DRAFT>\n"
+                    + "Sorry I missed your call earlier, I was in a meeting and can talk tomorrow.\n"
+                    + "</CURRENT_DRAFT>\n"
+                    + "</CONTEXT>\n"
+                    + "<INSTRUCTION>Translate to Spanish</INSTRUCTION>\n"
+                    + "Your output:\n"
+                    + "<INSTRUCTION_CLASS>MODIFICATION</INSTRUCTION_CLASS>\n"
+                    + "<DRAFT>Perd\u00f3n por no contestar tu llamada antes, estaba en una reuni\u00f3n y puedo hablar ma\u00f1ana.</DRAFT>\n"
+                    + "</EXAMPLE>\n"
+                    + "\n"
+                    + "<EXAMPLE>\n"
+                    + "<CONTEXT>\n"
+                    + "<CURRENT_DRAFT>\n"
+                    + "</CURRENT_DRAFT>\n"
+                    + "</CONTEXT>\n"
+                    + "<INSTRUCTION>write a text to Jon saying I'll be there in five minutes</INSTRUCTION>\n"
+                    + "Your output:\n"
+                    + "<INSTRUCTION_CLASS>COMPOSITION</INSTRUCTION_CLASS>\n"
+                    + "<DRAFT>Hi Jon, I'm on my way and will be there in 5 minutes!</DRAFT>\n"
+                    + "</EXAMPLE>";
 
+    private static final Pattern RESPONSE_CONTAMINATION_PATTERN = Pattern.compile(
+            "</?(?:EXAMPLE|CONTEXT|CURRENT_DRAFT|INSTRUCTION)\\b|^## (?:Examples|User's Current Request:)",
+            Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
+    private static final Pattern EXAMPLE_BLOCK_PATTERN = Pattern.compile(
+            "<EXAMPLE\\b[^>]*>.*?(?:</EXAMPLE>|$)",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern ECHOED_INPUT_BLOCK_PATTERN = Pattern.compile(
+            "<(CONTEXT|CURRENT_DRAFT|CONVERSATION_HISTORY|PREVIOUS_AI_DRAFTS|PREVIOUS_INSTRUCTIONS|RELATED_TEXT|SAVED_INFORMATION|INSTRUCTION)\\b[^>]*>.*?</\\1>",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern TRAILING_SECTION_PATTERN = Pattern.compile(
+            "(?:^|\\r?\\n)## (?:Examples|User's Current Request:)\\b.*$",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern RESIDUAL_TEMPLATE_TAG_PATTERN = Pattern.compile(
+            "</?(?:DRAFT|INSTRUCTION_CLASS|SUGGESTED_INSTRUCTION|EXAMPLE|CONTEXT|CURRENT_DRAFT|INSTRUCTION)\\b[^>]*>",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern REQUEST_CONTEXT_TAG_PATTERN = Pattern.compile(
+            "<CONTEXT\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern REQUEST_INSTRUCTION_TAG_PATTERN = Pattern.compile(
+            "<INSTRUCTION\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern CLOSED_DRAFT_PATTERN = Pattern.compile(
             "<DRAFT>\\s*(.*?)\\s*</DRAFT>",
             Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
-    private static final Pattern OPEN_DRAFT_PATTERN = Pattern.compile(
-            "<DRAFT>\\s*(.+?)(?=\\s*(?:</DRAFT>|<DRAFT>|<EXAMPLE>|</EXAMPLE>|<INSTRUCTION_CLASS>|---\\s*$|$))",
+    private static final Pattern INSTRUCTION_CLASS_BLOCK_PATTERN = Pattern.compile(
+            "^\\s*(?:Your output:\\s*)?(?:<INSTRUCTION_CLASS\\b[^>]*>.*?</INSTRUCTION_CLASS>\\s*)?",
             Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern REFUSAL_PREFIX_PATTERN = Pattern.compile(
+            "^(?:I\\s+(?:cannot|can't|am unable to|apologize)|I(?:'m|\\s+am)\\s+sorry\\b|Sorry,\\s+I\\s+(?:can't|cannot)|As an AI\\b|Sure,\\s+here(?:'s| is)\\b)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern OPEN_DRAFT_PATTERN = Pattern.compile(
+            "<DRAFT>\\s*(.+?)(?=\\s*(?:</DRAFT>|<DRAFT>|<EXAMPLE>|</EXAMPLE>|<INSTRUCTION_CLASS>|<SUGGESTED_INSTRUCTION>|---\\s*$|$))",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern INSTRUCTION_CLASS_TAG_PATTERN = Pattern.compile(
+            "<INSTRUCTION_CLASS\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OPEN_DRAFT_TAG_PATTERN = Pattern.compile(
+            "<DRAFT\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CLOSE_DRAFT_TAG_PATTERN = Pattern.compile(
+            "</DRAFT\\s*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EXAMPLE_TAG_PATTERN = Pattern.compile(
+            "<EXAMPLE\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CONTEXT_TAG_PATTERN = Pattern.compile(
+            "<(?:CONTEXT|CURRENT_DRAFT|INSTRUCTION)\\b", Pattern.CASE_INSENSITIVE);
 
     public static final class SavedPrompt {
         public final String id;
@@ -596,14 +685,66 @@ public final class RamblerWritingToolsPrompts {
         if (!prompt.contains("<INSTRUCTION>")) {
             return prompt;
         }
-        String trimmedEnd = stripTrailingWhitespace(prompt);
-        if (trimmedEnd.endsWith("Your output:")) {
-            return prompt;
+        String working = compactV10TemplateIfMatched(prompt);
+        String trimmedEnd = stripTrailingWhitespace(working);
+        if (trimmedEnd.endsWith("Your output:")
+                || trimmedEnd.endsWith("<DRAFT>")) {
+            return working;
         }
         if (trimmedEnd.endsWith("---")) {
-            return trimmedEnd + "\nYour output:\n";
+            String live = extractLiveRequestSection(working);
+            String currentDraft = extractLastTagContent(live, "CURRENT_DRAFT");
+            boolean hasDraft = currentDraft != null && !currentDraft.trim().isEmpty();
+            if (!hasDraft) {
+                String ctx = extractLastTagContent(live, "CONTEXT");
+                hasDraft = ctx != null && !ctx.trim().isEmpty()
+                        && !ctx.contains("<CURRENT_DRAFT>");
+            }
+            String cls = hasDraft ? "MODIFICATION" : "COMPOSITION";
+            // Prefill <INSTRUCTION_CLASS> and <DRAFT> so composer_stylization_base starts
+            // generating the rewritten text on token 1 instead of echoing <CONTEXT> and
+            // burning its ~256-token output budget on long drafts.
+            return trimmedEnd
+                    + "\nYour output:\n<INSTRUCTION_CLASS>" + cls + "</INSTRUCTION_CLASS>\n<DRAFT>";
         }
-        return prompt;
+        return working;
+    }
+
+    static String extractLiveRequestSection(String prompt) {
+        if (prompt == null) {
+            return "";
+        }
+        int requestIdx = prompt.indexOf(V10_REQUEST_MARKER);
+        return requestIdx >= 0 ? prompt.substring(requestIdx) : prompt;
+    }
+
+    static String extractLastTagContent(String text, String tag) {
+        if (text == null || tag == null || tag.isEmpty()) {
+            return null;
+        }
+        String open = "<" + tag + ">";
+        String close = "</" + tag + ">";
+        int end = text.lastIndexOf(close);
+        if (end < 0) {
+            return null;
+        }
+        int start = text.lastIndexOf(open, end);
+        if (start < 0) {
+            return null;
+        }
+        return text.substring(start + open.length(), end);
+    }
+
+    private static String compactV10TemplateIfMatched(String prompt) {
+        if (!prompt.startsWith(V10_PROMPT_PREFIX)
+                || prompt.contains("<SUGGESTED_INSTRUCTION>")) {
+            return prompt;
+        }
+        int requestIdx = prompt.indexOf(V10_REQUEST_MARKER);
+        if (requestIdx <= V10_PROMPT_PREFIX.length()) {
+            return prompt;
+        }
+        return COMPACT_V10_HEADER + prompt.substring(requestIdx);
     }
 
     /**
@@ -628,50 +769,209 @@ public final class RamblerWritingToolsPrompts {
         return modelVersion;
     }
 
+    static final class RecoveryOutcome {
+        final String[] drafts;
+        final String path;
+
+        RecoveryOutcome(String[] drafts, String path) {
+            this.drafts = drafts;
+            this.path = path;
+        }
+    }
+
     /**
-     * Fallback draft extractor when native {@code nativeParseResponseDrafts} returns empty
-     * (for instance, when the server truncates before closing {@code </DRAFT>} or appends
-     * extra trailing text after {@code </DRAFT>}).
+     * Fallback draft extractor when native {@code nativeParseResponseDrafts} returns empty,
+     * returns more than one draft (which Gboard's {@code hzf.apply()} rejects via
+     * {@code size() != 1}), or when the server echoes prompt/example tags around the draft.
      */
     public static String[] recoverParsedDrafts(String rawResponse, String[] nativeParsed) {
-        if (nativeParsed != null && nativeParsed.length > 0) {
-            return nativeParsed;
-        }
         if (!RamblerFlagRuntime.isWritingToolsPromptFixEnabled()) {
             return nativeParsed;
         }
-        String[] recovered = extractDraftsFromResponse(rawResponse);
-        return recovered.length > 0 ? recovered : nativeParsed;
+        return recoverParsedDraftsDetailed(rawResponse, nativeParsed).drafts;
+    }
+
+    static RecoveryOutcome recoverParsedDraftsDetailed(String rawResponse, String[] nativeParsed) {
+        boolean hasContamination = rawResponse != null
+                && RESPONSE_CONTAMINATION_PATTERN.matcher(rawResponse).find();
+
+        // Gboard's conversational response handler requires exactly one draft (size() == 1);
+        // passing through 2+ drafts causes the entire response to be discarded silently.
+        if (!hasContamination && nativeParsed != null && nativeParsed.length > 0) {
+            String firstValid = pickFirstValidDraft(nativeParsed);
+            if (firstValid != null) {
+                return new RecoveryOutcome(
+                        new String[]{firstValid},
+                        nativeParsed.length == 1 ? "native" : "native_dedup");
+            }
+        }
+
+        return extractDraftOutcome(rawResponse);
     }
 
     static String[] extractDraftsFromResponse(String rawResponse) {
-        if (rawResponse == null || rawResponse.isEmpty()) {
-            return new String[0];
+        return extractDraftOutcome(rawResponse).drafts;
+    }
+
+    private static RecoveryOutcome extractDraftOutcome(String rawResponse) {
+        if (rawResponse == null || rawResponse.trim().isEmpty()) {
+            return new RecoveryOutcome(new String[0], "empty_raw");
         }
-        LinkedHashSet<String> drafts = new LinkedHashSet<String>();
-        Matcher closed = CLOSED_DRAFT_PATTERN.matcher(rawResponse);
+        String sanitized = stripEchoedSections(rawResponse);
+        if (sanitized.trim().isEmpty()) {
+            return new RecoveryOutcome(new String[0], "rejected_echo");
+        }
+
+        Matcher closed = CLOSED_DRAFT_PATTERN.matcher(sanitized);
         while (closed.find()) {
-            String candidate = closed.group(1);
+            String candidate = normalizeCandidateDraft(closed.group(1));
             if (candidate != null) {
-                String cleaned = candidate.trim();
-                if (!cleaned.isEmpty()) {
-                    drafts.add(cleaned);
-                }
+                return new RecoveryOutcome(new String[]{candidate}, "closed_draft");
             }
         }
-        if (drafts.isEmpty()) {
-            Matcher open = OPEN_DRAFT_PATTERN.matcher(rawResponse);
-            while (open.find()) {
-                String candidate = open.group(1);
-                if (candidate != null) {
-                    String cleaned = candidate.trim();
-                    if (!cleaned.isEmpty()) {
-                        drafts.add(cleaned);
-                    }
-                }
+
+        // If the server replayed the prompt request without closing a <DRAFT> tag,
+        // reject instead of accepting a truncated fragment that would poison CURRENT_DRAFT.
+        if (REQUEST_CONTEXT_TAG_PATTERN.matcher(rawResponse).find()
+                && REQUEST_INSTRUCTION_TAG_PATTERN.matcher(rawResponse).find()) {
+            return new RecoveryOutcome(new String[0], "rejected_request_replay");
+        }
+
+        Matcher open = OPEN_DRAFT_PATTERN.matcher(sanitized);
+        while (open.find()) {
+            String candidate = normalizeCandidateDraft(open.group(1));
+            if (candidate != null) {
+                return new RecoveryOutcome(new String[]{candidate}, "open_draft");
             }
         }
-        return drafts.toArray(new String[0]);
+
+        // Prefilled prompts already open <DRAFT>, so the model normally outputs:
+        // "Rewritten text.</DRAFT>" (orphan close tag) or clean untagged text if it hits
+        // composer_stylization_base's ~1,000-char output cap before closing </DRAFT>.
+        Matcher closeOnly = CLOSE_DRAFT_TAG_PATTERN.matcher(sanitized);
+        if (closeOnly.find()) {
+            String beforeClose = stripLeadingOutputPrefix(sanitized.substring(0, closeOnly.start()));
+            String candidate = normalizeCandidateDraft(beforeClose);
+            if (candidate != null && !isLikelyRefusal(candidate)) {
+                return new RecoveryOutcome(new String[]{candidate}, "prefill_close_draft");
+            }
+        }
+
+        if (!RESPONSE_CONTAMINATION_PATTERN.matcher(rawResponse).find()
+                && !rawResponse.contains("## Mission")
+                && !rawResponse.contains("## Rules")) {
+            String untagged = stripLeadingOutputPrefix(sanitized);
+            String candidate = normalizeCandidateDraft(untagged);
+            if (candidate != null && !isLikelyRefusal(candidate)) {
+                return new RecoveryOutcome(new String[]{candidate}, "prefill_plain_draft");
+            }
+        }
+
+        return new RecoveryOutcome(new String[0], "no_usable_draft");
+    }
+
+    private static String stripLeadingOutputPrefix(String text) {
+        if (text == null) {
+            return "";
+        }
+        return INSTRUCTION_CLASS_BLOCK_PATTERN.matcher(text).replaceFirst("").trim();
+    }
+
+    private static boolean isLikelyRefusal(String candidate) {
+        return candidate != null && REFUSAL_PREFIX_PATTERN.matcher(candidate.trim()).find();
+    }
+
+    private static String pickFirstValidDraft(String[] nativeParsed) {
+        for (String draft : nativeParsed) {
+            String cleaned = normalizeCandidateDraft(draft);
+            if (cleaned != null) {
+                return cleaned;
+            }
+        }
+        return null;
+    }
+
+    private static String stripEchoedSections(String rawResponse) {
+        String s = EXAMPLE_BLOCK_PATTERN.matcher(rawResponse).replaceAll("\n");
+        s = ECHOED_INPUT_BLOCK_PATTERN.matcher(s).replaceAll("\n");
+        s = TRAILING_SECTION_PATTERN.matcher(s).replaceAll("");
+        return s;
+    }
+
+    private static String normalizeCandidateDraft(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String cleaned = raw.trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        if (RESIDUAL_TEMPLATE_TAG_PATTERN.matcher(cleaned).find()) {
+            return null;
+        }
+        return cleaned;
+    }
+
+    static boolean repeatsInstruction(String candidate, String instruction) {
+        if (candidate == null || instruction == null) {
+            return false;
+        }
+        String normInstruction = stripTrailingPunctuation(instruction);
+        if (normInstruction.isEmpty()) {
+            return false;
+        }
+        String normCandidate = stripTrailingPunctuation(candidate);
+        return normInstruction.equalsIgnoreCase(normCandidate);
+    }
+
+    private static String stripTrailingPunctuation(String value) {
+        String trimmed = value.trim();
+        int end = trimmed.length();
+        while (end > 0) {
+            char c = trimmed.charAt(end - 1);
+            if (c == '.' || c == '!' || c == '?') {
+                end--;
+            } else {
+                break;
+            }
+        }
+        return trimmed.substring(0, end).trim();
+    }
+
+    /** Privacy-safe diagnostic summary: lengths and tag counts only, never user text. */
+    static String describeResponseShape(
+            String rawResponse, String[] nativeParsed, RecoveryOutcome outcome) {
+        int rawLen = rawResponse == null ? -1 : rawResponse.length();
+        int nativeCount = nativeParsed == null ? 0 : nativeParsed.length;
+        int recoveredCount = outcome == null || outcome.drafts == null ? 0 : outcome.drafts.length;
+        String path = outcome == null ? "none" : outcome.path;
+        if (rawResponse == null) {
+            return "rawLen=-1 native=" + nativeCount + " recovered=" + recoveredCount
+                    + " path=" + path;
+        }
+        int ic = countMatches(INSTRUCTION_CLASS_TAG_PATTERN, rawResponse);
+        int dOpen = countMatches(OPEN_DRAFT_TAG_PATTERN, rawResponse);
+        int dClose = countMatches(CLOSE_DRAFT_TAG_PATTERN, rawResponse);
+        int ex = countMatches(EXAMPLE_TAG_PATTERN, rawResponse);
+        int ctx = countMatches(CONTEXT_TAG_PATTERN, rawResponse);
+        return "rawLen=" + rawLen
+                + " native=" + nativeCount
+                + " recovered=" + recoveredCount
+                + " path=" + path
+                + " tags=[ic=" + ic
+                + ",dOpen=" + dOpen
+                + ",dClose=" + dClose
+                + ",ex=" + ex
+                + ",ctx=" + ctx + "]";
+    }
+
+    private static int countMatches(Pattern pattern, String input) {
+        int count = 0;
+        Matcher m = pattern.matcher(input);
+        while (m.find()) {
+            count++;
+        }
+        return count;
     }
 
     private static String stripTrailingWhitespace(String value) {
