@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.2-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.2-dev.3...v2.1.2-dev.4) (2026-12-13)
+
+### ✨ Improvements
+
+* **Gboard - 1-Tap Custom LLM API (BYOK) Access:** Tapping **Custom LLM API (BYOK)** from the Settings Home hub now opens the BYOK configuration dialog in a single tap instead of opening an intermediate screen, with an **Enable custom LLM API for AI Rewrite** checkbox right at the top to toggle or switch providers in one place.
+
 ## [2.1.2-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v2.1.2-dev.2...v2.1.2-dev.3) (2026-12-13)
 
 ### ✨ New Features

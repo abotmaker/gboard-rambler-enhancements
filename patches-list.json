@@ -1,5 +1,5 @@
 {
-  "version": "2.1.2-dev.3",
+  "version": "2.1.2-dev.4",
   "patches": [
     {
       "name": "Rambler AI Write \u0026 Saved Prompts",

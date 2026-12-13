@@ -683,10 +683,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "Custom LLM API (BYOK)",
                     byokHubSummary,
                     byokHubBadge,
-                    () -> openSection(
-                            SECTION_WRITING_TOOLS,
-                            "writing_tools_byok_config",
-                            "writing_tools_byok_enabled"));
+                    () -> RamblerWritingToolsDialogs.showByokConfigDialog(
+                            this, this::refreshUiPreservingScroll));
 
             addGroupToParent(hubBodyContainer, aiRewriteGroup);
         }

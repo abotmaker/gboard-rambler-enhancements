@@ -187,6 +187,16 @@ final class RamblerWritingToolsDialogs {
         intro.setTextColor(pal.secondary);
         container.addView(intro);
 
+        android.widget.CheckBox enableByokCheck = new android.widget.CheckBox(activity);
+        enableByokCheck.setText("Enable custom LLM API for AI Rewrite");
+        enableByokCheck.setTextColor(pal.primary);
+        enableByokCheck.setTypeface(Typeface.DEFAULT_BOLD);
+        enableByokCheck.setChecked(current.hasCredentials() ? current.enabled : true);
+        LinearLayout.LayoutParams enLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        enLp.topMargin = dp * 8;
+        container.addView(enableByokCheck, enLp);
+
         // Fields created upfront so preset chips & format pills can update them cleanly
         EditText apiKeyInput = new EditText(activity);
         EditText baseUrlInput = new EditText(activity);
@@ -500,9 +510,10 @@ final class RamblerWritingToolsDialogs {
                             url, selectedProvider[0]);
                     boolean hasAuth = !key.isEmpty()
                             || RamblerWritingToolsByokClient.isLocalEndpoint(normUrl);
+                    boolean nextEnabled = enableByokCheck.isChecked() && hasAuth;
                     RamblerWritingToolsByokClient.Config updated =
                             new RamblerWritingToolsByokClient.Config(
-                                    hasAuth,
+                                    nextEnabled,
                                     selectedProvider[0],
                                     key,
                                     url,
@@ -512,12 +523,15 @@ final class RamblerWritingToolsDialogs {
                     RamblerWritingToolsByokClient.writeProviderApiKeys(activity, keysByPreset);
                     RamblerWritingToolsByokClient.writeConfig(activity, updated);
                     dialog.dismiss();
-                    Toast.makeText(
-                            activity,
-                            updated.isReady()
-                                    ? ("BYOK enabled (" + updated.providerLabel() + " \u00b7 " + updated.model + ")")
-                                    : "Saved BYOK settings (enter an API key to enable).",
-                            Toast.LENGTH_SHORT).show();
+                    String toastMsg;
+                    if (updated.isReady()) {
+                        toastMsg = "BYOK enabled (" + updated.providerLabel() + " \u00b7 " + updated.model + ")";
+                    } else if (hasAuth && !enableByokCheck.isChecked()) {
+                        toastMsg = "BYOK paused (saved " + updated.providerLabel() + " settings).";
+                    } else {
+                        toastMsg = "Saved BYOK settings (enter an API key to enable).";
+                    }
+                    Toast.makeText(activity, toastMsg, Toast.LENGTH_SHORT).show();
                     if (onSaved != null) {
                         onSaved.run();
                     }
