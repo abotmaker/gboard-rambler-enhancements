@@ -3108,7 +3108,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "strict_guard",
                     "Strict name & word guard",
                     null,
-                    "Requires an exact phonetic match before substituting a contact or dictionary word — stops Rambler from falsely replacing ordinary words with similar-sounding names.",
+                    "Opt-in: requires an exact phonetic match before substituting a contact or dictionary word. Off by default because extra biasing instructions can add latency or interfere with multilingual dictation.",
                     RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(this),
                     checked -> RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(
                             this, checked));

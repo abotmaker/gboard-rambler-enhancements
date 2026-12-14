@@ -2821,17 +2821,24 @@ public final class RamblerEnhancementsTest {
         assertEquals(Boolean.FALSE, RamblerFlagRuntime.applyResolvedFlag(asUserPrefsFlag, Boolean.FALSE));
 
         RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = true;
-        // Recommended defaults: Strict Guard ON (with clean user_preferences path), Dual-Stream OFF.
-        assertTrue(RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(app));
+        // Safe defaults: both Strict Guard and Dual-Stream OFF by default to avoid multilingual/latency impact.
+        assertFalse(RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(app));
         assertFalse(RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(app));
-        assertTrue(guardFlag.recompute());
-        assertTrue(asUserPrefsFlag.recompute());
+        assertFalse(guardFlag.recompute());
+        assertFalse(asUserPrefsFlag.recompute());
         assertFalse(dualStreamFlag.recompute());
         assertFalse(windowArbFlag.recompute());
-        assertEquals(Boolean.TRUE, guardFlag.resolved);
-        assertEquals(Boolean.TRUE, asUserPrefsFlag.resolved);
+        assertEquals(Boolean.FALSE, guardFlag.resolved);
+        assertEquals(Boolean.FALSE, asUserPrefsFlag.resolved);
         assertEquals(Boolean.FALSE, dualStreamFlag.resolved);
         assertEquals(Boolean.FALSE, windowArbFlag.resolved);
+
+        // Opting into Strict Guard activates both experimental biasing guard flags live.
+        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, true));
+        assertEquals(Boolean.TRUE, guardFlag.resolved);
+        assertEquals(Boolean.TRUE, asUserPrefsFlag.resolved);
+        assertEquals(1, guardFlag.notifyCount);
+        assertEquals(1, asUserPrefsFlag.notifyCount);
 
         // Opting into Experimental Dual-Stream activates both arbitration flags together.
         assertTrue(RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(app, true));
@@ -2915,7 +2922,7 @@ public final class RamblerEnhancementsTest {
         // Backup & restore round-trips all 4 new toggles + per-locale rules cleanly.
         assertTrue(RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(app, false));
         assertTrue(RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(app, false));
-        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, false));
+        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, true));
         assertTrue(RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(app, true));
 
         String backupJson = RamblerBackupManager.exportJson(app);
@@ -2928,7 +2935,7 @@ public final class RamblerEnhancementsTest {
         // Mutate state, then restore from JSON.
         assertTrue(RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(app, true));
         assertTrue(RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(app, true));
-        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, true));
+        assertTrue(RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(app, false));
         assertTrue(RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(app, false));
         assertTrue(RamblerCustomInstructionRules.writeLocaleRules(app, Collections.emptyList()));
         assertEquals("", perLocaleFlag.resolved);
@@ -2937,7 +2944,7 @@ public final class RamblerEnhancementsTest {
         assertTrue(res.message, res.success);
         assertFalse(RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(app));
         assertFalse(RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(app));
-        assertFalse(RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(app));
+        assertTrue(RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(app));
         assertTrue(RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(app));
         List<RamblerCustomInstructionRules.LocaleRule> restoredLocaleRules =
                 RamblerCustomInstructionRules.readLocaleRules(app);

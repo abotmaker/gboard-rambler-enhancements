@@ -121,7 +121,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_RESELECT_AFTER_EDIT = false;
     public static final boolean DEFAULT_SMART_CURSOR_AFTER_EDIT = true;
     public static final boolean DEFAULT_PRESERVE_TRANSCRIPT_ON_UNDO = true;
-    public static final boolean DEFAULT_STRICT_BIASING_GUARD = true;
+    public static final boolean DEFAULT_STRICT_BIASING_GUARD = false;
     public static final boolean DEFAULT_DUAL_STREAM_ARBITRATION = false;
     public static final boolean DEFAULT_APP_CONTEXT_ENABLED = true;
     public static final boolean DEFAULT_AUTO_PARALLEL_RETRY = false;
