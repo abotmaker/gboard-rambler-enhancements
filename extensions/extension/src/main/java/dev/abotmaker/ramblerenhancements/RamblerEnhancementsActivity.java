@@ -3128,15 +3128,38 @@ public final class RamblerEnhancementsActivity extends Activity {
             addSectionHeader(contentContainer, "Contact names");
             LinearLayout contactsGroup = RamblerUiKit.createCardGroup(this, false);
             boolean granted = RamblerContactsRuntime.hasContactsPermission(this);
+            boolean autoSync = RamblerEnhancementsSettings.readAutoSyncContactsEnabled(this);
             int seededCount = RamblerContactsRuntime.readSeededCount(this);
+            addGroupToggleRow(
+                    contactsGroup,
+                    "auto_sync_contacts",
+                    "Auto-sync contact names",
+                    null,
+                    "Automatically import phone contact names into Rambler's voice dictionary on startup (up to 1,000). Keep off to prevent contacts from crowding out manually added entries.",
+                    autoSync,
+                    checked -> {
+                        RamblerEnhancementsSettings.writeAutoSyncContactsEnabled(this, checked);
+                        if (checked) {
+                            if (!RamblerContactsRuntime.hasContactsPermission(this)) {
+                                requestPermissions(
+                                        new String[]{Manifest.permission.READ_CONTACTS},
+                                        REQ_CONTACTS_PERMISSION);
+                            } else {
+                                syncContactsNow();
+                            }
+                        } else {
+                            showToast("Automatic contact sync disabled. Existing dictionary entries kept.");
+                            refreshUiPreservingScroll();
+                        }
+                    });
             addGroupRow(
                     contactsGroup,
                     "sync_contacts",
-                    "Sync contact names",
+                    "Sync contact names now",
                     granted
                             ? "Permission granted · " + seededCount
-                            + " synced so far. Tap to add new contacts (up to 1,000)."
-                            : "Tap to grant Contacts permission and seed up to 1,000 contact names into Rambler's voice dictionary.",
+                            + " synced so far. Tap for a one-time sync (up to 1,000)."
+                            : "Tap to grant Contacts permission for a one-time sync (up to 1,000 contact names).",
                     granted ? (seededCount + " synced") : "Grant",
                     true,
                     () -> {
@@ -3153,15 +3176,15 @@ public final class RamblerEnhancementsActivity extends Activity {
                         contactsGroup,
                         null,
                         "Reset sync history",
-                        "Clears the local record of already-seeded contacts so removed contacts can be synced again.",
+                        "Clears the local record of synced contacts and turns auto-sync off. Existing dictionary words stay untouched and contacts will not re-import automatically.",
                         "Reset",
                         true,
                         () -> showConfirmDialog(
                                 "Reset contact sync history?",
-                                "Existing words in the dictionary stay, and removed contacts will be eligible to sync again.",
+                                "Your existing dictionary entries stay untouched. Auto-sync will stay off so contacts are not automatically re-imported on restart.",
                                 () -> {
                                     RamblerContactsRuntime.resetSeededMemory(this);
-                                    showToast("Contact sync history cleared.");
+                                    showToast("Contact sync history cleared and auto-sync turned off.");
                                     refreshUiPreservingScroll();
                                 }));
             }

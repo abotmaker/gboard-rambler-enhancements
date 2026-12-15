@@ -510,9 +510,15 @@ final class RamblerSettingsCatalog {
                     RamblerUiKit.IconType.DICTIONARY));
             if (RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
                 items.add(new SettingSearchItem(
+                        "auto_sync_contacts", null, sec, secLabel,
+                        "Auto-sync contact names",
+                        "Automatically import phone contact names on startup (off by default).",
+                        "people contacts address book auto sync disable stop",
+                        RamblerUiKit.IconType.DICTIONARY));
+                items.add(new SettingSearchItem(
                         "sync_contacts", null, sec, secLabel,
-                        "Sync contact names",
-                        "Seed up to 1,000 contact names into Rambler's voice dictionary.",
+                        "Sync contact names now",
+                        "One-time import of up to 1,000 contact names into Rambler's voice dictionary.",
                         "people contacts address book sync",
                         RamblerUiKit.IconType.DICTIONARY));
             }

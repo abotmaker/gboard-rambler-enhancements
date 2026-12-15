@@ -78,6 +78,8 @@ public final class RamblerBackupManager {
             JSONObject behavior = new JSONObject();
             behavior.put("useDictionaryWords",
                     RamblerEnhancementsSettings.readUseDictionaryWords(context));
+            behavior.put("autoSyncContacts",
+                    RamblerEnhancementsSettings.readAutoSyncContactsEnabled(context));
             behavior.put("appendOnly", RamblerEnhancementsSettings.readAppendOnly(context));
             behavior.put("cursorEditingEnabled",
                     RamblerEnhancementsSettings.readCursorEditingEnabled(context));
@@ -335,6 +337,11 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(
                             context, behavior.optBoolean("dualStreamArbitration",
                                     RamblerEnhancementsSettings.DEFAULT_DUAL_STREAM_ARBITRATION));
+                }
+                if (behavior.has("autoSyncContacts")) {
+                    RamblerEnhancementsSettings.writeAutoSyncContactsEnabled(
+                            context, behavior.optBoolean("autoSyncContacts",
+                                    RamblerEnhancementsSettings.DEFAULT_AUTO_SYNC_CONTACTS));
                 }
                 if (behavior.has("appContextEnabled")) {
                     RamblerEnhancementsSettings.writeAppContextEnabled(

@@ -669,6 +669,50 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
+    public void contactAutoSyncPersistsOffAcrossResetAndBackupRoundTrip() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        prefs.edit().clear().commit();
+
+        // Off by default so curated manual dictionaries are never crowded out on startup/update.
+        assertFalse(RamblerEnhancementsSettings.readAutoSyncContactsEnabled(context));
+
+        // Auto-sync refuses to run when disabled.
+        RamblerContactsRuntime.SyncResult autoDisabled =
+                RamblerContactsRuntime.seed(context, 1, 1L, true);
+        assertEquals(RamblerContactsRuntime.SyncStatus.DISABLED, autoDisabled.getStatus());
+        assertEquals(0, autoDisabled.getAddedCount());
+
+        // Enabling auto-sync persists, and resetting sync history disables auto-sync permanently
+        // while clearing only the local seeded-contacts history (leaving dictionary entries intact).
+        assertTrue(RamblerEnhancementsSettings.writeAutoSyncContactsEnabled(context, true));
+        assertTrue(RamblerEnhancementsSettings.readAutoSyncContactsEnabled(context));
+        assertTrue(RamblerEnhancementsSettings.writeSeededContacts(
+                context, new java.util.HashSet<String>(Arrays.asList("Alice", "Bob"))));
+        assertEquals(2, RamblerContactsRuntime.readSeededCount(context));
+
+        assertTrue(RamblerContactsRuntime.resetSeededMemory(context));
+        assertEquals(0, RamblerContactsRuntime.readSeededCount(context));
+        assertFalse(RamblerEnhancementsSettings.readAutoSyncContactsEnabled(context));
+
+        RamblerContactsRuntime.SyncResult afterReset =
+                RamblerContactsRuntime.seed(context, 1, 1L, true);
+        assertEquals(RamblerContactsRuntime.SyncStatus.DISABLED, afterReset.getStatus());
+
+        // Backup & restore preserves autoSyncContacts cleanly.
+        assertTrue(RamblerEnhancementsSettings.writeAutoSyncContactsEnabled(context, true));
+        String backupJson = RamblerBackupManager.exportJson(context);
+        assertTrue(backupJson.contains("autoSyncContacts"));
+        assertTrue(RamblerEnhancementsSettings.writeAutoSyncContactsEnabled(context, false));
+        assertFalse(RamblerEnhancementsSettings.readAutoSyncContactsEnabled(context));
+
+        RamblerBackupManager.ImportResult imported =
+                RamblerBackupManager.importJson(context, backupJson);
+        assertTrue(imported.message, imported.success);
+        assertTrue(RamblerEnhancementsSettings.readAutoSyncContactsEnabled(context));
+    }
+
+    @Test
     public void waveformAndBehaviorSettingsPersistCleanly() {
         Context context = RuntimeEnvironment.getApplication();
         SharedPreferences wPrefs = RamblerWaveformSettings.preferencesOrNull(context);

@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.0.2-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.2-dev.1...v3.0.2-dev.2) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **Gboard - Persistent Auto-Sync Contact Names Toggle:** Added a persistent **Auto-sync contact names** switch under **Dictionary & Contacts** (off by default) so background startup contact syncing stays permanently disabled across keyboard restarts, app updates, and sync history resets until manually enabled. Resetting sync history no longer triggers automatic re-imports and preserves manually curated dictionary entries, and the setting round-trips through JSON Backup & Restore. ([#16](https://github.com/abotmaker/gboard-rambler-enhancements/issues/16))
+
+### ✨ Improvements
+
+* **Gboard - Strict Name & Word Guard Now Opt-In:** Changed **Strict name & word guard** to off by default so fresh installs avoid extra experimental biasing instructions that can add latency or interfere with multilingual dictation (such as Hindi or Bangla).
+
 ## [3.0.2-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.1...v3.0.2-dev.1) (2026-12-13)
 
 ### 🐛 Bug Fixes

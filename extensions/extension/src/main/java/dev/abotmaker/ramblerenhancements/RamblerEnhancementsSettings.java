@@ -101,6 +101,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_writing_tools_prompt_fix";
     public static final String PREF_KEY_WRITING_TOOLS_SAVED_PROMPTS_BAR =
             "pref_rambler_writing_tools_saved_prompts_bar";
+    public static final String PREF_KEY_AUTO_SYNC_CONTACTS =
+            "pref_rambler_auto_sync_contacts";
     public static final String PREF_KEY_SEEDED_CONTACTS =
             "pref_rambler_contacts_seeded_names";
     public static final String PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE =
@@ -165,6 +167,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_AUTO_LEARN_TOAST = true;
     public static final boolean DEFAULT_WRITING_TOOLS_PROMPT_FIX = true;
     public static final boolean DEFAULT_WRITING_TOOLS_SAVED_PROMPTS_BAR = true;
+    public static final boolean DEFAULT_AUTO_SYNC_CONTACTS = false;
 
     private static final ThreadLocal<Boolean> IN_GBOARD_PREFS_LOOKUP = new ThreadLocal<Boolean>();
     private static volatile GboardPrefsBridge cachedGboardBridge;
@@ -937,6 +940,15 @@ public final class RamblerEnhancementsSettings {
             logWarningSafely("Failed to persist setting " + key, err);
             return false;
         }
+    }
+
+    public static boolean readAutoSyncContactsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context, PREF_KEY_AUTO_SYNC_CONTACTS, DEFAULT_AUTO_SYNC_CONTACTS);
+    }
+
+    public static boolean writeAutoSyncContactsEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_AUTO_SYNC_CONTACTS, enabled);
     }
 
     public static Set<String> readSeededContacts(Context context) {
