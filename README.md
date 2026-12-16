@@ -65,7 +65,7 @@ Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **
 
 ## Translations
 
-Want to add Russian (`ru`), Ukrainian (`uk`), or another language? See [`TRANSLATING.md`](TRANSLATING.md) — you only need to add one XML file under `extensions/extension/src/main/settings-text/values-<locale>/` with no Java/Kotlin edits required.
+Bundled UI languages currently include **English**, **Russian (`ru`)**, **Ukrainian (`uk`)** (contributed by `@MANCrimSon`), and partial **Traditional Chinese (`zh-Hant`)**, selectable from **Data & backup -> UI language** on the Settings Hub. Want to add another language? See [`TRANSLATING.md`](TRANSLATING.md) — you only need to add one XML file under `extensions/extension/src/main/settings-text/values-<locale>/` with no Java/Kotlin edits required.
 
 ## Feedback & Issues
 
