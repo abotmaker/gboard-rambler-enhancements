@@ -5,7 +5,7 @@
 ### ✨ New Features
 
 * **Gboard - UI Localization & Language Selector:** Added a full `settings-text/` XML localization layer covering all Rambler Enhancements screens, dialogs, stats, search entries, and Gboard's Voice Typing preference items, plus an in-app **UI language** picker (defaults to **System default**, applies immediately without restarting Gboard, and round-trips through JSON Backup & Restore). ([#17](https://github.com/abotmaker/gboard-rambler-enhancements/issues/17))
-* **Gboard - Russian & Ukrainian Translations:** Added complete Russian (`ru`) and Ukrainian (`uk`) translations (802 strings and 25 Slavic plural forms each) contributed by `@MANCrimSon`, alongside a partial Traditional Chinese (`zh-Hant`) bundle with automatic per-key English fallback. ([#18](https://github.com/abotmaker/gboard-rambler-enhancements/pull/18))
+* **Gboard - Russian & Ukrainian Translations (Thanks @MANCrimSon!):** Huge thanks to [@MANCrimSon](https://github.com/MANCrimSon) for proposing localization support and contributing complete Russian (`ru`) and Ukrainian (`uk`) translations (802 strings and 25 Slavic plural forms each), alongside a partial Traditional Chinese (`zh-Hant`) bundle with automatic per-key English fallback. ([#17](https://github.com/abotmaker/gboard-rambler-enhancements/issues/17), [#18](https://github.com/abotmaker/gboard-rambler-enhancements/pull/18))
 * **Gboard - How to enable:** Open **Rambler Enhancements -> Data & backup -> UI language** (or search **UI language** in the Settings Hub) to switch between **System default**, English, Russian, Ukrainian, and Traditional Chinese.
 
 ### ✨ Improvements
