@@ -135,6 +135,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readAutoLearnFixesEnabled(context));
             behavior.put("autoLearnToastEnabled",
                     RamblerEnhancementsSettings.readAutoLearnToastEnabled(context));
+            behavior.put("uiLanguage",
+                    RamblerEnhancementsSettings.readUiLanguage(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions
@@ -234,7 +236,7 @@ public final class RamblerBackupManager {
 
     public static ImportResult importJson(Context context, String rawJson) {
         if (context == null || rawJson == null || rawJson.trim().isEmpty()) {
-            return new ImportResult(false, "Backup file is empty.");
+            return new ImportResult(false, RamblerText.get(context, R.string.rambler_backup_empty_file));
         }
         try {
             JSONObject root = new JSONObject(rawJson);
@@ -448,6 +450,13 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.writeRescueDetachedTranscript(
                             context, behavior.optBoolean("rescueDetachedTranscript"));
                 }
+                if (behavior.has("uiLanguage")) {
+                    RamblerEnhancementsSettings.writeUiLanguage(
+                            context,
+                            behavior.optString(
+                                    "uiLanguage",
+                                    RamblerEnhancementsSettings.UI_LANGUAGE_SYSTEM));
+                }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(
                             context,
@@ -658,18 +667,25 @@ public final class RamblerBackupManager {
 
             RamblerFlagRuntime.refreshLiveFlags();
 
-            StringBuilder summary = new StringBuilder("Restored ");
-            summary.append(restoredSections).append(" setting section(s)");
+            String sectionsText = RamblerText.quantity(
+                    context, R.plurals.rambler_backup_section_count, restoredSections);
+            String summary;
             if (dictAdded > 0) {
-                summary.append(" + ").append(dictAdded).append(" dictionary word(s)");
+                String wordsText = RamblerText.quantity(
+                        context, R.plurals.rambler_backup_word_count, dictAdded);
+                summary = RamblerText.format(
+                        context, R.string.rambler_backup_restored_with_dict, sectionsText, wordsText);
             } else if (dictPending) {
-                summary.append(" (dictate once to restore dictionary words)");
+                summary = RamblerText.format(
+                        context, R.string.rambler_backup_restored_dict_pending, sectionsText);
+            } else {
+                summary = RamblerText.format(
+                        context, R.string.rambler_backup_restored_summary, sectionsText);
             }
-            summary.append('.');
-            return new ImportResult(true, summary.toString());
+            return new ImportResult(true, summary);
         } catch (Throwable err) {
             Log.w(TAG, "Failed to import backup JSON", err);
-            return new ImportResult(false, "Invalid backup JSON file.");
+            return new ImportResult(false, RamblerText.get(context, R.string.rambler_backup_invalid_json));
         }
     }
 }

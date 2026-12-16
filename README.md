@@ -63,6 +63,10 @@ Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **
 
 **Compatibility:** Verified on Gboard **`18.8.3.1022711984-release-arm64-v8a`** (standalone & with GboardWu `v5.0.0+`) and **`18.5.4.993608717-release-arm64-v8a`** (standalone & with GboardWu `v4.5.0+-4.7.x`). Newer builds are best-effort via dynamic fingerprinting. **Android 13+** required for Hex waveforms.
 
+## Translations
+
+Want to add Russian (`ru`), Ukrainian (`uk`), or another language? See [`TRANSLATING.md`](TRANSLATING.md) — you only need to add one XML file under `extensions/extension/src/main/settings-text/values-<locale>/` with no Java/Kotlin edits required.
+
 ## Feedback & Issues
 
 If you find these patches useful, consider giving the repo a ⭐, and feel free to open an [issue](https://github.com/abotmaker/gboard-rambler-enhancements/issues) anytime for bug reports, improvements, or feature requests.
