@@ -1014,6 +1014,8 @@ public class RamblerPostDictationAndGesturesTest {
     }
 
     private static final class FakeHostAgentic implements RamblerRotationRuntime.Host {
+        String deliveredJoined;
+
         @Override
         public Enum<?> ramblerRotationUiState() {
             return PauseButtonTestState.LISTENING;
@@ -1035,6 +1037,8 @@ public class RamblerPostDictationAndGesturesTest {
 
         @Override
         public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+            deliveredJoined = RamblerPauseResumeRuntime.consumeAndJoinWithFinal(
+                    result == null ? null : result.toString(), null);
         }
 
         @SuppressWarnings("unused")
@@ -1089,6 +1093,7 @@ public class RamblerPostDictationAndGesturesTest {
             FrameLayout content = new FrameLayout(themedContext);
             activity.setContentView(content);
             FrameLayout header = new FrameLayout(themedContext);
+            header.setPadding(12, 0, 12, 0);
             content.addView(header, new FrameLayout.LayoutParams(400, 48));
 
             android.view.View leftKey = new android.view.View(themedContext);
@@ -1098,7 +1103,7 @@ public class RamblerPostDictationAndGesturesTest {
             android.view.View rightKey = new android.view.View(themedContext);
             rightKey.setId(android.view.View.generateViewId());
             FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(48, 48);
-            rightLp.leftMargin = 352;
+            rightLp.leftMargin = 328;
             header.addView(rightKey, rightLp);
 
             // 1. resolveHeaderPillColor picks #121212 from .keyboard-header-area, ignoring #3D3F39.
@@ -1142,14 +1147,16 @@ public class RamblerPostDictationAndGesturesTest {
             }
             org.junit.Assert.assertNotNull(pauseBtn);
 
-            // 2. Pause shows transparent outer wrapper, flat #121212 pill, and all 4 buttons.
+            // 2. Pause mounts synchronously directly inside padded header (no Looper.idle()),
+            //    with transparent outer wrapper, flat #121212 pill, and all 4 buttons.
             assertTrue(pauseBtn.performClick());
             assertTrue(RamblerRotationRuntime.onVoiceText(host, "Keep this segment.", null, null));
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
 
-            FrameLayout overlayRoot = activity.findViewById(android.R.id.content);
-            FrameLayout pausedBar = overlayRoot.findViewWithTag("rambler_pause_resume_bar");
+            FrameLayout pausedBar = header.findViewWithTag("rambler_pause_resume_bar");
             org.junit.Assert.assertNotNull(pausedBar);
+            org.junit.Assert.assertSame(header, pausedBar.getParent());
+            assertEquals(12, pausedBar.getLeft());
+            assertEquals(376, pausedBar.getWidth());
             org.junit.Assert.assertNull(pausedBar.getBackground());
             assertEquals(6, pausedBar.getChildCount());
             android.view.View pillView = pausedBar.getChildAt(0);
@@ -1168,10 +1175,12 @@ public class RamblerPostDictationAndGesturesTest {
             assertTrue(minimizeBtn.performClick());
             assertEquals(java.util.Collections.singletonList(Boolean.TRUE), toggleCalls);
             assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
-            org.junit.Assert.assertNull(overlayRoot.findViewWithTag("rambler_pause_resume_bar"));
+            org.junit.Assert.assertNull(header.findViewWithTag("rambler_pause_resume_bar"));
+            header.setVisibility(android.view.View.GONE);
 
             // 4. Collapsed widget layout mounts minimized Paused bar directly on WRAP_CONTENT widget
-            //    with explicit pixel bounds (never MATCH_PARENT) and forwards touch events to (⌃⌃).
+            //    with explicit pixel bounds (never MATCH_PARENT) and forwards touch events via
+            //    RamblerCloseButton.dispatchTouchEvent to (⌃⌃).
             FrameLayout widgetFrame = new FrameLayout(themedContext);
             widgetFrame.setBackground(new android.graphics.drawable.ColorDrawable(0xFF121212));
             content.addView(widgetFrame, new FrameLayout.LayoutParams(
@@ -1184,6 +1193,7 @@ public class RamblerPostDictationAndGesturesTest {
             RamblerPauseButton.onCollapsedWidgetLayout(widgetFrame);
             FrameLayout miniPausedBar = widgetFrame.findViewWithTag("rambler_pause_resume_bar");
             org.junit.Assert.assertNotNull(miniPausedBar);
+            org.junit.Assert.assertSame(widgetFrame, miniPausedBar.getParent());
             assertEquals(6, miniPausedBar.getChildCount());
             android.view.ViewGroup.LayoutParams miniLp = miniPausedBar.getLayoutParams();
             assertTrue("Minimized bar width must be explicit px, not MATCH_PARENT", miniLp.width > 0);
@@ -1200,15 +1210,15 @@ public class RamblerPostDictationAndGesturesTest {
             assertEquals(0xFF121212, miniPillBg.getColor().getDefaultColor());
 
             android.view.View expandBtn = miniPausedBar.getChildAt(1);
-            float tapX = expandBtn.getLeft() + expandBtn.getWidth() * 0.5f;
-            float tapY = expandBtn.getTop() + expandBtn.getHeight() * 0.5f;
+            float tapX = miniPausedBar.getX() + expandBtn.getLeft() + expandBtn.getWidth() * 0.5f;
+            float tapY = miniPausedBar.getY() + expandBtn.getTop() + expandBtn.getHeight() * 0.5f;
             android.view.MotionEvent down = android.view.MotionEvent.obtain(
                     10, 10, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
             android.view.MotionEvent up = android.view.MotionEvent.obtain(
                     10, 20, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
             try {
-                assertTrue(RamblerPauseButton.dispatchTouchEvent(widgetFrame, down));
-                assertTrue(RamblerPauseButton.dispatchTouchEvent(widgetFrame, up));
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(widgetFrame, down));
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(widgetFrame, up));
             } finally {
                 down.recycle();
                 up.recycle();
@@ -1216,6 +1226,40 @@ public class RamblerPostDictationAndGesturesTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             assertEquals(Arrays.asList(Boolean.TRUE, Boolean.FALSE), toggleCalls);
             assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+            // 5. Maximize mounts the Paused bar back onto header at 0ms even while header is still GONE.
+            FrameLayout restoredBar = header.findViewWithTag("rambler_pause_resume_bar");
+            org.junit.Assert.assertNotNull(restoredBar);
+            org.junit.Assert.assertSame(header, restoredBar.getParent());
+            assertEquals(12, restoredBar.getLeft());
+            assertEquals(376, restoredBar.getWidth());
+
+            // 6. Once header becomes VISIBLE again, tapping (✓) Done via RamblerCloseButton.dispatchTouchEvent
+            //    delivers and joins the preserved buffered segment cleanly.
+            header.setVisibility(android.view.View.VISIBLE);
+            content.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(200, exact));
+            content.layout(0, 0, 400, 200);
+            restoredBar = header.findViewWithTag("rambler_pause_resume_bar");
+            org.junit.Assert.assertNotNull(restoredBar);
+            android.view.View doneBtn = restoredBar.getChildAt(3);
+            float doneX = restoredBar.getX() + doneBtn.getLeft() + doneBtn.getWidth() * 0.5f;
+            float doneY = restoredBar.getY() + doneBtn.getTop() + doneBtn.getHeight() * 0.5f;
+            android.view.MotionEvent doneDown = android.view.MotionEvent.obtain(
+                    30, 30, android.view.MotionEvent.ACTION_DOWN, doneX, doneY, 0);
+            android.view.MotionEvent doneUp = android.view.MotionEvent.obtain(
+                    30, 40, android.view.MotionEvent.ACTION_UP, doneX, doneY, 0);
+            try {
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(header, doneDown));
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(header, doneUp));
+            } finally {
+                doneDown.recycle();
+                doneUp.recycle();
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals("Keep this segment.", host.deliveredJoined);
+            assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+            org.junit.Assert.assertNull(header.findViewWithTag("rambler_pause_resume_bar"));
         } finally {
             RamblerPauseButton.accessoryModeToggleOverrideForTesting = null;
             RamblerPauseButton.dismissPausedBar();
