@@ -25,7 +25,8 @@ import java.lang.ref.WeakReference;
 
 /**
  * Compact inline Pause button positioned directly to the left of Gboard's right-side circular
- * tick button on the Rambler bar while listening.
+ * tick button on the Rambler bar as soon as dictation starts ({@code WAITING} or
+ * {@code LISTENING}).
  *
  * <p>Matches {@link RamblerCloseButton}'s neutral monochrome header tint and stroke weight. When
  * tapped (or triggered via Spacebar swipe right), stops listening cleanly while capturing the
@@ -184,7 +185,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 lastAnchorViewRef = new WeakReference<View>(rightAnchor);
                 lastWaveformViewRef = new WeakReference<View>(waveform);
             }
-            if (!canPause(state)) {
+            if (!waitingOrListening) {
                 clear(frame);
                 return;
             }
@@ -222,7 +223,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         return RamblerWidgetThemeHelper.resolveHeaderIconColor(root);
     }
 
-    /** Triggered by Spacebar swipe-right gesture while actively listening. */
+    /** Triggered by Spacebar swipe-right gesture while dictation is waiting or listening. */
     static boolean triggerPauseFromGesture(Context context) {
         ViewGroup root = lastAnchorRootRef != null ? lastAnchorRootRef.get() : null;
         View rightAnchor = lastAnchorViewRef != null ? lastAnchorViewRef.get() : null;
@@ -254,10 +255,6 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
 
     private static boolean isWaitingOrListening(Enum<?> state) {
         return state != null && ("WAITING".equals(state.name()) || "LISTENING".equals(state.name()));
-    }
-
-    private static boolean canPause(Enum<?> state) {
-        return state != null && "LISTENING".equals(state.name());
     }
 
     public static void clear(ViewGroup root) {

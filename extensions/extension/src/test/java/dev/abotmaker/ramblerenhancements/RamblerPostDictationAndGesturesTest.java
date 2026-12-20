@@ -887,6 +887,66 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals(2, cues.size());
     }
 
+    private enum PauseButtonTestState {
+        IDLING,
+        WAITING,
+        LISTENING,
+        PROCESSING
+    }
+
+    @Test
+    public void pauseButtonAppearsOnWaitingReusesOnListeningAndReservesSpace() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        boolean prevFeature = RamblerDynamicConfig.FEATURE_PAUSE_RESUME;
+        boolean prevEnabled = RamblerEnhancementsSettings.readPauseResumeEnabled(activity);
+        try {
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = true;
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, true);
+
+            FrameLayout bar = new FrameLayout(activity);
+            activity.setContentView(bar);
+            android.view.View waveform = new android.view.View(activity);
+            android.view.View rightAnchor = new android.view.View(activity);
+            rightAnchor.setId(android.view.View.generateViewId());
+            bar.addView(waveform, new FrameLayout.LayoutParams(600, 100));
+            FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(56, 100);
+            rightLp.leftMargin = 544;
+            bar.addView(rightAnchor, rightLp);
+
+            RamblerPauseButton.update(bar, waveform, 0, rightAnchor.getId(), PauseButtonTestState.WAITING);
+            assertEquals(3, bar.getChildCount());
+            RamblerPauseButton pauseBtn = (RamblerPauseButton) bar.getChildAt(2);
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            bar.measure(android.view.View.MeasureSpec.makeMeasureSpec(600, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(100, exact));
+            bar.layout(0, 0, 600, 100);
+            pauseBtn.onPreDraw();
+
+            assertEquals(android.view.View.VISIBLE, pauseBtn.getVisibility());
+            assertEquals(rightAnchor.getLeft(), pauseBtn.getX() + pauseBtn.getWidth(), 0f);
+            float[] insets = new float[2];
+            RamblerPauseButton.reserveWaveformSpace(waveform, 1f, insets);
+            assertEquals(600f - pauseBtn.getX(), insets[1], 0f);
+
+            RamblerPauseButton.update(bar, waveform, 0, rightAnchor.getId(), PauseButtonTestState.LISTENING);
+            assertEquals(3, bar.getChildCount());
+            org.junit.Assert.assertSame(pauseBtn, bar.getChildAt(2));
+
+            RamblerPauseButton.update(bar, waveform, 0, rightAnchor.getId(), PauseButtonTestState.PROCESSING);
+            assertEquals(2, bar.getChildCount());
+
+            RamblerPauseButton.update(bar, waveform, 0, rightAnchor.getId(), PauseButtonTestState.WAITING);
+            assertEquals(3, bar.getChildCount());
+            RamblerPauseButton.update(bar, waveform, 0, rightAnchor.getId(), PauseButtonTestState.IDLING);
+            assertEquals(2, bar.getChildCount());
+        } finally {
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, prevEnabled);
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevFeature;
+        }
+    }
+
     static final class FakeKeyData {
         final int code;
         final Object data;
