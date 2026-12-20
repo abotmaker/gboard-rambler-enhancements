@@ -117,6 +117,7 @@ internal class RamblerPatchRunState {
     var accessPointTargets: AccessPointTargets? = null
     var spacebarTriggerTargets: SpacebarTriggerTargets? = null
     var pauseResumeHooked: Boolean = false
+    var accessoryModeTargets: AccessoryModeTargets? = null
     var voiceSettingsVisibilityTargets: VoiceSettingsVisibilityTargets? = null
     var appStartupTargets: AppStartupTargets? = null
     var writingToolsTargets: WritingToolsTargets? = null
@@ -302,6 +303,10 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                     state.rotationGraceHooked && closeButton?.rightAnchorIdGetter != null
                 installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets, closeButton != null)
             }
+        }
+
+        if (state.pauseResumeHooked || state.minimizeKeyboardButtonHooked) {
+            state.accessoryModeTargets = RamblerDynamicResolver.resolveAccessoryModeTargets(this)
         }
 
         rewriteDynamicConfigClinit(state)
@@ -1194,6 +1199,11 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD", sp?.uiManagerGetStateMethod ?: "h")
 
     putBool("FEATURE_PAUSE_RESUME", state.pauseResumeHooked)
+
+    val accMode = state.accessoryModeTargets
+    putStr("ACCESSORY_MODE_CLASS", accMode?.modeClassName ?: "")
+    putStr("ACCESSORY_MODE_MINIMIZE_METHOD", accMode?.minimizeMethodName ?: "")
+    putStr("ACCESSORY_MODE_EXPAND_METHOD", accMode?.expandMethodName ?: "")
 
     // StyledLayoutInflater CSS color lookup methods (resolved or 18.5.4 / 18.8.3 defaults)
     val wt = state.collapsedWidgetThemeTargets

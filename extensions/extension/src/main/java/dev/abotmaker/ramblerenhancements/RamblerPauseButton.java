@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -22,6 +23,8 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
+import java.util.function.Consumer;
 
 /**
  * Compact inline Pause button positioned directly to the left of Gboard's right-side circular
@@ -36,18 +39,30 @@ import java.lang.ref.WeakReference;
  */
 public final class RamblerPauseButton extends View implements ViewTreeObserver.OnPreDrawListener {
     private static final String BAR_TAG = "rambler_pause_resume_bar";
+    private static final String WIDGET_SOFT_KEYBOARD_VIEW_CLASS =
+            "com.google.android.libraries.inputmethod.companionwidget.widget.WidgetSoftKeyboardView";
+    private static final long MINIMIZE_FALLBACK_DELAY_MS = 350L;
+    private static final long[] REATTACH_DELAYS_MS = {120L, 260L, 450L};
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static WeakReference<ViewGroup> lastAnchorRootRef;
+    private static WeakReference<FrameLayout> lastFullHeaderRootRef;
     private static WeakReference<View> lastLeftAnchorRef;
     private static WeakReference<View> lastAnchorViewRef;
     private static WeakReference<View> lastWaveformViewRef;
     private static BarGeometry lastGeometry;
+    private static BarGeometry lastFullHeaderGeometry;
 
     private static WeakReference<ViewGroup> activeBarHostRef;
     private static WeakReference<View> activeBarRef;
     private static TextView activeStatusView;
     private static View activeResumeView;
+    private static Runnable pendingModeSwitchFallback;
+
+    private static volatile Class<?> cachedAccessoryClass;
+    private static volatile Method cachedMinimizeMethod;
+    private static volatile Method cachedExpandMethod;
+    static Consumer<Boolean> accessoryModeToggleOverrideForTesting;
 
     private final FrameLayout root;
     private final View rightAnchor;
@@ -62,10 +77,17 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
     private static final class BarGeometry {
         final WeakReference<FrameLayout> hostRef;
         final WeakReference<Context> uiContextRef;
+        final boolean minimized;
+        final boolean showLeftToggle;
         final int rootLeft;
         final int rootTop;
         final int rootWidth;
         final int rootHeight;
+        final int leftBtnLeft;
+        final int leftBtnTop;
+        final int leftBtnWidth;
+        final int leftBtnHeight;
+        final CharSequence leftToggleCd;
         final int cancelLeft;
         final int cancelTop;
         final int pauseLeft;
@@ -73,21 +95,27 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         final int rightBtnTop;
         final int rightBtnWidth;
         final int rightBtnHeight;
-        final int pillTop;
         final int pillHeight;
         final int neutralFg;
         final boolean dark;
-        final int outerBg;
         final int pillBg;
+        final int circleBg;
         final float density;
 
         BarGeometry(
                 FrameLayout host,
                 Context uiContext,
+                boolean minimized,
+                boolean showLeftToggle,
                 int rootLeft,
                 int rootTop,
                 int rootWidth,
                 int rootHeight,
+                int leftBtnLeft,
+                int leftBtnTop,
+                int leftBtnWidth,
+                int leftBtnHeight,
+                CharSequence leftToggleCd,
                 int cancelLeft,
                 int cancelTop,
                 int pauseLeft,
@@ -95,19 +123,25 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 int rightBtnTop,
                 int rightBtnWidth,
                 int rightBtnHeight,
-                int pillTop,
                 int pillHeight,
                 int neutralFg,
                 boolean dark,
-                int outerBg,
                 int pillBg,
+                int circleBg,
                 float density) {
             this.hostRef = new WeakReference<FrameLayout>(host);
             this.uiContextRef = new WeakReference<Context>(uiContext);
+            this.minimized = minimized;
+            this.showLeftToggle = showLeftToggle;
             this.rootLeft = rootLeft;
             this.rootTop = rootTop;
             this.rootWidth = rootWidth;
             this.rootHeight = rootHeight;
+            this.leftBtnLeft = leftBtnLeft;
+            this.leftBtnTop = leftBtnTop;
+            this.leftBtnWidth = leftBtnWidth;
+            this.leftBtnHeight = leftBtnHeight;
+            this.leftToggleCd = leftToggleCd;
             this.cancelLeft = cancelLeft;
             this.cancelTop = cancelTop;
             this.pauseLeft = pauseLeft;
@@ -115,12 +149,11 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             this.rightBtnTop = rightBtnTop;
             this.rightBtnWidth = rightBtnWidth;
             this.rightBtnHeight = rightBtnHeight;
-            this.pillTop = pillTop;
             this.pillHeight = pillHeight;
             this.neutralFg = neutralFg;
             this.dark = dark;
-            this.outerBg = outerBg;
             this.pillBg = pillBg;
+            this.circleBg = circleBg;
             this.density = density;
         }
     }
@@ -181,6 +214,9 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             View rightAnchor = waitingOrListening ? frame.findViewById(rightAnchorId) : null;
             if (waitingOrListening && rightAnchor != null) {
                 lastAnchorRootRef = new WeakReference<ViewGroup>(frame);
+                if (!isWidgetRoot(frame)) {
+                    lastFullHeaderRootRef = new WeakReference<FrameLayout>(frame);
+                }
                 lastLeftAnchorRef = new WeakReference<View>(leftAnchor);
                 lastAnchorViewRef = new WeakReference<View>(rightAnchor);
                 lastWaveformViewRef = new WeakReference<View>(waveform);
@@ -392,28 +428,93 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         }
     }
 
-    // ---- Opaque In-Bar Paused UI matching Gboard's Rambler header ----
+    // ---- In-Bar Paused UI matching Gboard's Rambler header ----
+
+    private static boolean isWidgetRoot(View view) {
+        return view != null && WIDGET_SOFT_KEYBOARD_VIEW_CLASS.equals(view.getClass().getName());
+    }
+
+    /**
+     * Called right after {@code WidgetSoftKeyboardView.onLayout} so minimizing the keyboard while
+     * paused mounts the compact Paused bar directly on the floating voice pill.
+     */
+    static void onCollapsedWidgetLayout(View widgetView) {
+        if (!RamblerPauseResumeRuntime.isPausedOrPausing()
+                || !(widgetView instanceof FrameLayout widgetFrame)
+                || !widgetFrame.isAttachedToWindow()
+                || widgetFrame.getWidth() <= 0
+                || widgetFrame.getHeight() <= 0) {
+            return;
+        }
+        if (activeBarHostRef != null
+                && activeBarHostRef.get() == widgetFrame
+                && activeBarRef != null
+                && activeBarRef.get() != null
+                && activeBarRef.get().getParent() == widgetFrame) {
+            return;
+        }
+        BarGeometry widgetGeom = captureCollapsedWidgetGeometry(widgetFrame);
+        lastGeometry = widgetGeom;
+        showPausedBarOnMain(widgetFrame.getContext(), widgetGeom);
+    }
+
+    private static BarGeometry captureCollapsedWidgetGeometry(FrameLayout widgetFrame) {
+        Context uiCtx = widgetFrame.getContext();
+        float d = Math.max(1f, uiCtx.getResources().getDisplayMetrics().density);
+        int touchPx = Math.round(44f * d);
+        int w = widgetFrame.getWidth();
+        int h = widgetFrame.getHeight();
+        BarGeometry prior = lastFullHeaderGeometry;
+        int neutralFg = prior != null ? prior.neutralFg : RamblerWidgetThemeHelper.resolveHeaderIconColor(widgetFrame);
+        boolean dark = prior != null ? prior.dark : relativeLuminance(neutralFg) >= 0.45;
+        int pillBg = RamblerWidgetThemeHelper.resolveHeaderPillColor(widgetFrame, dark);
+        int circleBg = prior != null
+                ? prior.circleBg
+                : RamblerWidgetThemeHelper.resolveCircleButtonBackgroundColor(widgetFrame, dark);
+        boolean showLeftToggle = RamblerFlagRuntime.isMinimizeKeyboardButtonEnabled();
+
+        int btnSize = Math.max(Math.round(32f * d), Math.min(Math.round(44f * d), h - Math.round(8f * d)));
+        int btnTop = Math.max(0, (h - btnSize) / 2);
+        int leftBtnLeft = Math.round(4f * d);
+        int rightBtnLeft = Math.max(0, w - btnSize - Math.round(4f * d));
+        int cancelLeft = showLeftToggle ? (leftBtnLeft + btnSize) : Math.round(4f * d);
+        int cancelTop = Math.max(0, (h - touchPx) / 2);
+        int pauseLeft = Math.max(cancelLeft + touchPx / 2, rightBtnLeft - touchPx);
+        CharSequence leftCd = prior != null ? prior.leftToggleCd
+                : RamblerText.get(uiCtx, R.string.rambler_beh_minimize_btn_title);
+
+        return new BarGeometry(
+                widgetFrame, uiCtx, true, showLeftToggle,
+                0, 0, w, h,
+                leftBtnLeft, btnTop, btnSize, btnSize, leftCd,
+                cancelLeft, cancelTop, pauseLeft,
+                rightBtnLeft, btnTop, btnSize, btnSize,
+                h, neutralFg, dark, pillBg, circleBg, d);
+    }
 
     private static BarGeometry captureGeometry(
             FrameLayout root, View rightAnchor, View waveform, RamblerPauseButton pauseBtn) {
         Context uiCtx = root.getContext();
         float d = Math.max(1f, uiCtx.getResources().getDisplayMetrics().density);
         int touchPx = Math.round(44f * d);
-        FrameLayout host = findOverlayFrame(root);
+        boolean minimized = isWidgetRoot(root);
+        boolean showLeftToggle = RamblerFlagRuntime.isMinimizeKeyboardButtonEnabled();
+        FrameLayout host = minimized ? root : findOverlayFrame(root);
         int[] hostLoc = new int[2];
         int[] rootLoc = new int[2];
         int[] anchorLoc = new int[2];
-        if (host != null) {
+        if (!minimized && host != null) {
             host.getLocationInWindow(hostLoc);
         }
         root.getLocationInWindow(rootLoc);
-        int rootLeft = host != null ? Math.max(0, rootLoc[0] - hostLoc[0]) : 0;
-        int rootTop = host != null ? Math.max(0, rootLoc[1] - hostLoc[1]) : 0;
+        int rootLeft = (!minimized && host != null) ? Math.max(0, rootLoc[0] - hostLoc[0]) : 0;
+        int rootTop = (!minimized && host != null) ? Math.max(0, rootLoc[1] - hostLoc[1]) : 0;
         int rootWidth = root.getWidth() > 0 ? root.getWidth() : (host != null ? host.getWidth() : 0);
         int rootHeight = root.getHeight() > 0 ? root.getHeight() : Math.round(48f * d);
 
-        int rightBtnWidth = Math.round(36f * d);
-        int rightBtnHeight = Math.round(36f * d);
+        int rightBtnWidth = Math.max(Math.round(32f * d),
+                Math.min(Math.round(40f * d), rootHeight - Math.round(8f * d)));
+        int rightBtnHeight = rightBtnWidth;
         int rightBtnLeft = Math.max(0, rootWidth - rightBtnWidth - Math.round(8f * d));
         int rightBtnTop = Math.max(0, (rootHeight - rightBtnHeight) / 2);
         if (rightAnchor != null && rightAnchor.getWidth() > 0 && rightAnchor.getHeight() > 0) {
@@ -429,6 +530,29 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                     relT + (rightAnchor.getHeight() - rightBtnHeight) / 2));
         }
 
+        View leftAnchor = lastLeftAnchorRef != null ? lastLeftAnchorRef.get() : null;
+        int leftBtnWidth = rightBtnWidth;
+        int leftBtnHeight = rightBtnHeight;
+        int leftBtnLeft = Math.round(8f * d);
+        int leftBtnTop = Math.max(0, (rootHeight - leftBtnHeight) / 2);
+        CharSequence leftToggleCd = null;
+        if (leftAnchor != null && leftAnchor.getWidth() > 0 && leftAnchor.getHeight() > 0) {
+            leftAnchor.getLocationInWindow(anchorLoc);
+            int relL = anchorLoc[0] - rootLoc[0];
+            int relT = anchorLoc[1] - rootLoc[1];
+            int size = Math.min(leftAnchor.getWidth(), leftAnchor.getHeight());
+            leftBtnWidth = Math.max(Math.round(32f * d), Math.min(size, Math.round(44f * d)));
+            leftBtnHeight = leftBtnWidth;
+            leftBtnLeft = Math.max(0, Math.min(rootWidth - leftBtnWidth,
+                    relL + (leftAnchor.getWidth() - leftBtnWidth) / 2));
+            leftBtnTop = Math.max(0, Math.min(rootHeight - leftBtnHeight,
+                    relT + (leftAnchor.getHeight() - leftBtnHeight) / 2));
+            leftToggleCd = leftAnchor.getContentDescription();
+        }
+        if (leftToggleCd == null || leftToggleCd.length() == 0) {
+            leftToggleCd = RamblerText.get(uiCtx, R.string.rambler_beh_minimize_btn_title);
+        }
+
         int pauseLeft = (pauseBtn != null && pauseBtn.getWidth() > 0 && pauseBtn.isShown())
                 ? Math.round(pauseBtn.getX())
                 : Math.max(0, rightBtnLeft - touchPx);
@@ -436,32 +560,32 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         RamblerCloseButton closeBtn = findCloseButton(root);
         int cancelLeft = (closeBtn != null && closeBtn.getWidth() > 0 && closeBtn.isShown())
                 ? Math.round(closeBtn.getX())
-                : Math.round(6f * d);
+                : (showLeftToggle ? (leftBtnLeft + leftBtnWidth) : Math.round(6f * d));
         int cancelTop = Math.max(0, (rootHeight - touchPx) / 2);
 
-        int pillTop = Math.round(3f * d);
-        int pillHeight = Math.max(Math.round(34f * d), rootHeight - Math.round(6f * d));
+        int pillHeight = rootHeight;
         if (waveform != null && waveform.getHeight() > 0) {
-            int[] wfLoc = new int[2];
-            waveform.getLocationInWindow(wfLoc);
-            int relWfTop = wfLoc[1] - rootLoc[1];
-            if (relWfTop >= 0 && relWfTop + waveform.getHeight() <= rootHeight + Math.round(4f * d)) {
-                pillTop = Math.max(0, relWfTop);
-                pillHeight = Math.min(rootHeight - pillTop, waveform.getHeight());
-            }
+            pillHeight = Math.min(rootHeight, waveform.getHeight());
         }
 
-        View leftAnchor = lastLeftAnchorRef != null ? lastLeftAnchorRef.get() : null;
         int neutralFg = resolveMatchedIconColor(root, leftAnchor);
         boolean dark = relativeLuminance(neutralFg) >= 0.45;
-        int outerBg = RamblerWidgetThemeHelper.resolveHeaderBackgroundColor(root, dark);
         int pillBg = RamblerWidgetThemeHelper.resolveHeaderPillColor(root, dark);
+        int circleBg = RamblerWidgetThemeHelper.resolveCircleButtonBackgroundColor(
+                leftAnchor != null ? leftAnchor : rightAnchor, dark);
 
-        return new BarGeometry(
-                host, uiCtx, rootLeft, rootTop, rootWidth, rootHeight,
+        BarGeometry geom = new BarGeometry(
+                host, uiCtx, minimized, showLeftToggle,
+                rootLeft, rootTop, rootWidth, rootHeight,
+                leftBtnLeft, leftBtnTop, leftBtnWidth, leftBtnHeight, leftToggleCd,
                 cancelLeft, cancelTop, pauseLeft,
                 rightBtnLeft, rightBtnTop, rightBtnWidth, rightBtnHeight,
-                pillTop, pillHeight, neutralFg, dark, outerBg, pillBg, d);
+                pillHeight, neutralFg, dark, pillBg, circleBg, d);
+        if (!minimized) {
+            lastFullHeaderRootRef = new WeakReference<FrameLayout>(root);
+            lastFullHeaderGeometry = geom;
+        }
+        return geom;
     }
 
     private static void showPausedBar(Context context, BarGeometry geom) {
@@ -469,13 +593,14 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
     }
 
     private static void showPausedBarOnMain(Context context, BarGeometry geom) {
-        dismissPausedBarOnMain();
+        dismissPausedBarUiOnly();
 
+        final boolean minimized = geom != null && geom.minimized;
         FrameLayout host = (geom != null && geom.hostRef.get() != null
                 && geom.hostRef.get().isAttachedToWindow())
                 ? geom.hostRef.get()
                 : null;
-        if (host == null) {
+        if (host == null && !minimized) {
             ViewGroup anchorRoot = lastAnchorRootRef != null ? lastAnchorRootRef.get() : null;
             if (anchorRoot != null && anchorRoot.isAttachedToWindow()) {
                 host = findOverlayFrame(anchorRoot);
@@ -493,50 +618,89 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
 
         final Context uiCtx = host.getContext() != null ? host.getContext() : context;
         final float d = geom != null ? geom.density : Math.max(1f, uiCtx.getResources().getDisplayMetrics().density);
-        final int barW = (geom != null && geom.rootWidth > 0)
-                ? geom.rootWidth
-                : ViewGroup.LayoutParams.MATCH_PARENT;
-        final int barH = (geom != null && geom.rootHeight > 0)
+        final int barW = minimized
+                ? ViewGroup.LayoutParams.MATCH_PARENT
+                : ((geom != null && geom.rootWidth > 0) ? geom.rootWidth : ViewGroup.LayoutParams.MATCH_PARENT);
+        final int barH = minimized
+                ? ViewGroup.LayoutParams.MATCH_PARENT
+                : ((geom != null && geom.rootHeight > 0) ? geom.rootHeight : Math.round(48f * d));
+        final int effectiveH = (geom != null && geom.rootHeight > 0)
                 ? geom.rootHeight
-                : Math.round(48f * d);
-        final int barLeft = geom != null ? geom.rootLeft : 0;
-        final int barTop = geom != null ? geom.rootTop : 0;
+                : (host.getHeight() > 0 ? host.getHeight() : Math.round(48f * d));
+        final int barLeft = minimized ? 0 : (geom != null ? geom.rootLeft : 0);
+        final int barTop = minimized ? 0 : (geom != null ? geom.rootTop : 0);
         final int neutralFg = geom != null ? geom.neutralFg : 0xFFE3E3E3;
         final boolean dark = geom != null ? geom.dark : true;
-        final int outerBg = geom != null ? geom.outerBg : (dark ? 0xFF000000 : 0xFFECEFF4);
-        final int pillBg = geom != null ? geom.pillBg : (dark ? 0xFF14161A : 0xFFF6F8FB);
-        final int strokeColor = dark ? 0x1EFFFFFF : 0x16000000;
-        final int circleBg = dark ? 0xFF464A50 : 0xFFD7DCE4;
+        final int pillBg = geom != null ? geom.pillBg : (dark ? 0xFF121212 : 0xFFF2F4F8);
+        final int circleBg = geom != null ? geom.circleBg : (dark ? 0xFF52565B : 0xFFD7DCE4);
         final int ripple = (neutralFg & 0x00FFFFFF) | 0x26000000;
         final int touchPx = Math.round(44f * d);
+        final boolean showLeftToggle = geom != null
+                ? geom.showLeftToggle
+                : RamblerFlagRuntime.isMinimizeKeyboardButtonEnabled();
 
+        // Keep outer wrapper transparent so no mismatched rectangle peeks past the rounded pill.
         FrameLayout bar = new FrameLayout(uiCtx);
         bar.setTag(BAR_TAG);
-        bar.setBackgroundColor(outerBg);
         bar.setClickable(true);
         bar.setFocusable(false);
         bar.setElevation(8f * d);
 
-        // Full-width inner pill matching Gboard's Rambler header silhouette.
-        int pillTop = geom != null ? geom.pillTop : Math.round(3f * d);
-        int pillH = geom != null ? geom.pillHeight : Math.max(Math.round(34f * d), barH - Math.round(6f * d));
+        // Full-bleed flat pill matching Gboard's normal header bar color (no tint shift or stroke).
+        int pillH = (geom != null && geom.pillHeight > 0) ? geom.pillHeight : effectiveH;
         View pillView = new View(uiCtx);
         GradientDrawable pillDrawable = new GradientDrawable();
         pillDrawable.setShape(GradientDrawable.RECTANGLE);
         pillDrawable.setCornerRadius(pillH * 0.5f);
         pillDrawable.setColor(pillBg);
-        pillDrawable.setStroke(Math.max(1, Math.round(0.9f * d)), strokeColor);
         pillView.setBackground(pillDrawable);
-        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, pillH, Gravity.TOP | Gravity.LEFT);
-        pillLp.leftMargin = Math.round(2f * d);
-        pillLp.rightMargin = Math.round(2f * d);
-        pillLp.topMargin = pillTop;
-        bar.addView(pillView, pillLp);
+        bar.addView(pillView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Optional far-left circular Minimize (⌄⌄) / Expand (⌃⌃) button.
+        int leftToggleRight = 0;
+        if (showLeftToggle) {
+            int leftW = geom != null ? geom.leftBtnWidth : Math.round(36f * d);
+            int leftH = geom != null ? geom.leftBtnHeight : Math.round(36f * d);
+            int leftX = geom != null ? geom.leftBtnLeft : Math.round(8f * d);
+            int leftY = geom != null ? geom.leftBtnTop : Math.max(0, (effectiveH - leftH) / 2);
+            leftToggleRight = leftX + leftW;
+            View modeBtn = new GlyphButtonView(
+                    uiCtx,
+                    minimized ? GlyphButtonView.GLYPH_EXPAND : GlyphButtonView.GLYPH_MINIMIZE,
+                    neutralFg,
+                    circleBg,
+                    ripple,
+                    d);
+            modeBtn.setContentDescription(geom != null && geom.leftToggleCd != null
+                    ? geom.leftToggleCd
+                    : RamblerText.get(uiCtx, R.string.rambler_beh_minimize_btn_title));
+            modeBtn.setOnClickListener(v -> {
+                RamblerDictationHaptics.playDetentCue(uiCtx);
+                if (!minimized) {
+                    if (geom != null) {
+                        lastFullHeaderGeometry = geom;
+                    }
+                    dismissPausedBarUiOnly();
+                    invokeAccessoryModeToggle(true);
+                    scheduleMinimizeFallback(uiCtx, geom);
+                } else {
+                    dismissPausedBarUiOnly();
+                    invokeAccessoryModeToggle(false);
+                    reattachPausedBarToFullHeader(uiCtx, 0);
+                }
+            });
+            FrameLayout.LayoutParams modeLp = new FrameLayout.LayoutParams(
+                    leftW, leftH, Gravity.TOP | Gravity.LEFT);
+            modeLp.leftMargin = leftX;
+            modeLp.topMargin = leftY;
+            bar.addView(modeBtn, modeLp);
+        }
 
         // Left Cancel (✕) aligned with live RamblerCloseButton.
-        int cancelLeft = geom != null ? geom.cancelLeft : Math.round(6f * d);
-        int cancelTop = geom != null ? geom.cancelTop : Math.max(0, (barH - touchPx) / 2);
+        int cancelLeft = geom != null ? geom.cancelLeft
+                : (showLeftToggle ? leftToggleRight : Math.round(6f * d));
+        int cancelTop = geom != null ? geom.cancelTop : Math.max(0, (effectiveH - touchPx) / 2);
         View cancelBtn = new GlyphButtonView(uiCtx, GlyphButtonView.GLYPH_CANCEL, neutralFg, 0, ripple, d);
         cancelBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_close_cancel_dictation));
         cancelBtn.setOnClickListener(v -> {
@@ -554,7 +718,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         int rightBtnH = geom != null ? geom.rightBtnHeight : Math.round(36f * d);
         int rightBtnLeft = geom != null ? geom.rightBtnLeft
                 : Math.max(0, (barW > 0 ? barW : host.getWidth()) - rightBtnW - Math.round(8f * d));
-        int rightBtnTop = geom != null ? geom.rightBtnTop : Math.max(0, (barH - rightBtnH) / 2);
+        int rightBtnTop = geom != null ? geom.rightBtnTop : Math.max(0, (effectiveH - rightBtnH) / 2);
         View doneBtn = new GlyphButtonView(uiCtx, GlyphButtonView.GLYPH_DONE, neutralFg, circleBg, ripple, d);
         doneBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_pause_done_cd));
         doneBtn.setOnClickListener(v -> {
@@ -573,7 +737,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         resumeBtn.setOnClickListener(v -> RamblerPauseResumeRuntime.resumeLiveSession(uiCtx));
         FrameLayout.LayoutParams resumeLp = new FrameLayout.LayoutParams(touchPx, touchPx, Gravity.TOP | Gravity.LEFT);
         resumeLp.leftMargin = pauseLeft;
-        resumeLp.topMargin = Math.max(0, (barH - touchPx) / 2);
+        resumeLp.topMargin = Math.max(0, (effectiveH - touchPx) / 2);
         bar.addView(resumeBtn, resumeLp);
 
         // Centered status label between Cancel and Resume.
@@ -582,6 +746,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         statusView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         statusView.setTextColor((neutralFg & 0x00FFFFFF) | 0xE0000000);
         statusView.setSingleLine(true);
+        statusView.setEllipsize(TextUtils.TruncateAt.END);
         statusView.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams statusLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
@@ -601,9 +766,11 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
                 barW, barH, Gravity.TOP | Gravity.LEFT);
         barLp.leftMargin = barLeft;
-        barLp.topMargin = host.getHeight() > 0
-                ? Math.max(0, Math.min(barTop, Math.max(0, host.getHeight() - barH)))
-                : Math.max(0, barTop);
+        barLp.topMargin = minimized
+                ? 0
+                : (host.getHeight() > 0
+                        ? Math.max(0, Math.min(barTop, Math.max(0, host.getHeight() - effectiveH)))
+                        : Math.max(0, barTop));
         host.addView(bar, barLp);
 
         RamblerPauseResumeRuntime.setListener((s, elapsedMs, finishing) -> {
@@ -614,6 +781,106 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 updateBarContent(uiCtx, s, elapsedMs, finishing);
             }
         });
+    }
+
+    private static void scheduleMinimizeFallback(Context uiCtx, BarGeometry geom) {
+        cancelPendingModeSwitchFallback();
+        Runnable fallback = () -> {
+            pendingModeSwitchFallback = null;
+            if (!RamblerPauseResumeRuntime.isPausedOrPausing()) {
+                return;
+            }
+            View current = activeBarRef != null ? activeBarRef.get() : null;
+            if (current != null && current.isAttachedToWindow()) {
+                return;
+            }
+            if (geom != null) {
+                showPausedBarOnMain(uiCtx, geom);
+            }
+        };
+        pendingModeSwitchFallback = fallback;
+        MAIN.postDelayed(fallback, MINIMIZE_FALLBACK_DELAY_MS);
+    }
+
+    private static void reattachPausedBarToFullHeader(Context uiCtx, int attempt) {
+        cancelPendingModeSwitchFallback();
+        if (attempt >= REATTACH_DELAYS_MS.length) {
+            return;
+        }
+        Runnable task = () -> {
+            pendingModeSwitchFallback = null;
+            if (!RamblerPauseResumeRuntime.isPausedOrPausing()) {
+                return;
+            }
+            View current = activeBarRef != null ? activeBarRef.get() : null;
+            if (current != null && current.isAttachedToWindow()) {
+                return;
+            }
+            FrameLayout fullRoot = lastFullHeaderRootRef != null ? lastFullHeaderRootRef.get() : null;
+            if (fullRoot != null
+                    && fullRoot.isAttachedToWindow()
+                    && fullRoot.getWidth() > 0
+                    && fullRoot.getHeight() > 0) {
+                View rightAnchor = lastAnchorViewRef != null ? lastAnchorViewRef.get() : null;
+                View waveform = lastWaveformViewRef != null ? lastWaveformViewRef.get() : null;
+                BarGeometry fresh = captureGeometry(fullRoot, rightAnchor, waveform, null);
+                lastGeometry = fresh;
+                showPausedBarOnMain(uiCtx, fresh);
+            } else if (attempt + 1 < REATTACH_DELAYS_MS.length) {
+                reattachPausedBarToFullHeader(uiCtx, attempt + 1);
+            } else if (lastFullHeaderGeometry != null) {
+                showPausedBarOnMain(uiCtx, lastFullHeaderGeometry);
+            }
+        };
+        pendingModeSwitchFallback = task;
+        MAIN.postDelayed(task, REATTACH_DELAYS_MS[attempt]);
+    }
+
+    private static void cancelPendingModeSwitchFallback() {
+        Runnable pending = pendingModeSwitchFallback;
+        pendingModeSwitchFallback = null;
+        if (pending != null) {
+            MAIN.removeCallbacks(pending);
+        }
+    }
+
+    private static boolean invokeAccessoryModeToggle(boolean minimize) {
+        Consumer<Boolean> override = accessoryModeToggleOverrideForTesting;
+        if (override != null) {
+            override.accept(Boolean.valueOf(minimize));
+            return true;
+        }
+        String className = RamblerDynamicConfig.ACCESSORY_MODE_CLASS;
+        String methodName = minimize
+                ? RamblerDynamicConfig.ACCESSORY_MODE_MINIMIZE_METHOD
+                : RamblerDynamicConfig.ACCESSORY_MODE_EXPAND_METHOD;
+        if (className == null || className.isEmpty() || methodName == null || methodName.isEmpty()) {
+            return false;
+        }
+        try {
+            Class<?> cls = cachedAccessoryClass;
+            if (cls == null || !className.equals(cls.getName())) {
+                cls = Class.forName(className, false, RamblerPauseButton.class.getClassLoader());
+                cachedAccessoryClass = cls;
+                cachedMinimizeMethod = null;
+                cachedExpandMethod = null;
+            }
+            Method method = minimize ? cachedMinimizeMethod : cachedExpandMethod;
+            if (method == null || !methodName.equals(method.getName())) {
+                method = cls.getMethod(methodName);
+                method.setAccessible(true);
+                if (minimize) {
+                    cachedMinimizeMethod = method;
+                } else {
+                    cachedExpandMethod = method;
+                }
+            }
+            method.invoke(null);
+            return true;
+        } catch (Throwable err) {
+            Log.w("RamblerPauseButton", "Unable to toggle keyboard minimize mode", err);
+            return false;
+        }
     }
 
     private static void updateBarContent(
@@ -644,6 +911,11 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
     }
 
     private static void dismissPausedBarOnMain() {
+        cancelPendingModeSwitchFallback();
+        dismissPausedBarUiOnly();
+    }
+
+    private static void dismissPausedBarUiOnly() {
         RamblerPauseResumeRuntime.setListener(null);
         ViewGroup host = activeBarHostRef != null ? activeBarHostRef.get() : null;
         View bar = activeBarRef != null ? activeBarRef.get() : null;
@@ -691,6 +963,8 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         static final int GLYPH_CANCEL = 1;
         static final int GLYPH_PLAY = 2;
         static final int GLYPH_DONE = 3;
+        static final int GLYPH_MINIMIZE = 4;
+        static final int GLYPH_EXPAND = 5;
 
         private final int glyph;
         private final int circleBg;
@@ -750,6 +1024,34 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 path.lineTo(cx + 5.8f * d, cy - 3.6f * d);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(2.2f * d);
+                canvas.drawPath(path, paint);
+            } else if (glyph == GLYPH_MINIMIZE) {
+                float halfW = 4.4f * d;
+                float h = 3.1f * d;
+                float vShift = 2.4f * d;
+                path.reset();
+                path.moveTo(cx - halfW, cy - vShift - h * 0.35f);
+                path.lineTo(cx, cy - vShift + h * 0.65f);
+                path.lineTo(cx + halfW, cy - vShift - h * 0.35f);
+                path.moveTo(cx - halfW, cy + vShift - h * 0.35f);
+                path.lineTo(cx, cy + vShift + h * 0.65f);
+                path.lineTo(cx + halfW, cy + vShift - h * 0.35f);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.0f * d);
+                canvas.drawPath(path, paint);
+            } else if (glyph == GLYPH_EXPAND) {
+                float halfW = 4.4f * d;
+                float h = 3.1f * d;
+                float vShift = 2.4f * d;
+                path.reset();
+                path.moveTo(cx - halfW, cy - vShift + h * 0.35f);
+                path.lineTo(cx, cy - vShift - h * 0.65f);
+                path.lineTo(cx + halfW, cy - vShift + h * 0.35f);
+                path.moveTo(cx - halfW, cy + vShift + h * 0.35f);
+                path.lineTo(cx, cy + vShift - h * 0.65f);
+                path.lineTo(cx + halfW, cy + vShift + h * 0.35f);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2.0f * d);
                 canvas.drawPath(path, paint);
             }
         }

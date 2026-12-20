@@ -79,6 +79,7 @@ public final class RamblerWidgetThemeHelper {
                 return;
             }
             applyCollapsedWidgetTheme(widgetView);
+            RamblerPauseButton.onCollapsedWidgetLayout(widgetView);
         } catch (Throwable throwable) {
             try {
                 Log.w(TAG, "Failed to verify collapsed Rambler widget theme", throwable);
@@ -285,22 +286,71 @@ public final class RamblerWidgetThemeHelper {
         return isDarkTheme ? 0xFF000000 : 0xFFECEFF4;
     }
 
-    /** Resolves the subtle inner pill surface color matching Gboard's Rambler bar. */
+    /** Resolves the pill surface color matching Gboard's normal header bar without tint shift. */
     static int resolveHeaderPillColor(View view, boolean isDarkTheme) {
         Context context = view.getContext();
-        Object inflater = getLayoutInflaterSafely(context);
         int fg = resolveHeaderIconColor(view);
+        Integer directBg = extractSolidColor(view.getBackground());
+        if (directBg == null && view.getParent() instanceof View parent) {
+            directBg = extractSolidColor(parent.getBackground());
+        }
+        if (directBg != null && Color.alpha(directBg.intValue()) >= 200) {
+            int candidate = opaque(directBg.intValue());
+            if ((!isDarkTheme || candidate != Color.WHITE)
+                    && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+                return candidate;
+            }
+        }
+        Object inflater = getLayoutInflaterSafely(context);
         if (inflater != null) {
-            Integer c = queryInflaterColor(inflater, ".widget-inner-for-al-rambler", true);
-            if (c != null && Color.alpha(c.intValue()) >= 200) {
-                int candidate = opaque(c.intValue());
-                if ((!isDarkTheme || candidate != Color.WHITE)
-                        && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
-                    return candidate;
+            String[] tags = new String[] {
+                ".keyboard-header-area",
+                ".keyboard-body-area",
+                ".keyboard-background",
+            };
+            for (String tag : tags) {
+                Integer c = queryInflaterColor(inflater, tag, true);
+                if (c != null && Color.alpha(c.intValue()) >= 200) {
+                    int candidate = opaque(c.intValue());
+                    if ((!isDarkTheme || candidate != Color.WHITE)
+                            && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+                        return candidate;
+                    }
                 }
             }
         }
-        return isDarkTheme ? 0xFF14161A : 0xFFF6F8FB;
+        return isDarkTheme ? 0xFF121212 : 0xFFF2F4F8;
+    }
+
+    /** Resolves the circular background fill behind Gboard's header mic / minimize / tick buttons. */
+    static int resolveCircleButtonBackgroundColor(View anchor, boolean isDarkTheme) {
+        Integer found = inspectMicCircleBackground(anchor, 0);
+        if (found != null) {
+            return found.intValue();
+        }
+        return isDarkTheme ? 0xFF52565B : 0xFFD7DCE4;
+    }
+
+    private static Integer inspectMicCircleBackground(View view, int depth) {
+        if (view == null || depth > 3) {
+            return null;
+        }
+        if (".background-icon.for-mic".equals(view.getTag())) {
+            Integer c = extractSolidColor(view.getBackground());
+            if (c != null && Color.alpha(c.intValue()) >= 180) {
+                return Integer.valueOf(opaque(c.intValue()));
+            }
+        }
+        if (view instanceof ViewGroup group) {
+            int count = group.getChildCount();
+            for (int i = 0; i < count; i++) {
+                Integer found = inspectMicCircleBackground(group.getChildAt(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static Integer inspectRenderedForegroundColor(View view, int depth) {

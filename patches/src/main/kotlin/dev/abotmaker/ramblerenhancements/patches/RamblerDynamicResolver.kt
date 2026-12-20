@@ -155,6 +155,12 @@ internal data class RamblerCloseButtonTargets(
     val stateMethods: List<MutableMethod>,
 )
 
+internal data class AccessoryModeTargets(
+    val modeClassName: String,
+    val minimizeMethodName: String,
+    val expandMethodName: String,
+)
+
 internal data class CollapsedWidgetThemeTargets(
     val widgetOnLayoutMethod: MutableMethod,
     val insertIndex: Int,
@@ -2861,6 +2867,95 @@ internal object RamblerDynamicResolver {
         return RamblerCloseButtonTargets(
             controller, root, waveform, state, cancel, anchorGetter, rightAnchorGetter,
             bind, unbind, stateMethods,
+        )
+    }
+
+    fun resolveAccessoryModeTargets(context: BytecodePatchContext): AccessoryModeTargets? {
+        var modeClass: ClassDef? = null
+        context.classDefForEach { cls ->
+            if (modeClass != null || cls.type.startsWith("Ldev/")) return@classDefForEach
+            val strings = cls.collectStrings()
+            if (strings.contains("AccessoryInputModeNotification") &&
+                strings.contains("AccessoryInputModeNotification.notifyStartMode->NotificationCenter.notify") &&
+                strings.contains("AccessoryInputModeNotification.notifyEndMode->NotificationCenter.notify")
+            ) {
+                modeClass = cls
+            }
+        }
+        return resolveAccessoryModeTargetsFromModeClass(modeClass ?: return null) { type ->
+            context.classDefByOrNull(type)
+        }
+    }
+
+    internal fun resolveAccessoryModeTargetsFromModeClass(
+        modeClass: ClassDef,
+        classLookup: (String) -> ClassDef?,
+    ): AccessoryModeTargets? {
+        val startModeMethod = modeClass.methods.firstOrNull { method ->
+            AccessFlags.STATIC.isSet(method.accessFlags) &&
+                method.returnType == "V" &&
+                method.parameterTypes.size == 2 &&
+                method.parameterTypes[1].toString() == "Z" &&
+                method.containsString("AccessoryInputModeNotification.notifyStartMode->NotificationCenter.notify")
+        } ?: return null
+        val endModeMethod = modeClass.methods.firstOrNull { method ->
+            AccessFlags.STATIC.isSet(method.accessFlags) &&
+                method.returnType == "V" &&
+                method.containsString("AccessoryInputModeNotification.notifyEndMode->NotificationCenter.notify")
+        } ?: return null
+
+        val enumType = startModeMethod.parameterTypes[0].toString()
+        val enumClass = classLookup(enumType) ?: return null
+        val clinitInsns = enumClass.methods.firstOrNull { it.name == "<clinit>" }
+            ?.implementation?.instructions?.toList() ?: return null
+        val ramblerStrIdx = clinitInsns.indexOfFirst { insn ->
+            ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string == "RAMBLER"
+        }
+        if (ramblerStrIdx < 0) return null
+        var ramblerField: FieldReference? = null
+        for (i in (ramblerStrIdx + 1)..minOf(ramblerStrIdx + 8, clinitInsns.lastIndex)) {
+            val insn = clinitInsns[i]
+            if (insn.opcode == Opcode.SPUT_OBJECT) {
+                val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                if (ref != null && ref.definingClass == enumType && ref.type == enumType) {
+                    ramblerField = ref
+                    break
+                }
+            }
+        }
+        val targetField = ramblerField ?: return null
+
+        fun Method.readsFieldAndCalls(field: FieldReference, target: MethodReference): Boolean {
+            if (!AccessFlags.STATIC.isSet(accessFlags) ||
+                returnType != "V" ||
+                parameterTypes.isNotEmpty()
+            ) {
+                return false
+            }
+            var readsField = false
+            var callsTarget = false
+            val insns = implementation?.instructions ?: return false
+            for (insn in insns) {
+                val ref = (insn as? ReferenceInstruction)?.reference
+                if (insn.opcode == Opcode.SGET_OBJECT && ref == field) {
+                    readsField = true
+                } else if (insn.opcode == Opcode.INVOKE_STATIC && ref == target) {
+                    callsTarget = true
+                }
+            }
+            return readsField && callsTarget
+        }
+
+        val minimizeMethod = modeClass.methods.firstOrNull {
+            it.readsFieldAndCalls(targetField, startModeMethod)
+        } ?: return null
+        val expandMethod = modeClass.methods.firstOrNull {
+            it.readsFieldAndCalls(targetField, endModeMethod)
+        } ?: return null
+        return AccessoryModeTargets(
+            modeClassName = descriptorToJavaName(modeClass.type),
+            minimizeMethodName = minimizeMethod.name,
+            expandMethodName = expandMethod.name,
         )
     }
 

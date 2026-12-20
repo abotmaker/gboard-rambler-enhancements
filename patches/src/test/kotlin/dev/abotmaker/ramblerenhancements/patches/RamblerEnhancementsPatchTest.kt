@@ -2259,6 +2259,193 @@ class RamblerEnhancementsPatchTest {
         assertEquals(0, writeAndReadFeatureFlag(false))
     }
 
+    @Test
+    fun resolveAccessoryModeTargetsResolvesModeClassMinimizeAndExpand() {
+        val pub = com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value
+        val priv = com.android.tools.smali.dexlib2.AccessFlags.PRIVATE.value
+        val stat = com.android.tools.smali.dexlib2.AccessFlags.STATIC.value
+        val fin = com.android.tools.smali.dexlib2.AccessFlags.FINAL.value
+        val ctor = com.android.tools.smali.dexlib2.AccessFlags.CONSTRUCTOR.value
+
+        val modeType = "Lmtq;"
+        val enumType = "Lmsa;"
+        val ramblerField = com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(
+            enumType, "d", enumType,
+        )
+        val startRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            modeType, "l", listOf(enumType, "Z"), "V",
+        )
+        val endRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            modeType, "E", listOf("[$enumType"), "V",
+        )
+
+        val enumClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            enumType,
+            pub or fin,
+            "Ljava/lang/Enum;",
+            emptyList(),
+            null,
+            emptySet(),
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableField(
+                    enumType, "d", enumType, pub or stat or fin, null, emptySet(), emptySet(),
+                ),
+            ),
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    enumType, "<clinit>", emptyList(), "V", stat or ctor, emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        2,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.NEW_INSTANCE, 0,
+                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference(enumType),
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING, 1,
+                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference("RAMBLER"),
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.SPUT_OBJECT, 0, ramblerField,
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+            ),
+        )
+
+        val modeClass = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            modeType,
+            pub,
+            "Ljava/lang/Object;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    modeType, "getDumpableTag", emptyList(), "Ljava/lang/String;", pub or fin,
+                    emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        2,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING, 0,
+                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference("AccessoryInputModeNotification"),
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_OBJECT, 0,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    modeType, "l",
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(enumType, emptySet(), null),
+                        com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Z", emptySet(), null),
+                    ),
+                    "V", pub or stat, emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        3,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING, 0,
+                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
+                                    "AccessoryInputModeNotification.notifyStartMode->NotificationCenter.notify",
+                                ),
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    modeType, "E",
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("[$enumType", emptySet(), null),
+                    ),
+                    "V", priv or stat, emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        2,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING, 0,
+                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
+                                    "AccessoryInputModeNotification.notifyEndMode->NotificationCenter.notify",
+                                ),
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    modeType, "m", emptyList(), "V", pub or stat, emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        2,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.SGET_OBJECT, 0, ramblerField,
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                                com.android.tools.smali.dexlib2.Opcode.CONST_4, 1, 0,
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                                com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC, 2, 0, 1, 0, 0, 0, startRef,
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    modeType, "g", emptyList(), "V", pub or stat, emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        2,
+                        listOf(
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                                com.android.tools.smali.dexlib2.Opcode.SGET_OBJECT, 0, ramblerField,
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                                com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0, endRef,
+                            ),
+                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+                            ),
+                        ),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                ),
+            ),
+        )
+
+        val resolved = RamblerDynamicResolver.resolveAccessoryModeTargetsFromModeClass(modeClass) { type ->
+            if (type == enumType) enumClass else null
+        }
+        org.junit.Assert.assertNotNull(resolved)
+        assertEquals("mtq", resolved!!.modeClassName)
+        assertEquals("m", resolved.minimizeMethodName)
+        assertEquals("g", resolved.expandMethodName)
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))
