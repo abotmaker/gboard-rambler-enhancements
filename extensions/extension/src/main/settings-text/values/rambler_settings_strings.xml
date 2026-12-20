@@ -1034,6 +1034,8 @@
     <string name="rambler_pd_translate_chip_other">Other…</string>
     <string name="rambler_pd_byok_footer_title">AI provider (shared with AI Rewrite)</string>
     <string name="rambler_pd_byok_footer_ready">Powered by %1$s · %2$s</string>
+    <string name="rambler_pd_apply_rules_title">Apply app writing rules</string>
+    <string name="rambler_pd_apply_rules_summary">Sends the active app\'s custom style rules (tone, formality, casing, punctuation) alongside translation without overriding the target language.</string>
     <string name="rambler_pd_tpl_example_summary">Say a trigger word at the start — e.g. \"meeting summary: met John today, ship Friday\" — to fill {{placeholders}} automatically.</string>
     <string name="rambler_cat_translate_summary">Auto-translate dictated speech per app via your BYOK LLM provider.</string>
     <string name="rambler_cat_templates_summary">Fill structured {{placeholder}} templates from a spoken trigger via BYOK.</string>

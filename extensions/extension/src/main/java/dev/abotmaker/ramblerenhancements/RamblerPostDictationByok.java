@@ -138,12 +138,18 @@ public final class RamblerPostDictationByok {
         final String systemPrompt;
         final String userMessage;
         final String label;
+        final boolean includedAppRules;
 
         Task(String kind, String systemPrompt, String userMessage, String label) {
+            this(kind, systemPrompt, userMessage, label, false);
+        }
+
+        Task(String kind, String systemPrompt, String userMessage, String label, boolean includedAppRules) {
             this.kind = kind;
             this.systemPrompt = systemPrompt;
             this.userMessage = userMessage;
             this.label = label;
+            this.includedAppRules = includedAppRules;
         }
     }
 
@@ -302,21 +308,8 @@ public final class RamblerPostDictationByok {
 
         logInfo("start: gen=" + gen + " kind=" + task.kind + " label=" + task.label
                 + " pkg=" + expectedPkg + " len=" + committedText.length()
+                + " appRules=" + task.includedAppRules
                 + " provider=" + config.providerLabel(appCtx) + " model=" + config.model);
-
-        final ToastNotifier startToast = toastOverrideForTesting != null
-                ? toastOverrideForTesting
-                : DEFAULT_TOAST;
-        if (!runInlineForTesting) {
-            startToast.show(
-                    appCtx,
-                    RamblerText.format(
-                            appCtx,
-                            Task.KIND_TEMPLATE.equals(task.kind)
-                                    ? R.string.rambler_pd_byok_toast_filling_template
-                                    : R.string.rambler_pd_byok_toast_translating,
-                            task.label));
-        }
 
         Runnable work = () -> {
             Runner runner = runnerOverrideForTesting != null
@@ -438,6 +431,10 @@ public final class RamblerPostDictationByok {
         }
 
         String finalText = result.text.trim();
+        EditorInfo stripEditor = currentEditor != null ? currentEditor : new EditorInfo();
+        if (RamblerTextPipeline.shouldStripTrailingPeriod(context, stripEditor, expectedPkg)) {
+            finalText = RamblerTextPipeline.stripTrailingPeriod(finalText);
+        }
         if (!finalText.equals(committedText)) {
             if (!bridge.replaceBeforeCursor(pcn, deleteLen, finalText)) {
                 logInfo("fail: replaceBeforeCursor returned false deleteLen=" + deleteLen);
@@ -489,21 +486,41 @@ public final class RamblerPostDictationByok {
         if (context == null || text == null || text.trim().isEmpty()) {
             return null;
         }
+        String appStyleRules = resolveAppStyleRules(context, packageName);
+        boolean hasAppRules = appStyleRules != null && !appStyleRules.isEmpty();
         TranslationRule translateRule = resolveTranslationRule(context, packageName);
         boolean templatesEnabled = RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context);
         if (templatesEnabled) {
             MatchedTemplate matched = matchTemplate(text, readTemplates(context));
             if (matched != null && !matched.spokenBody.trim().isEmpty()) {
-                String sys = buildTemplateSystemPrompt(matched.template, translateRule);
+                String sys = buildTemplateSystemPrompt(matched.template, translateRule, appStyleRules);
                 String user = buildTemplateUserMessage(matched.template, matched.spokenBody);
-                return new Task(Task.KIND_TEMPLATE, sys, user, matched.template.name);
+                return new Task(Task.KIND_TEMPLATE, sys, user, matched.template.name, hasAppRules);
             }
         }
         if (translateRule != null && !translateRule.targetLanguage.isEmpty()) {
-            String sys = buildTranslateSystemPrompt(translateRule);
-            return new Task(Task.KIND_TRANSLATE, sys, text.trim(), translateRule.targetLanguage);
+            String sys = buildTranslateSystemPrompt(translateRule, appStyleRules);
+            return new Task(Task.KIND_TRANSLATE, sys, text.trim(), translateRule.targetLanguage, hasAppRules);
         }
         return null;
+    }
+
+    static String resolveAppStyleRules(Context context, String packageName) {
+        if (context == null || !RamblerEnhancementsSettings.readByokApplyAppRulesEnabled(context)) {
+            return null;
+        }
+        try {
+            String defaultInstr = RamblerMuseStatsBridge.readCustomInstruction(context);
+            List<RamblerCustomInstructionRules.Rule> rules =
+                    RamblerCustomInstructionRules.readRules(context);
+            java.util.Set<String> disabled =
+                    RamblerCustomInstructionRules.readDisabledApps(context);
+            return RamblerCustomInstructionRules.resolveEffectiveInstruction(
+                    packageName, defaultInstr, rules, disabled);
+        } catch (Throwable err) {
+            logInfo("warn: failed to resolve app writing rules: " + err.getMessage());
+            return null;
+        }
     }
 
     public static TranslationRule resolveTranslationRule(Context context, String packageName) {
@@ -574,6 +591,10 @@ public final class RamblerPostDictationByok {
     }
 
     static String buildTranslateSystemPrompt(TranslationRule rule) {
+        return buildTranslateSystemPrompt(rule, null);
+    }
+
+    static String buildTranslateSystemPrompt(TranslationRule rule, String appStyleRules) {
         String styleHint;
         switch (rule.style) {
             case STYLE_CASUAL:
@@ -586,24 +607,32 @@ public final class RamblerPostDictationByok {
                 styleHint = " Preserve the speaker's natural tone and register.";
                 break;
         }
+        String base;
         if (rule.bilingual) {
-            return "You are a voice dictation translator inside a mobile keyboard. "
+            base = "You are a voice dictation translator inside a mobile keyboard. "
                     + "Output the original dictated message first, then a blank line, then its "
                     + "accurate translation into " + rule.targetLanguage + "." + styleHint
                     + " Keep names, numbers, dates, and formatting intact. "
                     + "Return ONLY the two paragraphs with no labels, preamble, quotes, or markdown.";
+        } else {
+            base = "You are a voice dictation translator inside a mobile keyboard. "
+                    + "Translate the user's dictated text accurately into " + rule.targetLanguage
+                    + "." + styleHint
+                    + " If the text is already entirely in " + rule.targetLanguage
+                    + ", return it unchanged with clean punctuation. "
+                    + "Preserve names, numbers, dates, URLs, and line breaks. "
+                    + "Return ONLY the final text with no preamble, explanation, quotes, or markdown.";
         }
-        return "You are a voice dictation translator inside a mobile keyboard. "
-                + "Translate the user's dictated text accurately into " + rule.targetLanguage
-                + "." + styleHint
-                + " If the text is already entirely in " + rule.targetLanguage
-                + ", return it unchanged with clean punctuation. "
-                + "Preserve names, numbers, dates, URLs, and line breaks. "
-                + "Return ONLY the final text with no preamble, explanation, quotes, or markdown.";
+        return appendAppStyleRules(base, appStyleRules, rule.targetLanguage);
     }
 
     static String buildTemplateSystemPrompt(
             DynamicTemplate template, TranslationRule translateRule) {
+        return buildTemplateSystemPrompt(template, translateRule, null);
+    }
+
+    static String buildTemplateSystemPrompt(
+            DynamicTemplate template, TranslationRule translateRule, String appStyleRules) {
         StringBuilder sb = new StringBuilder();
         sb.append("You are a structured dictation assistant inside a mobile keyboard. ");
         sb.append("Fill the provided template using ONLY facts explicitly present in the user's dictated notes. ");
@@ -612,10 +641,28 @@ public final class RamblerPostDictationByok {
         } else {
             sb.append("Replace every {{...}} placeholder cleanly; omit unmentioned lines if not applicable. ");
         }
-        if (translateRule != null && !translateRule.targetLanguage.isEmpty()) {
-            sb.append("Write the filled template in ").append(translateRule.targetLanguage).append(". ");
+        String targetLang = (translateRule != null && !translateRule.targetLanguage.isEmpty())
+                ? translateRule.targetLanguage
+                : null;
+        if (targetLang != null) {
+            sb.append("Write the filled template in ").append(targetLang).append(". ");
         }
         sb.append("Return ONLY the completed plain text with no preamble, explanation, or markdown code fences.");
+        return appendAppStyleRules(sb.toString(), appStyleRules, targetLang);
+    }
+
+    private static String appendAppStyleRules(
+            String basePrompt, String appStyleRules, String targetLanguage) {
+        if (appStyleRules == null || appStyleRules.trim().isEmpty()) {
+            return basePrompt;
+        }
+        StringBuilder sb = new StringBuilder(basePrompt);
+        sb.append("\n\nAdditional app writing style preferences (apply tone, formality, casing, punctuation, brevity, and formatting rules");
+        if (targetLanguage != null && !targetLanguage.isEmpty()) {
+            sb.append(", but NEVER override the target output language \"").append(targetLanguage).append("\"");
+        }
+        sb.append("):\n");
+        sb.append(appStyleRules.trim());
         return sb.toString();
     }
 

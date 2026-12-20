@@ -329,6 +329,40 @@ public class RamblerPostDictationAndGesturesTest {
         assertTrue(RamblerPostDictationByok.maybeRunAsync(
                 context, new Object(), editor, "com.whatsapp", "kal milte hain", 0));
         assertEquals("Updated", inserted.get());
+
+        // 5. Trailing-period strip is re-applied to the translated output when enabled.
+        RamblerEnhancementsSettings.writeStripTrailingPeriod(context, true);
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> RamblerWritingToolsByokClient.CallResult.ok("Bonjour tout le monde.", 200, 40),
+                bridge,
+                (ctx, msg) -> toasted.set(msg),
+                true);
+        beforeCursor.set("hello everyone.");
+        deleted.set(0);
+        inserted.set(null);
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "hello everyone.", 0));
+        assertEquals("Bonjour tout le monde", inserted.get());
+        RamblerEnhancementsSettings.writeStripTrailingPeriod(context, false);
+    }
+
+    @Test
+    public void appWritingRulesAreForwardedWithTargetLanguagePrecedence() {
+        assertTrue(RamblerEnhancementsSettings.readByokApplyAppRulesEnabled(context));
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");
+
+        RamblerPostDictationByok.TranslationRule rule =
+                new RamblerPostDictationByok.TranslationRule(
+                        "fr", Collections.emptyList(), "French", RamblerPostDictationByok.STYLE_NATURAL, false, true);
+        String prompt = RamblerPostDictationByok.buildTranslateSystemPrompt(
+                rule, "Use informal tu form. Keep replies concise with no emojis.");
+        assertTrue(prompt.contains("Use informal tu form."));
+        assertTrue(prompt.contains("NEVER override the target output language \"French\""));
+
+        RamblerEnhancementsSettings.writeByokApplyAppRulesEnabled(context, false);
+        assertNull(RamblerPostDictationByok.resolveAppStyleRules(context, "com.whatsapp"));
+        RamblerEnhancementsSettings.writeByokApplyAppRulesEnabled(context, true);
     }
 
     @Test

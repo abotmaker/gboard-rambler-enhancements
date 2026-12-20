@@ -119,6 +119,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
             behavior.put("voiceTranslateDefaultLang",
                     RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context));
+            behavior.put("byokApplyAppRules",
+                    RamblerEnhancementsSettings.readByokApplyAppRulesEnabled(context));
             behavior.put("dynamicTemplatesEnabled",
                     RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
             behavior.put("preferNativeIndicScript",
@@ -427,6 +429,13 @@ public final class RamblerBackupManager {
                             behavior.optString(
                                     "voiceTranslateDefaultLang",
                                     RamblerEnhancementsSettings.DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG));
+                }
+                if (behavior.has("byokApplyAppRules")) {
+                    RamblerEnhancementsSettings.writeByokApplyAppRulesEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "byokApplyAppRules",
+                                    RamblerEnhancementsSettings.DEFAULT_BYOK_APPLY_APP_RULES));
                 }
                 if (behavior.has("dynamicTemplatesEnabled")) {
                     RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(

@@ -3369,6 +3369,14 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         if (translateOn) {
             trGroup.addView(buildDefaultTranslateLanguageCard(pal, defaultLang), matchWrap());
+            addGroupToggleRow(
+                    trGroup,
+                    null,
+                    RamblerText.get(this, R.string.rambler_pd_apply_rules_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_pd_apply_rules_summary),
+                    RamblerEnhancementsSettings.readByokApplyAppRulesEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeByokApplyAppRulesEnabled(this, checked));
             for (RamblerPostDictationByok.TranslationRule rule : trRules) {
                 StringBuilder meta = new StringBuilder();
                 meta.append(rule.packages.isEmpty()

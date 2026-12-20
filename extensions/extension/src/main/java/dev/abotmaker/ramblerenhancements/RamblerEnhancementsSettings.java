@@ -85,6 +85,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_voice_translate_enabled";
     public static final String PREF_KEY_VOICE_TRANSLATE_DEFAULT_LANG =
             "pref_rambler_voice_translate_default_lang";
+    public static final String PREF_KEY_BYOK_APPLY_APP_RULES =
+            "pref_rambler_byok_apply_app_rules";
     public static final String PREF_KEY_DYNAMIC_TEMPLATES_ENABLED =
             "pref_rambler_dynamic_templates_enabled";
     public static final String PREF_KEY_DICTATION_HAPTICS_ENABLED =
@@ -161,6 +163,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_SPACEBAR_GESTURES_ENABLED = false;
     public static final boolean DEFAULT_VOICE_TRANSLATE_ENABLED = false;
     public static final String DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG = "";
+    public static final boolean DEFAULT_BYOK_APPLY_APP_RULES = true;
     public static final boolean DEFAULT_DYNAMIC_TEMPLATES_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_HAPTICS_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_SOUNDS_ENABLED = false;
@@ -550,6 +553,13 @@ public final class RamblerEnhancementsSettings {
         return raw == null ? "" : raw.trim();
     }
 
+    public static boolean readByokApplyAppRulesEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_BYOK_APPLY_APP_RULES,
+                DEFAULT_BYOK_APPLY_APP_RULES);
+    }
+
     public static boolean readDynamicTemplatesEnabled(Context context) {
         return readDedicatedBoolean(
                 context,
@@ -892,6 +902,10 @@ public final class RamblerEnhancementsSettings {
                 context,
                 PREF_KEY_VOICE_TRANSLATE_DEFAULT_LANG,
                 language == null ? "" : language.trim());
+    }
+
+    public static boolean writeByokApplyAppRulesEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_BYOK_APPLY_APP_RULES, enabled);
     }
 
     public static boolean writeDynamicTemplatesEnabled(Context context, boolean enabled) {
