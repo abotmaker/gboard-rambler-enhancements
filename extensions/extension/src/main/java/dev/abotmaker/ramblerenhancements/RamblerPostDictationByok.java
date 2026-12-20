@@ -171,6 +171,9 @@ public final class RamblerPostDictationByok {
     });
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicInteger GENERATION = new AtomicInteger(0);
+    private static volatile String activePkg;
+    private static volatile int activeFieldId;
+    private static volatile int activeInputType;
 
     private static final Runner DEFAULT_RUNNER =
             (config, task) -> RamblerWritingToolsByokClient.callCustom(
@@ -258,21 +261,31 @@ public final class RamblerPostDictationByok {
             final int deferredImeAction) {
         if (context == null || pcn == null || committedText == null
                 || committedText.trim().isEmpty()) {
+            logInfo("skip: empty input/context/pcn");
             return false;
         }
         // Skip password / sensitive / no-personalized-learning fields.
         if (RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
+            logInfo("skip: sensitive or no-personalized-learning field pkg=" + packageName
+                    + " inputType=" + (editorInfo == null ? -1 : editorInfo.inputType));
             return false;
         }
 
         final Task task = planTask(context, committedText, packageName);
         if (task == null) {
+            logInfo("skip: no matching translation rule or template pkg=" + packageName
+                    + " translateOn=" + RamblerEnhancementsSettings.readVoiceTranslateEnabled(context)
+                    + " defaultLang='" + RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context)
+                    + "' templatesOn=" + RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
             return false;
         }
 
         final RamblerWritingToolsByokClient.Config config =
                 RamblerWritingToolsByokClient.readConfig(context);
         if (!config.isReady()) {
+            logInfo("skip: BYOK not ready (enabled=" + config.enabled
+                    + " hasCreds=" + config.hasCredentials()
+                    + " provider=" + config.provider + ")");
             return false;
         }
 
@@ -280,9 +293,30 @@ public final class RamblerPostDictationByok {
         final String expectedPkg = editorInfo == null ? packageName : editorInfo.packageName;
         final int expectedFieldId = editorInfo == null ? 0 : editorInfo.fieldId;
         final int expectedInputType = editorInfo == null ? 0 : editorInfo.inputType;
+        activePkg = expectedPkg;
+        activeFieldId = expectedFieldId;
+        activeInputType = expectedInputType;
         final Context appCtx = context.getApplicationContext() != null
                 ? context.getApplicationContext()
                 : context;
+
+        logInfo("start: gen=" + gen + " kind=" + task.kind + " label=" + task.label
+                + " pkg=" + expectedPkg + " len=" + committedText.length()
+                + " provider=" + config.providerLabel(appCtx) + " model=" + config.model);
+
+        final ToastNotifier startToast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
+        if (!runInlineForTesting) {
+            startToast.show(
+                    appCtx,
+                    RamblerText.format(
+                            appCtx,
+                            Task.KIND_TEMPLATE.equals(task.kind)
+                                    ? R.string.rambler_pd_byok_toast_filling_template
+                                    : R.string.rambler_pd_byok_toast_translating,
+                            task.label));
+        }
 
         Runnable work = () -> {
             Runner runner = runnerOverrideForTesting != null
@@ -319,6 +353,31 @@ public final class RamblerPostDictationByok {
         GENERATION.incrementAndGet();
     }
 
+    static void onFieldChanged(EditorInfo editorInfo) {
+        String pkg = editorInfo == null ? null : editorInfo.packageName;
+        int fieldId = editorInfo == null ? 0 : editorInfo.fieldId;
+        int inputType = editorInfo == null ? 0 : editorInfo.inputType;
+        // Ignore Gboard keyboard reloads/reactivations for the exact same input field so
+        // an in-flight translation/template response isn't silently dropped.
+        if (Objects.equals(pkg, activePkg)
+                && fieldId == activeFieldId
+                && inputType == activeInputType) {
+            return;
+        }
+        activePkg = pkg;
+        activeFieldId = fieldId;
+        activeInputType = inputType;
+        GENERATION.incrementAndGet();
+    }
+
+    private static void logInfo(String message) {
+        try {
+            Log.i(TAG, "PostDictationBYOK: " + message);
+        } catch (Throwable ignored) {
+            // Safe no-op in unit tests without android.util.Log.
+        }
+    }
+
     private static void applyResultOnMain(
             Context context,
             int gen,
@@ -334,10 +393,12 @@ public final class RamblerPostDictationByok {
                 ? toastOverrideForTesting
                 : DEFAULT_TOAST;
         if (gen != GENERATION.get()) {
+            logInfo("skip: stale gen=" + gen + " current=" + GENERATION.get());
             return;
         }
         if (result == null || !result.success || result.text == null || result.text.trim().isEmpty()) {
             String err = result == null ? "Unknown error" : result.errorSummary;
+            logInfo("fail: gen=" + gen + " err=" + err);
             toast.show(
                     context,
                     RamblerText.format(
@@ -355,6 +416,8 @@ public final class RamblerPostDictationByok {
             if (!Objects.equals(expectedPkg, currentEditor.packageName)
                     || (expectedFieldId != 0 && currentEditor.fieldId != expectedFieldId)
                     || (expectedInputType != 0 && currentEditor.inputType != expectedInputType)) {
+                logInfo("skip: field changed expected=" + expectedPkg + "/" + expectedFieldId
+                        + " current=" + currentEditor.packageName + "/" + currentEditor.fieldId);
                 return;
             }
         }
@@ -362,9 +425,12 @@ public final class RamblerPostDictationByok {
         EditorBridge bridge = editorBridgeOverrideForTesting != null
                 ? editorBridgeOverrideForTesting
                 : DEFAULT_EDITOR_BRIDGE;
-        int lookback = Math.min(4096, committedText.length() + 16);
+        int lookback = Math.min(4096, committedText.length() + 32);
         String before = bridge.readTextBeforeCursor(pcn, lookback);
-        if (before == null || !before.endsWith(committedText)) {
+        int deleteLen = matchTailDeleteLength(before, committedText);
+        if (deleteLen <= 0) {
+            logInfo("skip: cursor moved or read failed before=" + (before == null ? "null" : ("len:" + before.length()))
+                    + " committedLen=" + committedText.length());
             toast.show(
                     context,
                     RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
@@ -373,17 +439,50 @@ public final class RamblerPostDictationByok {
 
         String finalText = result.text.trim();
         if (!finalText.equals(committedText)) {
-            if (!bridge.replaceBeforeCursor(pcn, committedText.length(), finalText)) {
+            if (!bridge.replaceBeforeCursor(pcn, deleteLen, finalText)) {
+                logInfo("fail: replaceBeforeCursor returned false deleteLen=" + deleteLen);
                 toast.show(
                         context,
                         RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
                 return;
             }
+            logInfo("ok: replaced gen=" + gen + " deleteLen=" + deleteLen
+                    + " newLen=" + finalText.length() + " ms=" + result.elapsedMs);
+        } else {
+            logInfo("ok: unchanged text gen=" + gen + " ms=" + result.elapsedMs);
         }
 
         if (deferredImeAction != 0) {
             bridge.dispatchAction(pcn, deferredImeAction);
         }
+    }
+
+    static int matchTailDeleteLength(String beforeCursor, String committedText) {
+        if (beforeCursor == null || committedText == null || committedText.isEmpty()) {
+            return 0;
+        }
+        if (beforeCursor.endsWith(committedText)) {
+            return committedText.length();
+        }
+        // Tolerate a single trailing space added or stripped by Gboard commitTextWithDiff / append.
+        String committedTrim = committedText.trim();
+        if (!committedTrim.isEmpty()) {
+            if (beforeCursor.endsWith(committedTrim)) {
+                return committedTrim.length();
+            }
+            String beforeTrim = beforeCursor;
+            int trailingSpaces = 0;
+            while (beforeTrim.length() > 0
+                    && Character.isWhitespace(beforeTrim.charAt(beforeTrim.length() - 1))
+                    && trailingSpaces < 2) {
+                beforeTrim = beforeTrim.substring(0, beforeTrim.length() - 1);
+                trailingSpaces++;
+            }
+            if (trailingSpaces > 0 && beforeTrim.endsWith(committedTrim)) {
+                return committedTrim.length() + trailingSpaces;
+            }
+        }
+        return 0;
     }
 
     static Task planTask(Context context, String text, String packageName) {
@@ -862,6 +961,12 @@ public final class RamblerPostDictationByok {
             Method before = null;
             if (surr != null) {
                 before = findMethod(surr.getReturnType(), RamblerDynamicConfig.PDX_BEFORE_CURSOR_METHOD);
+            }
+            if (surr == null || before == null) {
+                logInfo("bridge: missing surr=" + (surr != null) + " before=" + (before != null)
+                        + " surrName=" + RamblerDynamicConfig.PCN_SURROUNDING_TEXT_METHOD
+                        + " beforeName=" + RamblerDynamicConfig.PDX_BEFORE_CURSOR_METHOD
+                        + " cls=" + cls.getName());
             }
             Method begin = findMethod(cls, RamblerDynamicConfig.PCN_BEGIN_BATCH_EDIT_METHOD);
             Method end = findMethod(cls, RamblerDynamicConfig.PCN_END_BATCH_EDIT_METHOD);

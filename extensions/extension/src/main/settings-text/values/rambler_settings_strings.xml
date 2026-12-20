@@ -1019,9 +1019,22 @@
     <string name="rambler_pd_toast_tpl_saved">Saved dynamic template.</string>
     <string name="rambler_pd_toast_tpl_deleted">Deleted dynamic template.</string>
     <string name="rambler_pd_toast_tpl_starters_added">Added starter templates.</string>
+    <string name="rambler_pd_byok_toast_translating">Translating to %1$s…</string>
+    <string name="rambler_pd_byok_toast_filling_template">Filling \"%1$s\"…</string>
     <string name="rambler_pd_byok_toast_translate_failed">Translation failed (%1$s) — kept original.</string>
     <string name="rambler_pd_byok_toast_template_failed">Template failed (%1$s) — kept original.</string>
     <string name="rambler_pd_byok_toast_skipped_moved">Skipped AI update because cursor moved.</string>
+    <string name="rambler_pd_translate_status_off">Automatically translate every dictation (or chosen apps only) right after Rambler inserts your text.</string>
+    <string name="rambler_pd_translate_status_all">Active: every dictation → %1$s. Speak normally and keep the cursor still (~0.5s).</string>
+    <string name="rambler_pd_translate_status_apps_only">Active for %1$d per-app rule(s). Other apps stay untranslated.</string>
+    <string name="rambler_pd_translate_status_needs_target">Pick a language below or add a per-app rule to start translating.</string>
+    <string name="rambler_pd_translate_quick_title">Translate every app to</string>
+    <string name="rambler_pd_translate_quick_desc">Tap Off to translate only apps with a rule below.</string>
+    <string name="rambler_pd_translate_chip_off">Off</string>
+    <string name="rambler_pd_translate_chip_other">Other…</string>
+    <string name="rambler_pd_byok_footer_title">AI provider (shared with AI Rewrite)</string>
+    <string name="rambler_pd_byok_footer_ready">Powered by %1$s · %2$s</string>
+    <string name="rambler_pd_tpl_example_summary">Say a trigger word at the start — e.g. \"meeting summary: met John today, ship Friday\" — to fill {{placeholders}} automatically.</string>
     <string name="rambler_cat_translate_summary">Auto-translate dictated speech per app via your BYOK LLM provider.</string>
     <string name="rambler_cat_templates_summary">Fill structured {{placeholder}} templates from a spoken trigger via BYOK.</string>
 </resources>

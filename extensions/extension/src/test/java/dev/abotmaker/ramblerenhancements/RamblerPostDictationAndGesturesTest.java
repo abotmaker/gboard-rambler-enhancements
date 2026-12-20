@@ -302,6 +302,33 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals(0, deleted.get());
         assertEquals(0, actionFired.get());
         assertTrue(toasted.get().contains("429"));
+
+        // 4. Same-field reactivation does not bump generation; trailing space mismatch still matches.
+        assertEquals("hello".length(), RamblerPostDictationByok.matchTailDeleteLength("say hello", "hello"));
+        assertEquals("hello ".length(), RamblerPostDictationByok.matchTailDeleteLength("say hello ", "hello"));
+        assertEquals("hello".length(), RamblerPostDictationByok.matchTailDeleteLength("say hello", "hello "));
+        assertEquals(0, RamblerPostDictationByok.matchTailDeleteLength("other text", "hello"));
+
+        EditorInfo sameField = new EditorInfo();
+        sameField.packageName = "com.whatsapp";
+        sameField.fieldId = 42;
+        sameField.inputType = InputType.TYPE_CLASS_TEXT;
+        RamblerPostDictationByok.onFieldChanged(sameField);
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    // Simulate keyboard reload on same field while request is in flight.
+                    RamblerPostDictationByok.onFieldChanged(sameField);
+                    return RamblerWritingToolsByokClient.CallResult.ok("Updated", 200, 50);
+                },
+                bridge,
+                (ctx, msg) -> toasted.set(msg),
+                true);
+        beforeCursor.set("kal milte hain");
+        deleted.set(0);
+        inserted.set(null);
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", 0));
+        assertEquals("Updated", inserted.get());
     }
 
     @Test
