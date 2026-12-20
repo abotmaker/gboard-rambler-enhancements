@@ -686,24 +686,21 @@ public final class RamblerEnhancementsActivity extends Activity {
 
             List<RamblerWritingToolsPrompts.SavedPrompt> wtPrompts =
                     RamblerWritingToolsPrompts.readPrompts(this);
-            boolean fixOn = RamblerEnhancementsSettings.readWritingToolsPromptFixEnabled(this);
             boolean barOn =
                     RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(this);
             String wtBadge = wtPrompts.isEmpty()
-                    ? RamblerText.get(
-                            this,
-                            fixOn ? R.string.rambler_hub_wt_badge_v10 : R.string.rambler_common_off)
+                    ? RamblerText.get(this, R.string.rambler_hub_wt_badge_v10)
                     : RamblerText.quantity(this, R.plurals.rambler_count_saved, wtPrompts.size());
             String wtSummary = wtPrompts.isEmpty()
                     ? RamblerText.format(
                             this,
                             R.string.rambler_hub_wt_summary_empty,
-                            fixOn ? onCaps : offCaps,
+                            onCaps,
                             barOn ? onCaps : offCaps)
                     : RamblerText.format(
                             this,
                             R.string.rambler_hub_wt_summary_count,
-                            fixOn ? onCaps : offCaps,
+                            onCaps,
                             barOn ? onCaps : offCaps,
                             RamblerText.quantity(this, R.plurals.rambler_count_prompt, wtPrompts.size()));
             addHubCategoryRow(
@@ -1813,7 +1810,6 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildWritingToolsSection() {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
-        boolean promptFixOn = RamblerEnhancementsSettings.readWritingToolsPromptFixEnabled(this);
         boolean chipsBarOn = RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(this);
         List<RamblerWritingToolsPrompts.SavedPrompt> savedPrompts =
                 RamblerWritingToolsPrompts.readPrompts(this);
@@ -1825,19 +1821,6 @@ public final class RamblerEnhancementsActivity extends Activity {
         LinearLayout wtGroup = RamblerUiKit.createCardGroup(this, false);
         addGroupToggleRow(
                 wtGroup,
-                "writing_tools_prompt_fix",
-                RamblerText.get(this, R.string.rambler_wt_row_fix_title),
-                null,
-                RamblerText.get(this, R.string.rambler_wt_row_fix_summary),
-                promptFixOn,
-                checked -> {
-                    if (!RamblerEnhancementsSettings.writeWritingToolsPromptFixEnabled(this, checked)) {
-                        showToast(RamblerText.get(this, R.string.rambler_wt_toast_fix_err));
-                        refreshUiPreservingScroll();
-                    }
-                });
-        addGroupToggleRow(
-                wtGroup,
                 "writing_tools_saved_prompts_bar",
                 RamblerText.get(this, R.string.rambler_wt_row_bar_title),
                 null,
@@ -1846,17 +1829,19 @@ public final class RamblerEnhancementsActivity extends Activity {
                 checked -> {
                     if (!RamblerEnhancementsSettings.writeWritingToolsSavedPromptsBarEnabled(this, checked)) {
                         showToast(RamblerText.get(this, R.string.rambler_wt_toast_bar_err));
-                        refreshUiPreservingScroll();
                     }
+                    refreshUiPreservingScroll();
                 });
-        addGroupRow(
-                wtGroup,
-                "writing_tools_main_placement",
-                RamblerText.get(this, R.string.rambler_wt_row_placement_title),
-                RamblerText.get(this, R.string.rambler_wt_row_placement_summary),
-                RamblerWritingToolsPrompts.placementLabel(this, placement),
-                true,
-                () -> showWritingToolsPlacementDialog(placement));
+        if (chipsBarOn) {
+            addGroupRow(
+                    wtGroup,
+                    "writing_tools_main_placement",
+                    RamblerText.get(this, R.string.rambler_wt_row_placement_title),
+                    RamblerText.get(this, R.string.rambler_wt_row_placement_summary),
+                    RamblerWritingToolsPrompts.placementLabel(this, placement),
+                    true,
+                    () -> showWritingToolsPlacementDialog(placement));
+        }
         addGroupToParent(contentContainer, wtGroup);
 
         RamblerWritingToolsByokClient.Config byokConfig =

@@ -278,12 +278,6 @@ final class RamblerSettingsCatalog {
             String sec = RamblerEnhancementsActivity.SECTION_WRITING_TOOLS;
             String secLabel = RamblerText.get(context, R.string.rambler_section_writing_tools);
             items.add(new SettingSearchItem(
-                    "writing_tools_prompt_fix", null, sec, secLabel,
-                    RamblerText.get(context, R.string.rambler_wt_row_fix_title),
-                    RamblerText.get(context, R.string.rambler_cat_wt_fix_summary),
-                    "ai rewrite ai write writing tools describe your edit v10 prompt fix jarvis",
-                    RamblerUiKit.IconType.AI_REWRITE));
-            items.add(new SettingSearchItem(
                     "writing_tools_saved_prompts_bar", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_wt_row_bar_title),
                     RamblerText.get(context, R.string.rambler_cat_wt_bar_summary),

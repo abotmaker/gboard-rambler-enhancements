@@ -647,7 +647,7 @@
     <string name="rambler_wt_row_placement_summary">Выберите, где отображаются сохранённые промпты относительно встроенных стилей.</string>
     <string name="rambler_wt_dialog_placement_title">Позиция сохранённых промптов</string>
     <string name="rambler_wt_byok_toggle_title">Использовать свой LLM API для ИИ-перезаписи</string>
-    <string name="rambler_wt_byok_toggle_summary">Направляет «Опишите правку» и сохранённые промпты в Groq, Gemini, OpenRouter, OpenAI или локальную Ollama для неограниченной длины и точного перевода.</string>
+    <string name="rambler_wt_byok_toggle_summary">Направляет «Опишите правку» и сохранённые промпты в общего провайдера BYOK (он же используется для постобработки ИИ).</string>
     <string name="rambler_wt_byok_toggle_err">Не удалось сохранить настройку BYOK.</string>
     <string name="rambler_wt_byok_row_title">Провайдер, модель и API-ключ</string>
     <string name="rambler_wt_byok_row_summary_empty">Нажмите, чтобы выбрать Groq (бесплатно по умолчанию), Gemini, OpenRouter, OpenAI или свой URL и проверить подключение.</string>

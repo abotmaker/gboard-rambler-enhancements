@@ -647,7 +647,7 @@
     <string name="rambler_wt_row_placement_summary">Виберіть, де відображаються збережені запити відносно вбудованих стилів.</string>
     <string name="rambler_wt_dialog_placement_title">Позиція збереженого запиту</string>
     <string name="rambler_wt_byok_toggle_title">Використовувати власний LLM API для ШІ-перефразування</string>
-    <string name="rambler_wt_byok_toggle_summary">Спрямовує «Опишіть редагування» та збережені запити до Groq, Gemini, OpenRouter, OpenAI або локального Ollama для необмеженої довжини й точного перекладу.</string>
+    <string name="rambler_wt_byok_toggle_summary">Спрямовує «Опишіть редагування» та збережені запити до спільного провайдера BYOK (також використовується для післяобробки ШІ).</string>
     <string name="rambler_wt_byok_toggle_err">Не вдалося зберегти налаштування BYOK.</string>
     <string name="rambler_wt_byok_row_title">Провайдер, модель і ключ API</string>
     <string name="rambler_wt_byok_row_summary_empty">Натисніть, щоб налаштувати Groq (безкоштовно за замовчуванням), Gemini, OpenRouter, OpenAI або власний URL і перевірити підключення.</string>

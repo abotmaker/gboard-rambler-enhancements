@@ -509,7 +509,7 @@ public final class RamblerFlagRuntime {
         if (override != null) {
             return override.booleanValue();
         }
-        return RamblerEnhancementsSettings.readWritingToolsPromptFixEnabled(resolveContext());
+        return true;
     }
 
     /**

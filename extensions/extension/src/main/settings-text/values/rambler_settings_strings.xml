@@ -611,7 +611,7 @@
     <string name="rambler_wt_row_placement_summary">Choose where saved prompts appear relative to built-in styles.</string>
     <string name="rambler_wt_dialog_placement_title">Saved prompt position</string>
     <string name="rambler_wt_byok_toggle_title">Use custom LLM API for AI Rewrite</string>
-    <string name="rambler_wt_byok_toggle_summary">Routes \"Describe your edit\" &amp; Saved Prompts to Groq, Gemini, OpenRouter, OpenAI, or local Ollama for unlimited length &amp; accurate translation.</string>
+    <string name="rambler_wt_byok_toggle_summary">Routes \"Describe your edit\" &amp; Saved Prompts to your shared BYOK provider (also used by AI post-processing).</string>
     <string name="rambler_wt_byok_toggle_err">Couldn\'t save BYOK preference.</string>
     <string name="rambler_wt_byok_row_title">Provider, model &amp; API key</string>
     <string name="rambler_wt_byok_row_summary_empty">Tap to set Groq (free default), Gemini, OpenRouter, OpenAI, or custom URL &amp; test connection.</string>
