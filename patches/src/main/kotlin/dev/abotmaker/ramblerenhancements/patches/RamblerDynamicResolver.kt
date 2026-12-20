@@ -2889,7 +2889,8 @@ internal object RamblerDynamicResolver {
         var handlerClass: ClassDef? = null
         var retryPlanClass: ClassDef? = null
         var opusFactoryClass: ClassDef? = null
-        var voiceHandlerClass: ClassDef? = null
+
+        val opusClassType = "Lcom/google/audio/hearing/common/OggOpusEncoder;"
 
         context.classDefForEach { cls ->
             if (cls.type.startsWith("Ldev/")) return@classDefForEach
@@ -2905,24 +2906,24 @@ internal object RamblerDynamicResolver {
             ) {
                 retryPlanClass = cls
             }
-            if (opusFactoryClass == null && cls.methods.any {
-                    it.containsString("ogg_opus_encoder")
+            if (opusFactoryClass == null &&
+                cls.methods.any { m ->
+                    AccessFlags.STATIC.isSet(m.accessFlags) &&
+                        m.parameterTypes.map(CharSequence::toString) == listOf(CONTEXT_TYPE, "I") &&
+                        m.returnType == opusClassType
+                } &&
+                cls.methods.any {
+                    it.containsString("com/google/android/libraries/inputmethod/voice/audio/OggOpusEncoders") ||
+                        it.containsString("ogg_opus_encoder")
                 }
             ) {
                 opusFactoryClass = cls
-            }
-            if (voiceHandlerClass == null && cls.methods.any {
-                    it.containsString("retryBatchRecognition() [AD]")
-                }
-            ) {
-                voiceHandlerClass = cls
             }
         }
 
         val hCls = handlerClass ?: return null
         val pCls = retryPlanClass ?: return null
         val oCls = opusFactoryClass ?: return null
-        val vhCls = voiceHandlerClass ?: return null
 
         val agenticHandlerField = agenticClass.instanceFields
             .singleOrNull { it.type == hCls.type }?.name ?: return null
@@ -2940,15 +2941,22 @@ internal object RamblerDynamicResolver {
             ?: pcmEnumClass.staticFields.filter { it.type == pcmEnumType }.getOrNull(1)?.name
             ?: return null
 
-        val handlerInnerField = hCls.instanceFields
-            .firstOrNull { it.type == vhCls.type }?.name ?: return null
+        val handlerInnerFieldObj = hCls.instanceFields.firstOrNull { field ->
+            val fCls = context.classDefByOrNull(field.type) ?: return@firstOrNull false
+            fCls.instanceFields.any { it.type == EDITOR_INFO_TYPE } &&
+                fCls.methods.any {
+                    it.containsString("com/google/android/apps/inputmethod/libs/voiceime/VoiceInputHandler")
+                }
+        } ?: return null
+        val handlerInnerField = handlerInnerFieldObj.name
+        val vhType = handlerInnerFieldObj.type
         val handlerInitMethod = hCls.methods.firstOrNull { m ->
             m.name != "<init>" &&
                 m.parameterTypes.isEmpty() &&
                 m.returnType == "V" &&
                 m.hasInstruction { insn ->
                     insn.opcode == Opcode.NEW_INSTANCE &&
-                        (insn as? ReferenceInstruction)?.reference?.toString() == vhCls.type
+                        (insn as? ReferenceInstruction)?.reference?.toString() == vhType
                 }
         }?.name ?: return null
 
@@ -2977,7 +2985,6 @@ internal object RamblerDynamicResolver {
                 m.returnType == "V"
         }?.name ?: return null
 
-        val opusClassType = "Lcom/google/audio/hearing/common/OggOpusEncoder;"
         val opusClass = context.classDefByOrNull(opusClassType) ?: return null
         val opusFactoryMethod = oCls.methods.firstOrNull { m ->
             AccessFlags.STATIC.isSet(m.accessFlags) &&
