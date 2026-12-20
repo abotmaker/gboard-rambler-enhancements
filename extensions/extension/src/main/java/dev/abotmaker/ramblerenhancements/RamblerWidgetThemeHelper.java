@@ -324,33 +324,101 @@ public final class RamblerWidgetThemeHelper {
 
     /** Resolves the circular background fill behind Gboard's header mic / minimize / tick buttons. */
     static int resolveCircleButtonBackgroundColor(View anchor, boolean isDarkTheme) {
-        Integer found = inspectMicCircleBackground(anchor, 0);
+        int fg = anchor != null
+                ? resolveHeaderIconColor(anchor)
+                : (isDarkTheme ? FALLBACK_DARK_FG : FALLBACK_LIGHT_FG);
+        Integer found = inspectMicCircleBackground(anchor, 0, fg, isDarkTheme);
         if (found != null) {
             return found.intValue();
         }
-        return isDarkTheme ? 0xFF52565B : 0xFFD7DCE4;
+        if (anchor != null) {
+            Object inflater = getLayoutInflaterSafely(anchor.getContext());
+            Integer cssColor = queryInflaterColor(inflater, ".background-icon.for-mic", true);
+            if (cssColor != null && isValidCircleBg(cssColor.intValue(), fg, isDarkTheme)) {
+                return opaque(cssColor.intValue());
+            }
+        }
+        return isDarkTheme ? 0xFF4E5256 : 0xFFD7DCE4;
     }
 
-    private static Integer inspectMicCircleBackground(View view, int depth) {
+    /** Resolves the circular button diameter matching Gboard's header mic/minimize/tick circle. */
+    static int resolveCircleButtonDiameterPx(View anchor, int barHeightPx, float density) {
+        float safeD = Math.max(1.0f, density);
+        int minPx = Math.round(32.0f * safeD);
+        int maxPx = Math.min(
+                Math.round(40.0f * safeD), Math.max(minPx, barHeightPx - Math.round(6.0f * safeD)));
+        Integer measured = inspectMicCircleDiameter(anchor, 0);
+        if (measured != null) {
+            return Math.max(minPx, Math.min(maxPx, measured.intValue()));
+        }
+        return Math.min(
+                Math.round(38.0f * safeD), Math.max(minPx, barHeightPx - Math.round(8.0f * safeD)));
+    }
+
+    private static Integer inspectMicCircleBackground(
+            View view, int depth, int fg, boolean isDarkTheme) {
         if (view == null || depth > 3) {
             return null;
         }
         if (".background-icon.for-mic".equals(view.getTag())) {
-            Integer c = extractSolidColor(view.getBackground());
-            if (c != null && Color.alpha(c.intValue()) >= 180) {
-                return Integer.valueOf(opaque(c.intValue()));
+            ColorStateList tint = view.getBackgroundTintList();
+            if (tint != null) {
+                int tintColor = tint.getDefaultColor();
+                if (isValidCircleBg(tintColor, fg, isDarkTheme)) {
+                    return Integer.valueOf(opaque(tintColor));
+                }
+            } else {
+                Integer c = extractSolidColor(view.getBackground());
+                if (c != null && isValidCircleBg(c.intValue(), fg, isDarkTheme)) {
+                    return Integer.valueOf(opaque(c.intValue()));
+                }
             }
         }
         if (view instanceof ViewGroup group) {
             int count = group.getChildCount();
             for (int i = 0; i < count; i++) {
-                Integer found = inspectMicCircleBackground(group.getChildAt(i), depth + 1);
+                Integer found = inspectMicCircleBackground(group.getChildAt(i), depth + 1, fg, isDarkTheme);
                 if (found != null) {
                     return found;
                 }
             }
         }
         return null;
+    }
+
+    private static Integer inspectMicCircleDiameter(View view, int depth) {
+        if (view == null || depth > 3) {
+            return null;
+        }
+        if (".background-icon.for-mic".equals(view.getTag())
+                && view.getWidth() > 0 && view.getHeight() > 0) {
+            return Integer.valueOf(Math.min(view.getWidth(), view.getHeight()));
+        }
+        if (view instanceof ViewGroup group) {
+            int count = group.getChildCount();
+            for (int i = 0; i < count; i++) {
+                Integer found = inspectMicCircleDiameter(group.getChildAt(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isValidCircleBg(int color, int fg, boolean isDarkTheme) {
+        if (Color.alpha(color) < 180) {
+            return false;
+        }
+        int c = opaque(color);
+        double lum = relativeLuminance(c);
+        if (isDarkTheme && lum > 0.35) {
+            return false;
+        }
+        if (!isDarkTheme && lum < 0.45) {
+            return false;
+        }
+        return contrastRatio(c, fg) >= 2.2;
     }
 
     private static Integer inspectRenderedForegroundColor(View view, int depth) {

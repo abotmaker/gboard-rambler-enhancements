@@ -1104,6 +1104,21 @@ public class RamblerPostDictationAndGesturesTest {
             // 1. resolveHeaderPillColor picks #121212 from .keyboard-header-area, ignoring #3D3F39.
             assertEquals(0xFF121212, RamblerWidgetThemeHelper.resolveHeaderPillColor(header, true));
 
+            // 1b. Untinted white oval (.background-icon.for-mic) falls back to dark #4E5256;
+            //     explicit dark tintList is honored.
+            android.view.View micBg = new android.view.View(themedContext);
+            micBg.setTag(".background-icon.for-mic");
+            android.graphics.drawable.GradientDrawable whiteOval =
+                    new android.graphics.drawable.GradientDrawable();
+            whiteOval.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            whiteOval.setColor(0xFFFFFFFF);
+            micBg.setBackground(whiteOval);
+            FrameLayout micAnchor = new FrameLayout(themedContext);
+            micAnchor.addView(micBg);
+            assertEquals(0xFF4E5256, RamblerWidgetThemeHelper.resolveCircleButtonBackgroundColor(micAnchor, true));
+            micBg.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF565D5D));
+            assertEquals(0xFF565D5D, RamblerWidgetThemeHelper.resolveCircleButtonBackgroundColor(micAnchor, true));
+
             int exact = android.view.View.MeasureSpec.EXACTLY;
             content.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
                     android.view.View.MeasureSpec.makeMeasureSpec(200, exact));
@@ -1155,24 +1170,50 @@ public class RamblerPostDictationAndGesturesTest {
             assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
             org.junit.Assert.assertNull(overlayRoot.findViewWithTag("rambler_pause_resume_bar"));
 
-            // 4. Collapsed widget layout mounts minimized Paused bar directly on widget with (⌃).
+            // 4. Collapsed widget layout mounts minimized Paused bar directly on WRAP_CONTENT widget
+            //    with explicit pixel bounds (never MATCH_PARENT) and forwards touch events to (⌃⌃).
             FrameLayout widgetFrame = new FrameLayout(themedContext);
             widgetFrame.setBackground(new android.graphics.drawable.ColorDrawable(0xFF121212));
-            content.addView(widgetFrame, new FrameLayout.LayoutParams(260, 48));
-            content.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
-                    android.view.View.MeasureSpec.makeMeasureSpec(200, exact));
-            content.layout(0, 0, 400, 200);
+            content.addView(widgetFrame, new FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            widgetFrame.measure(android.view.View.MeasureSpec.makeMeasureSpec(260, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(48, exact));
+            widgetFrame.layout(0, 0, 260, 48);
 
             RamblerPauseButton.onCollapsedWidgetLayout(widgetFrame);
             FrameLayout miniPausedBar = widgetFrame.findViewWithTag("rambler_pause_resume_bar");
             org.junit.Assert.assertNotNull(miniPausedBar);
             assertEquals(6, miniPausedBar.getChildCount());
+            android.view.ViewGroup.LayoutParams miniLp = miniPausedBar.getLayoutParams();
+            assertTrue("Minimized bar width must be explicit px, not MATCH_PARENT", miniLp.width > 0);
+            assertTrue("Minimized bar height must be explicit px, not MATCH_PARENT", miniLp.height > 0);
+            widgetFrame.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(1200, android.view.View.MeasureSpec.AT_MOST),
+                    android.view.View.MeasureSpec.makeMeasureSpec(2400, android.view.View.MeasureSpec.AT_MOST));
+            assertTrue("WRAP_CONTENT widget must not blow up to full screen height",
+                    widgetFrame.getMeasuredHeight() <= 72);
+            widgetFrame.layout(0, 0, widgetFrame.getMeasuredWidth(), widgetFrame.getMeasuredHeight());
+
             android.graphics.drawable.GradientDrawable miniPillBg =
                     (android.graphics.drawable.GradientDrawable) miniPausedBar.getChildAt(0).getBackground();
             assertEquals(0xFF121212, miniPillBg.getColor().getDefaultColor());
 
             android.view.View expandBtn = miniPausedBar.getChildAt(1);
-            assertTrue(expandBtn.performClick());
+            float tapX = expandBtn.getLeft() + expandBtn.getWidth() * 0.5f;
+            float tapY = expandBtn.getTop() + expandBtn.getHeight() * 0.5f;
+            android.view.MotionEvent down = android.view.MotionEvent.obtain(
+                    10, 10, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+            android.view.MotionEvent up = android.view.MotionEvent.obtain(
+                    10, 20, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+            try {
+                assertTrue(RamblerPauseButton.dispatchTouchEvent(widgetFrame, down));
+                assertTrue(RamblerPauseButton.dispatchTouchEvent(widgetFrame, up));
+            } finally {
+                down.recycle();
+                up.recycle();
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             assertEquals(Arrays.asList(Boolean.TRUE, Boolean.FALSE), toggleCalls);
             assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
         } finally {
