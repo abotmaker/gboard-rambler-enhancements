@@ -80,6 +80,8 @@ internal const val WIDGET_THEME_HELPER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerWidgetThemeHelper;"
 internal const val CLOSE_BUTTON_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerCloseButton;"
+internal const val PAUSE_BUTTON_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerPauseButton;"
 internal const val GITHUB_ISSUES_URL =
     "https://github.com/abotmaker/gboard-rambler-enhancements/issues"
 internal const val X_PROFILE_URL = "https://x.com/akhileshutup"
@@ -114,6 +116,7 @@ internal class RamblerPatchRunState {
     var learnedFixesTargets: LearnedFixesTargets? = null
     var accessPointTargets: AccessPointTargets? = null
     var spacebarTriggerTargets: SpacebarTriggerTargets? = null
+    var pauseResumeTargets: PauseResumeTargets? = null
     var voiceSettingsVisibilityTargets: VoiceSettingsVisibilityTargets? = null
     var appStartupTargets: AppStartupTargets? = null
     var writingToolsTargets: WritingToolsTargets? = null
@@ -295,6 +298,12 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                     spacebarTargets.softKeyboardDispatchTouchMethod?.implementation != null
                 ) RamblerDynamicResolver.resolveRamblerCloseButtonTargets(this) else null
                 closeButton?.let(::installRamblerCloseButtonHooks)
+                if (closeButton?.rightAnchorIdGetter != null) {
+                    state.pauseResumeTargets = RamblerDynamicResolver.resolvePauseResumeTargets(
+                        this,
+                        agenticForSpacebar.extensionClass,
+                    )
+                }
                 installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets, closeButton != null)
             }
         }
@@ -747,19 +756,36 @@ private fun installRamblerCloseButtonHooks(targets: RamblerCloseButtonTargets) {
         owner.methods.add(method)
     }
 
-    addHelper(update, 6, """
-        iget-object v0, p0, ${targets.rootField}
-        iget-object v1, p0, ${targets.waveformField}
-        invoke-virtual {p0}, ${targets.anchorIdGetter}
-        move-result v2
-        iget-object v3, p0, ${targets.stateField}
-        iget-object v4, p0, ${targets.cancelField}
-        invoke-static {v0, v1, v2, v3, v4}, $CLOSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;Ljava/lang/Runnable;)V
-        return-void
-    """)
+    if (targets.rightAnchorIdGetter != null) {
+        addHelper(update, 7, """
+            iget-object v0, p0, ${targets.rootField}
+            iget-object v1, p0, ${targets.waveformField}
+            invoke-virtual {p0}, ${targets.anchorIdGetter}
+            move-result v2
+            iget-object v3, p0, ${targets.stateField}
+            iget-object v4, p0, ${targets.cancelField}
+            invoke-static {v0, v1, v2, v3, v4}, $CLOSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;Ljava/lang/Runnable;)V
+            invoke-virtual {p0}, ${targets.rightAnchorIdGetter}
+            move-result v5
+            invoke-static {v0, v1, v5, v3}, $PAUSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;)V
+            return-void
+        """)
+    } else {
+        addHelper(update, 6, """
+            iget-object v0, p0, ${targets.rootField}
+            iget-object v1, p0, ${targets.waveformField}
+            invoke-virtual {p0}, ${targets.anchorIdGetter}
+            move-result v2
+            iget-object v3, p0, ${targets.stateField}
+            iget-object v4, p0, ${targets.cancelField}
+            invoke-static {v0, v1, v2, v3, v4}, $CLOSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;Ljava/lang/Runnable;)V
+            return-void
+        """)
+    }
     addHelper(clear, 2, """
         iget-object v0, p0, ${targets.rootField}
         invoke-static {v0}, $CLOSE_BUTTON_TYPE->clear(Landroid/view/ViewGroup;)V
+        invoke-static {v0}, $PAUSE_BUTTON_TYPE->clear(Landroid/view/ViewGroup;)V
         return-void
     """)
 
@@ -1170,6 +1196,26 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("SPACEBAR_LP_AGENTIC_CLASS", sp?.agenticClassName ?: "fhv")
     putStr("SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD", sp?.agenticUiManagerField ?: "c")
     putStr("SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD", sp?.uiManagerGetStateMethod ?: "h")
+
+    val pr = state.pauseResumeTargets
+    putBool("FEATURE_PAUSE_RESUME", pr != null)
+    if (pr != null) {
+        putStr("PAUSE_AGENTIC_HANDLER_FIELD", pr.agenticHandlerField)
+        putStr("PAUSE_HANDLER_GET_DATA_METHOD", pr.handlerGetDataMethod)
+        putStr("PAUSE_HANDLER_INNER_FIELD", pr.handlerInnerField)
+        putStr("PAUSE_HANDLER_INIT_METHOD", pr.handlerInitMethod)
+        putStr("PAUSE_PCM_ENUM_CLASS", pr.pcmEnumClass)
+        putStr("PAUSE_PCM_ENUM_FIELD", pr.pcmEnumField)
+        putStr("PAUSE_RETRY_PLAN_CLASS", pr.retryPlanClass)
+        putStr("PAUSE_RETRY_PLAN_EXEC_METHOD", pr.retryPlanExecMethod)
+        putStr("PAUSE_RETRY_TYPE_ENUM_CLASS", pr.retryTypeEnumClass)
+        putStr("PAUSE_RETRY_TYPE_ENUM_FIELD", pr.retryTypeEnumField)
+        putStr("PAUSE_ERROR_ENUM_CLASS", pr.errorEnumClass)
+        putStr("PAUSE_OPUS_FACTORY_CLASS", pr.opusFactoryClass)
+        putStr("PAUSE_OPUS_FACTORY_METHOD", pr.opusFactoryMethod)
+        putStr("PAUSE_OPUS_PROCESS_METHOD", pr.opusProcessMethod)
+        putStr("PAUSE_OPUS_FLUSH_METHOD", pr.opusFlushMethod)
+    }
 
     // StyledLayoutInflater CSS color lookup methods (resolved or 18.5.4 / 18.8.3 defaults)
     val wt = state.collapsedWidgetThemeTargets

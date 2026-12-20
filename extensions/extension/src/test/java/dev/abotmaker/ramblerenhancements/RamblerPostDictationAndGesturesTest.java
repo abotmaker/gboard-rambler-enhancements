@@ -548,6 +548,26 @@ public class RamblerPostDictationAndGesturesTest {
         assertFalse(RamblerPostDictationByok.hasPendingUndo());
     }
 
+    @Test
+    public void pauseResumeHelpersAndDefaultSettingWork() {
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_PAUSE_RESUME_ENABLED)
+                .commit();
+        assertFalse(RamblerEnhancementsSettings.readPauseResumeEnabled(context));
+        assertTrue(RamblerEnhancementsSettings.writePauseResumeEnabled(context, true));
+        assertTrue(RamblerEnhancementsSettings.readPauseResumeEnabled(context));
+
+        assertEquals("00:00", RamblerPauseResumeRuntime.formatDuration(0L));
+        assertEquals("00:14", RamblerPauseResumeRuntime.formatDuration(14_900L));
+        assertEquals("01:05", RamblerPauseResumeRuntime.formatDuration(65_000L));
+
+        byte[] merged = RamblerPauseResumeRuntime.concatenateSegments(
+                Arrays.asList(new byte[]{1, 2}, new byte[0], null, new byte[]{3, 4, 5}));
+        org.junit.Assert.assertArrayEquals(new byte[]{1, 2, 3, 4, 5}, merged);
+        assertEquals(0, RamblerPauseResumeRuntime.concatenateSegments(Collections.emptyList()).length);
+    }
+
     static final class FakeKeyData {
         final int code;
         final Object data;

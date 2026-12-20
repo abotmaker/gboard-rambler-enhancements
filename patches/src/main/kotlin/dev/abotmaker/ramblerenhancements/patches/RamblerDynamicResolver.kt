@@ -149,9 +149,28 @@ internal data class RamblerCloseButtonTargets(
     val stateField: FieldReference,
     val cancelField: FieldReference,
     val anchorIdGetter: MethodReference,
+    val rightAnchorIdGetter: MethodReference?,
     val bindMethod: MutableMethod,
     val unbindMethod: MutableMethod,
     val stateMethods: List<MutableMethod>,
+)
+
+internal data class PauseResumeTargets(
+    val agenticHandlerField: String,
+    val handlerGetDataMethod: String,
+    val handlerInnerField: String,
+    val handlerInitMethod: String,
+    val pcmEnumClass: String,
+    val pcmEnumField: String,
+    val retryPlanClass: String,
+    val retryPlanExecMethod: String,
+    val retryTypeEnumClass: String,
+    val retryTypeEnumField: String,
+    val errorEnumClass: String,
+    val opusFactoryClass: String,
+    val opusFactoryMethod: String,
+    val opusProcessMethod: String,
+    val opusFlushMethod: String,
 )
 
 internal data class CollapsedWidgetThemeTargets(
@@ -2837,12 +2856,161 @@ internal object RamblerDynamicResolver {
             anchorGetter.parameterTypes.isNotEmpty()
         ) return null
 
+        // The second findViewById in bind() resolves the right-side microphone / tick button (y()).
+        val rightLookup = bindInsns.drop(anchorLookup + 1).indexOfFirst {
+            val ref = (it as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.name == "findViewById" && ref.returnType == VIEW_TYPE
+        }.let { if (it >= 0) it + anchorLookup + 1 else -1 }
+        val rightAnchorGetter = if (rightLookup >= 2) {
+            ((bindInsns.getOrNull(rightLookup - 2) as? ReferenceInstruction)
+                ?.reference as? MethodReference)?.takeIf {
+                it.definingClass == controller.type &&
+                    it.returnType == "I" &&
+                    it.parameterTypes.isEmpty()
+            }
+        } else {
+            null
+        }
+
         val stateMethods = controller.methods.filter { method ->
             method.name != "<init>" && method.hasInstruction { it.writes(state) }
         }
         if (stateMethods.isEmpty()) return null
         return RamblerCloseButtonTargets(
-            controller, root, waveform, state, cancel, anchorGetter, bind, unbind, stateMethods,
+            controller, root, waveform, state, cancel, anchorGetter, rightAnchorGetter,
+            bind, unbind, stateMethods,
+        )
+    }
+
+    fun resolvePauseResumeTargets(
+        context: BytecodePatchContext,
+        agenticClass: ClassDef,
+    ): PauseResumeTargets? {
+        var handlerClass: ClassDef? = null
+        var retryPlanClass: ClassDef? = null
+        var opusFactoryClass: ClassDef? = null
+        var voiceHandlerClass: ClassDef? = null
+
+        context.classDefForEach { cls ->
+            if (cls.type.startsWith("Ldev/")) return@classDefForEach
+            if (handlerClass == null && cls.methods.any {
+                    it.containsString("getCachedData() [Lite] type: %s")
+                }
+            ) {
+                handlerClass = cls
+            }
+            if (retryPlanClass == null && cls.methods.any {
+                    it.containsString("Forcing offline fallback: networkConnected=%b")
+                }
+            ) {
+                retryPlanClass = cls
+            }
+            if (opusFactoryClass == null && cls.methods.any {
+                    it.containsString("ogg_opus_encoder")
+                }
+            ) {
+                opusFactoryClass = cls
+            }
+            if (voiceHandlerClass == null && cls.methods.any {
+                    it.containsString("retryBatchRecognition() [AD]")
+                }
+            ) {
+                voiceHandlerClass = cls
+            }
+        }
+
+        val hCls = handlerClass ?: return null
+        val pCls = retryPlanClass ?: return null
+        val oCls = opusFactoryClass ?: return null
+        val vhCls = voiceHandlerClass ?: return null
+
+        val agenticHandlerField = agenticClass.instanceFields
+            .singleOrNull { it.type == hCls.type }?.name ?: return null
+
+        val getDataMethod = hCls.methods.singleOrNull { m ->
+            m.parameterTypes.size == 1 &&
+                m.returnType == "[B" &&
+                m.containsString("getCachedData() [Lite] type: %s")
+        } ?: return null
+        val pcmEnumType = getDataMethod.parameterTypes[0].toString()
+        val pcmEnumClass = context.classDefByOrNull(pcmEnumType) ?: return null
+        // sme.b is the "PCM" enum constant (index 1, after "DEFAULT").
+        val pcmField = pcmEnumClass.staticFields
+            .firstOrNull { it.type == pcmEnumType && it.name == "b" }?.name
+            ?: pcmEnumClass.staticFields.filter { it.type == pcmEnumType }.getOrNull(1)?.name
+            ?: return null
+
+        val handlerInnerField = hCls.instanceFields
+            .firstOrNull { it.type == vhCls.type }?.name ?: return null
+        val handlerInitMethod = hCls.methods.firstOrNull { m ->
+            m.name != "<init>" &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == "V" &&
+                m.hasInstruction { insn ->
+                    insn.opcode == Opcode.NEW_INSTANCE &&
+                        (insn as? ReferenceInstruction)?.reference?.toString() == vhCls.type
+                }
+        }?.name ?: return null
+
+        val planCtor = pCls.methods.firstOrNull { m ->
+            m.name == "<init>" &&
+                m.parameterTypes.size == 5 &&
+                m.parameterTypes[0].toString() == agenticClass.type &&
+                m.parameterTypes[1].toString() == "[B" &&
+                m.parameterTypes[4].toString() == "I"
+        } ?: return null
+        val retryTypeEnumType = planCtor.parameterTypes[2].toString()
+        val errorEnumType = planCtor.parameterTypes[3].toString()
+        val retryTypeClass = context.classDefByOrNull(retryTypeEnumType) ?: return null
+        val retryTypeField = retryTypeClass.staticFields
+            .firstOrNull { it.type == retryTypeEnumType && it.name == "a" }?.name
+            ?: retryTypeClass.staticFields.firstOrNull { it.type == retryTypeEnumType }?.name
+            ?: return null
+        val errorEnumClass = context.classDefByOrNull(errorEnumType) ?: return null
+        if (errorEnumClass.staticFields.none { it.name == "NONE" && it.type == errorEnumType }) {
+            return null
+        }
+
+        val planExecMethod = pCls.methods.firstOrNull { m ->
+            m.parameterTypes.size == 2 &&
+                m.parameterTypes[0].toString() == hCls.type &&
+                m.returnType == "V"
+        }?.name ?: return null
+
+        val opusClassType = "Lcom/google/audio/hearing/common/OggOpusEncoder;"
+        val opusClass = context.classDefByOrNull(opusClassType) ?: return null
+        val opusFactoryMethod = oCls.methods.firstOrNull { m ->
+            AccessFlags.STATIC.isSet(m.accessFlags) &&
+                m.parameterTypes.map(CharSequence::toString) == listOf(CONTEXT_TYPE, "I") &&
+                m.returnType == opusClassType
+        }?.name ?: return null
+        val opusProcessMethod = opusClass.methods.firstOrNull { m ->
+            m.parameterTypes.map(CharSequence::toString) == listOf("[B", "I", "I") &&
+                m.returnType == "[B"
+        }?.name ?: return null
+        val opusFlushMethod = opusClass.methods.firstOrNull { m ->
+            m.name != "<init>" &&
+                m.parameterTypes.isEmpty() &&
+                m.returnType == "[B" &&
+                !AccessFlags.NATIVE.isSet(m.accessFlags)
+        }?.name ?: return null
+
+        return PauseResumeTargets(
+            agenticHandlerField = agenticHandlerField,
+            handlerGetDataMethod = getDataMethod.name,
+            handlerInnerField = handlerInnerField,
+            handlerInitMethod = handlerInitMethod,
+            pcmEnumClass = descriptorToJavaName(pcmEnumType),
+            pcmEnumField = pcmField,
+            retryPlanClass = descriptorToJavaName(pCls.type),
+            retryPlanExecMethod = planExecMethod,
+            retryTypeEnumClass = descriptorToJavaName(retryTypeEnumType),
+            retryTypeEnumField = retryTypeField,
+            errorEnumClass = descriptorToJavaName(errorEnumType),
+            opusFactoryClass = descriptorToJavaName(oCls.type),
+            opusFactoryMethod = opusFactoryMethod,
+            opusProcessMethod = opusProcessMethod,
+            opusFlushMethod = opusFlushMethod,
         )
     }
 

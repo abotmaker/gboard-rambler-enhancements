@@ -2756,6 +2756,17 @@ public final class RamblerEnhancementsActivity extends Activity {
         gesturesRow.setVisibility(spacebarEnabled ? View.VISIBLE : View.GONE);
         spacebarGesturesRowRef[0] = gesturesRow;
 
+        if (RamblerDynamicConfig.FEATURE_PAUSE_RESUME) {
+            addGroupToggleRow(
+                    quickGroup,
+                    "pause_resume_dictation",
+                    RamblerText.get(this, R.string.rambler_beh_pause_resume_title),
+                    RamblerText.get(this, R.string.rambler_ci_badge_experimental),
+                    RamblerText.get(this, R.string.rambler_beh_pause_resume_summary),
+                    RamblerEnhancementsSettings.readPauseResumeEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writePauseResumeEnabled(this, checked));
+        }
+
         addGroupToParent(contentContainer, quickGroup);
     }
 

@@ -106,6 +106,16 @@ public final class RamblerSpacebarTrigger {
         clock = testClock == null ? SYSTEM_CLOCK : testClock;
     }
 
+    static Object activeAgenticOrNull() {
+        WeakReference<Object> ref = agenticExtensionRef;
+        return ref == null ? null : ref.get();
+    }
+
+    static boolean abortActiveAgentic() {
+        Object agentic = activeAgenticOrNull();
+        return agentic != null && invokeAbortOrStop(agentic);
+    }
+
     public static void resetForTesting() {
         clock = SYSTEM_CLOCK;
         agenticExtensionRef = null;

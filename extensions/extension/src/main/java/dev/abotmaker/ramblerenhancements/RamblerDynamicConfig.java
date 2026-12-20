@@ -21,6 +21,7 @@ public final class RamblerDynamicConfig {
     public static boolean FEATURE_MINIMIZE_KEYBOARD_BUTTON = false;
     public static boolean FEATURE_ROTATION_GRACE = false;
     public static boolean FEATURE_WRITING_TOOLS = false;
+    public static boolean FEATURE_PAUSE_RESUME = false;
 
     // Flag class (oki in Gboard 18.5.4, adfs in 18.8.0, omn in 18.8.3)
     public static String FLAG_NAME_FIELD = "a";
@@ -160,6 +161,23 @@ public final class RamblerDynamicConfig {
     public static String WRITING_TOOLS_BYOK_BUILDER_BUILD_METHOD = "a";
     public static String WRITING_TOOLS_BYOK_LIST_CLASS = "wyx";
     public static String WRITING_TOOLS_BYOK_LIST_OF_METHOD = "q";
+
+    // Experimental Pause & Resume (Hybrid B PCM -> OggOpus -> SingleRecognizerRetryPlan) bindings
+    public static String PAUSE_AGENTIC_HANDLER_FIELD = "g";
+    public static String PAUSE_HANDLER_GET_DATA_METHOD = "f";
+    public static String PAUSE_HANDLER_INNER_FIELD = "e";
+    public static String PAUSE_HANDLER_INIT_METHOD = "c";
+    public static String PAUSE_PCM_ENUM_CLASS = "sme";
+    public static String PAUSE_PCM_ENUM_FIELD = "b";
+    public static String PAUSE_RETRY_PLAN_CLASS = "fit";
+    public static String PAUSE_RETRY_PLAN_EXEC_METHOD = "a";
+    public static String PAUSE_RETRY_TYPE_ENUM_CLASS = "fib";
+    public static String PAUSE_RETRY_TYPE_ENUM_FIELD = "a";
+    public static String PAUSE_ERROR_ENUM_CLASS = "kts";
+    public static String PAUSE_OPUS_FACTORY_CLASS = "snb";
+    public static String PAUSE_OPUS_FACTORY_METHOD = "b";
+    public static String PAUSE_OPUS_PROCESS_METHOD = "b";
+    public static String PAUSE_OPUS_FLUSH_METHOD = "a";
 
     private RamblerDynamicConfig() {
     }

@@ -81,6 +81,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_spacebar_long_press_mode";
     public static final String PREF_KEY_SPACEBAR_GESTURES_ENABLED =
             "pref_rambler_spacebar_gestures_enabled";
+    public static final String PREF_KEY_PAUSE_RESUME_ENABLED =
+            "pref_rambler_pause_resume_enabled";
     public static final String PREF_KEY_VOICE_TRANSLATE_ENABLED =
             "pref_rambler_voice_translate_enabled";
     public static final String PREF_KEY_VOICE_TRANSLATE_DEFAULT_LANG =
@@ -161,6 +163,7 @@ public final class RamblerEnhancementsSettings {
     public static final String SPACEBAR_MODE_TOGGLE = "toggle";
     public static final String DEFAULT_SPACEBAR_LONG_PRESS_MODE = SPACEBAR_MODE_HYBRID;
     public static final boolean DEFAULT_SPACEBAR_GESTURES_ENABLED = true;
+    public static final boolean DEFAULT_PAUSE_RESUME_ENABLED = false;
     public static final boolean DEFAULT_VOICE_TRANSLATE_ENABLED = false;
     public static final String DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG = "";
     public static final boolean DEFAULT_BYOK_APPLY_APP_RULES = true;
@@ -539,6 +542,13 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_SPACEBAR_GESTURES_ENABLED);
     }
 
+    public static boolean readPauseResumeEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_PAUSE_RESUME_ENABLED,
+                DEFAULT_PAUSE_RESUME_ENABLED);
+    }
+
     public static boolean readVoiceTranslateEnabled(Context context) {
         return readDedicatedBoolean(
                 context,
@@ -895,6 +905,10 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeSpacebarGesturesEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_SPACEBAR_GESTURES_ENABLED, enabled);
+    }
+
+    public static boolean writePauseResumeEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_PAUSE_RESUME_ENABLED, enabled);
     }
 
     public static boolean writeVoiceTranslateEnabled(Context context, boolean enabled) {
