@@ -287,6 +287,10 @@
         <item quantity="one">%1$d app: %2$s</item>
         <item quantity="other">%1$d apps: %2$s</item>
     </plurals>
+    <plurals name="rambler_count_app">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
 
     <!-- Productivity dialogs (Snippets, Find & Replace, History, Duration, Words, Learned Fixes) -->
     <string name="rambler_prod_snippet_title_add">Add voice snippet</string>

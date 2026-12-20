@@ -955,7 +955,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 this,
                                 R.string.rambler_hub_prod_part_autosearch_apps,
                                 RamblerText.quantity(
-                                        this, R.plurals.rambler_apps_count_list, autoSearchAppCount))
+                                        this, R.plurals.rambler_count_app, autoSearchAppCount))
                         : RamblerText.get(this, R.string.rambler_hub_prod_part_autosearch_off);
                 String autoLearnPart = autoLearnOn
                         ? (learnedActiveCount > 0
@@ -2267,7 +2267,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     null,
                     rule.displayName(this),
                     summaryBuilder.toString(),
-                    RamblerText.quantity(this, R.plurals.rambler_apps_count_list, rule.packages.size()),
+                    RamblerText.quantity(this, R.plurals.rambler_count_app, rule.packages.size()),
                     true,
                     () -> withInstalledApps((apps, map) -> RamblerAppRuleDialogs.showRuleEditorDialog(
                             this,
@@ -2388,7 +2388,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 disabledApps.isEmpty()
                         ? RamblerText.get(this, R.string.rambler_ci_row_disabled_summary)
                         : RamblerCustomInstructionRules.formatPackageList(this, disabledApps, labels, 5),
-                RamblerText.quantity(this, R.plurals.rambler_apps_count_list, disabledApps.size()),
+                RamblerText.quantity(this, R.plurals.rambler_count_app, disabledApps.size()),
                 true,
                 () -> withInstalledApps((apps, map) -> RamblerAppRuleDialogs.showAppPickerDialog(
                         this,
@@ -3084,7 +3084,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                             this, appsNow, packageLabelCache, 4));
             autoSearchAppsRowRef[0].badgeView.setText(appsNow.isEmpty()
                     ? RamblerText.get(this, R.string.rambler_prod_auto_search_badge_select)
-                    : RamblerText.quantity(this, R.plurals.rambler_apps_count_list, appsNow.size()));
+                    : RamblerText.quantity(this, R.plurals.rambler_count_app, appsNow.size()));
             RamblerUiKit.updateGroupCorners(this, searchBarsGroup);
         };
         Runnable openAutoSearchAppPicker = () -> withInstalledApps((apps, map) ->
@@ -3125,7 +3125,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                         this, autoSearchApps, packageLabelCache, 4);
         String appsBadge = autoSearchApps.isEmpty()
                 ? RamblerText.get(this, R.string.rambler_prod_auto_search_badge_select)
-                : RamblerText.quantity(this, R.plurals.rambler_apps_count_list, autoSearchApps.size());
+                : RamblerText.quantity(this, R.plurals.rambler_count_app, autoSearchApps.size());
         autoSearchAppsRowRef[0] = addGroupRow(
                 searchBarsGroup,
                 null,
