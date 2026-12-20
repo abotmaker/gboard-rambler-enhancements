@@ -1,5 +1,5 @@
 {
-  "version": "3.0.2",
+  "version": "3.1.0-dev.1",
   "patches": [
     {
       "name": "Rambler AI Write \u0026 Saved Prompts",
@@ -83,7 +83,7 @@
     },
     {
       "name": "Rambler Productivity Tools",
-      "description": "Long-press Spacebar trigger, opt-in Dictation Sounds (5 styles) \u0026 Haptics, Auto-Learn (Beta), Smart Search Bars, Toolbar button, Voice Send/Search, Snippets, Find \u0026 Replace, Stats \u0026 History (1-Tap Fix \u0026 Learn), Auto Retry, Longer Sessions \u0026 JSON Backup.",
+      "description": "Spacebar trigger \u0026 swipe gestures, AI post-processing (Translation \u0026 Custom Prompts), Dictation Sounds \u0026 Haptics, Auto-Learn, Smart Search Bars, Voice Send/Search, Snippets, Find \u0026 Replace, Stats \u0026 History, Auto Retry, Longer Sessions \u0026 Backup.",
       "use": true,
       "dependencies": [],
       "compatiblePackages": {

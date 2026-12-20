@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.1.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.2...v3.1.0-dev.1) (2026-12-20)
+
+### ✨ New Features
+
+* **Gboard - Spacebar swipe gestures:** Hold Spacebar to blur the keyboard and slide left to Cancel or up to Lock hands-free (on by default)
+* **Gboard - AI post-processing:** New hub screen to run BYOK translation or custom prompts right after dictation (opt-in)
+* **Gboard - Voice translation:** Auto-translate dictations globally or per app with tone options and optional bilingual output
+* **Gboard - Custom prompts:** Run saved instructions automatically per app or via spoken triggers, with starter prompts included
+* **Gboard - App rules in AI post-processing:** Optionally forward per-app tone, casing, and punctuation rules while preserving the target language
+* **Gboard - Russian & Ukrainian translations:** Sync all 103 new settings strings and Slavic plural forms
+
+### 🐛 Bug Fixes
+
+* **Gboard - App count badges:** Fix literal `%1$d apps: %2$s` placeholders shown on 5 settings badges
+* **Gboard - AI post-processing:** Prevent same-field keyboard reloads from cancelling in-flight requests and relax trailing-space matching
+* **Gboard - Custom Instructions:** Remove the unreliable experimental "Prefer native Indic script" toggle in favor of AI post-processing
+
 ## [3.0.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.1...v3.0.2) (2026-12-18)
 
 ### ✨ New Features

@@ -218,7 +218,7 @@ val ramblerAppContextPatch = bytecodePatch(
 @Suppress("unused")
 val ramblerProductivityToolsPatch = bytecodePatch(
     name = "Rambler Productivity Tools",
-    description = "Long-press Spacebar trigger, opt-in Dictation Sounds (5 styles) & Haptics, Auto-Learn (Beta), Smart Search Bars, Toolbar button, Voice Send/Search, Snippets, Find & Replace, Stats & History (1-Tap Fix & Learn), Auto Retry, Longer Sessions & JSON Backup.",
+    description = "Spacebar trigger & swipe gestures, AI post-processing (Translation & Custom Prompts), Dictation Sounds & Haptics, Auto-Learn, Smart Search Bars, Voice Send/Search, Snippets, Find & Replace, Stats & History, Auto Retry, Longer Sessions & Backup.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
