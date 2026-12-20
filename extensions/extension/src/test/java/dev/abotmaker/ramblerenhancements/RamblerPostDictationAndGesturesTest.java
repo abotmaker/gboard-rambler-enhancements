@@ -22,6 +22,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -59,6 +60,8 @@ public class RamblerPostDictationAndGesturesTest {
     public void tearDown() {
         RamblerSpacebarTrigger.resetForTesting();
         RamblerPauseResumeRuntime.resetForTesting();
+        RamblerDictationHaptics.setObserverForTesting(null);
+        RamblerDictationStats.clearForTesting();
         RamblerPostDictationByok.clearForTesting();
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
     }
@@ -819,6 +822,69 @@ public class RamblerPostDictationAndGesturesTest {
             RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = prevUiState;
             RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevFeature;
         }
+    }
+
+    @Test
+    public void pauseResumeHapticsAreDeduplicatedAndSuppressFalseError() {
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerDictationStats.clearForTesting();
+        RamblerEnhancementsSettings.writeDictationHapticsEnabled(context, true);
+
+        List<RamblerDictationHaptics.Cue> cues = new ArrayList<>();
+        RamblerDictationHaptics.setObserverForTesting(cues::add);
+        RamblerDictationStats.setDelayedSchedulerForTesting(
+                new RamblerDictationStats.DelayedScheduler() {
+                    @Override
+                    public void schedule(Runnable action, long delayMs) {
+                        action.run();
+                    }
+
+                    @Override
+                    public void cancelAll() {
+                    }
+                });
+
+        RamblerRotationRuntime.Host host = new RamblerRotationRuntime.Host() {
+            @Override
+            public Enum<?> ramblerRotationUiState() {
+                return FakeUiState.LISTENING;
+            }
+
+            @Override
+            public boolean ramblerRotationStop() {
+                return true;
+            }
+
+            @Override
+            public void ramblerRotationFinish(boolean delayed) {
+            }
+
+            @Override
+            public String ramblerRotationText(Object result) {
+                return result == null ? null : result.toString();
+            }
+
+            @Override
+            public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+            }
+        };
+
+        RamblerDictationStats.onVoiceStart();
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        RamblerDictationStats.onListeningStop();
+        assertTrue(RamblerRotationRuntime.onVoiceText(host, "Buffered segment.", null, null));
+        RamblerDictationStats.onVoiceStop();
+
+        assertEquals(
+                Arrays.asList(
+                        RamblerDictationHaptics.Cue.START,
+                        RamblerDictationHaptics.Cue.PAUSE),
+                cues);
+
+        RamblerEnhancementsSettings.writeDictationHapticsEnabled(context, false);
+        RamblerDictationHaptics.playPauseCue(context);
+        RamblerDictationHaptics.playDetentCue(context);
+        assertEquals(2, cues.size());
     }
 
     static final class FakeKeyData {

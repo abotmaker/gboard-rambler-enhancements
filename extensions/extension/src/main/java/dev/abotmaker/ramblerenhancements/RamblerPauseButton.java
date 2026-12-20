@@ -14,7 +14,6 @@ import android.os.Looper;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -146,10 +145,6 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         setFocusable(true);
         setVisibility(INVISIBLE);
         setOnClickListener(view -> {
-            try {
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-            } catch (Throwable ignored) {
-            }
             Context clickCtx = getContext();
             BarGeometry geom = captureGeometry(root, rightAnchor, waveform, this);
             lastAnchorRootRef = new WeakReference<ViewGroup>(root);
@@ -548,7 +543,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         View cancelBtn = new GlyphButtonView(uiCtx, GlyphButtonView.GLYPH_CANCEL, neutralFg, 0, ripple, d);
         cancelBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_close_cancel_dictation));
         cancelBtn.setOnClickListener(v -> {
-            haptic(v);
+            RamblerDictationHaptics.playCue(uiCtx, RamblerDictationHaptics.Cue.CANCEL);
             RamblerPauseResumeRuntime.cancelAndDiscard();
             dismissPausedBarOnMain();
         });
@@ -566,7 +561,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         View doneBtn = new GlyphButtonView(uiCtx, GlyphButtonView.GLYPH_DONE, neutralFg, circleBg, ripple, d);
         doneBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_pause_done_cd));
         doneBtn.setOnClickListener(v -> {
-            haptic(v);
+            RamblerDictationHaptics.playCue(uiCtx, RamblerDictationHaptics.Cue.STOP);
             RamblerPauseResumeRuntime.finishAndCommit(uiCtx);
         });
         FrameLayout.LayoutParams doneLp = new FrameLayout.LayoutParams(rightBtnW, rightBtnH, Gravity.TOP | Gravity.LEFT);
@@ -578,10 +573,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         int pauseLeft = geom != null ? geom.pauseLeft : Math.max(0, rightBtnLeft - touchPx);
         View resumeBtn = new GlyphButtonView(uiCtx, GlyphButtonView.GLYPH_PLAY, neutralFg, 0, ripple, d);
         resumeBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_pause_resume_cd));
-        resumeBtn.setOnClickListener(v -> {
-            haptic(v);
-            RamblerPauseResumeRuntime.resumeLiveSession(uiCtx);
-        });
+        resumeBtn.setOnClickListener(v -> RamblerPauseResumeRuntime.resumeLiveSession(uiCtx));
         FrameLayout.LayoutParams resumeLp = new FrameLayout.LayoutParams(touchPx, touchPx, Gravity.TOP | Gravity.LEFT);
         resumeLp.leftMargin = pauseLeft;
         resumeLp.topMargin = Math.max(0, (barH - touchPx) / 2);
@@ -667,13 +659,6 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 host.removeView(bar);
             } catch (Throwable ignored) {
             }
-        }
-    }
-
-    private static void haptic(View v) {
-        try {
-            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        } catch (Throwable ignored) {
         }
     }
 

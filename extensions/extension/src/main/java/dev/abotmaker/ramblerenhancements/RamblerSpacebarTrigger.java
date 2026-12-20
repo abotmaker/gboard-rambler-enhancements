@@ -375,7 +375,10 @@ public final class RamblerSpacebarTrigger {
                 RamblerPauseResumeRuntime.cancelAndDiscard();
                 Object agentic = resolveAgenticExtension(ctx);
                 if (agentic != null && invokeIsActive(agentic)) {
-                    RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.CANCEL);
+                    String abortMethod = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_ABORT_METHOD;
+                    if (abortMethod == null || abortMethod.isEmpty()) {
+                        RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.CANCEL);
+                    }
                     invokeAbortOrStop(agentic);
                 }
                 return true;
@@ -390,7 +393,6 @@ public final class RamblerSpacebarTrigger {
 
             if (gesturesEnabled && armedAtRelease == RamblerSpacebarGestureOverlay.ARMED_PAUSE) {
                 dismissOverlayConfirmed();
-                RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.STOP);
                 RamblerPauseButton.triggerPauseFromGesture(ctx);
                 return true;
             }
@@ -489,11 +491,8 @@ public final class RamblerSpacebarTrigger {
                 leftDist, upDist, rightDist, cancelThreshold, lockThreshold, cancelThreshold);
         if (newArmed != gestureArmedState) {
             gestureArmedState = newArmed;
-            if (newArmed == RamblerSpacebarGestureOverlay.ARMED_CANCEL) {
-                RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.CANCEL);
-            } else if (newArmed == RamblerSpacebarGestureOverlay.ARMED_LOCK
-                    || newArmed == RamblerSpacebarGestureOverlay.ARMED_PAUSE) {
-                RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.STOP);
+            if (newArmed != RamblerSpacebarGestureOverlay.ARMED_NONE) {
+                RamblerDictationHaptics.playDetentCue(ctx);
             }
         }
 

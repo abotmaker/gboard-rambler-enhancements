@@ -133,6 +133,15 @@ final class RamblerPauseResumeRuntime {
         return s == State.PAUSING_SEGMENT || s == State.PAUSED || s == State.RESUMED_LISTENING;
     }
 
+    static boolean isPausingSegment() {
+        return state == State.PAUSING_SEGMENT;
+    }
+
+    static boolean isPausedOrPausing() {
+        State s = state;
+        return s == State.PAUSING_SEGMENT || s == State.PAUSED;
+    }
+
     static boolean hasPendingJoinSegments() {
         if (pendingOverrideSegments != null) {
             return true;
@@ -259,6 +268,7 @@ final class RamblerPauseResumeRuntime {
         }
 
         scheduleCaptureTimeout();
+        RamblerDictationHaptics.playPauseCue(context);
         logInfo("pausing live segment: elapsedMs=" + elapsed);
         notifyListener(State.PAUSING_SEGMENT, elapsed, false);
         return true;

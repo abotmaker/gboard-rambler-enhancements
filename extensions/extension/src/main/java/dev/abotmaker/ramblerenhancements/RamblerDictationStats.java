@@ -315,7 +315,7 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onListeningStop stats hook failed", throwable);
         }
-        if (shouldPlayStopCue) {
+        if (shouldPlayStopCue && !RamblerPauseResumeRuntime.isPausingSegment()) {
             RamblerDictationHaptics.playListeningCue(false);
         }
     }
@@ -421,6 +421,15 @@ public final class RamblerDictationStats {
      */
     public static void onVoiceStop() {
         RamblerPauseResumeRuntime.onVoiceStop();
+        if (RamblerPauseResumeRuntime.isPausedOrPausing()) {
+            synchronized (STATS_LOCK) {
+                listeningCueActive = false;
+                sessionActive = false;
+                sessionOutcomeSignaled = true;
+            }
+            delayedScheduler.cancelAll();
+            return;
+        }
         final long expectedGeneration;
         try {
             synchronized (STATS_LOCK) {
@@ -439,7 +448,8 @@ public final class RamblerDictationStats {
                             && sessionActive
                             && !sessionCommitted
                             && !sessionOutcomeSignaled
-                            && !pendingAutoRetry) {
+                            && !pendingAutoRetry
+                            && !RamblerPauseResumeRuntime.isPausedOrPausing()) {
                         listeningCueActive = false;
                         sessionActive = false;
                         sessionOutcomeSignaled = true;
