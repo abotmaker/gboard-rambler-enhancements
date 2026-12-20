@@ -121,6 +121,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context));
             behavior.put("byokApplyAppRules",
                     RamblerEnhancementsSettings.readByokApplyAppRulesEnabled(context));
+            behavior.put("customPostPromptsEnabled",
+                    RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
             behavior.put("dynamicTemplatesEnabled",
                     RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
             behavior.put("preferNativeIndicScript",
@@ -198,6 +200,9 @@ public final class RamblerBackupManager {
             root.put("translationRules", new JSONArray(
                     RamblerPostDictationByok.serializeTranslationRulesJson(
                             RamblerPostDictationByok.readTranslationRules(context))));
+            root.put("customPrompts", new JSONArray(
+                    RamblerPostDictationByok.serializeCustomPromptsJson(
+                            RamblerPostDictationByok.readCustomPrompts(context))));
             root.put("dynamicTemplates", new JSONArray(
                     RamblerPostDictationByok.serializeTemplatesJson(
                             RamblerPostDictationByok.readTemplates(context))));
@@ -437,6 +442,13 @@ public final class RamblerBackupManager {
                                     "byokApplyAppRules",
                                     RamblerEnhancementsSettings.DEFAULT_BYOK_APPLY_APP_RULES));
                 }
+                if (behavior.has("customPostPromptsEnabled")) {
+                    RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "customPostPromptsEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_CUSTOM_POST_PROMPTS_ENABLED));
+                }
                 if (behavior.has("dynamicTemplatesEnabled")) {
                     RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(
                             context,
@@ -628,6 +640,14 @@ public final class RamblerBackupManager {
                         context,
                         RamblerPostDictationByok.parseTranslationRulesJson(
                                 translationRulesArr.toString()));
+                restoredSections++;
+            }
+            JSONArray customPromptsArr = root.optJSONArray("customPrompts");
+            if (customPromptsArr != null) {
+                RamblerPostDictationByok.writeCustomPrompts(
+                        context,
+                        RamblerPostDictationByok.parseCustomPromptsJson(
+                                customPromptsArr.toString()));
                 restoredSections++;
             }
             JSONArray templatesArr = root.optJSONArray("dynamicTemplates");

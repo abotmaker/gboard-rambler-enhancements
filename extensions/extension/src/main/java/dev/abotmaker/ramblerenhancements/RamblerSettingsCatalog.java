@@ -497,17 +497,19 @@ final class RamblerSettingsCatalog {
                     "macros templates email link calendar shortcut expansion",
                     RamblerUiKit.IconType.PRODUCTIVITY));
             items.add(new SettingSearchItem(
-                    "voice_translate", null, sec, secLabel,
+                    "voice_translate", null, RamblerEnhancementsActivity.SECTION_POST_AI,
+                    RamblerText.get(context, R.string.rambler_section_post_ai),
                     RamblerText.get(context, R.string.rambler_pd_translate_enable_title),
                     RamblerText.get(context, R.string.rambler_cat_translate_summary),
-                    "translate language hindi english whatsapp bilingual byok",
-                    RamblerUiKit.IconType.PRODUCTIVITY));
+                    "translate language hindi english french spanish bilingual ai post",
+                    RamblerUiKit.IconType.AI_REWRITE));
             items.add(new SettingSearchItem(
-                    "dynamic_templates", null, sec, secLabel,
-                    RamblerText.get(context, R.string.rambler_pd_templates_enable_title),
+                    "custom_post_prompts", null, RamblerEnhancementsActivity.SECTION_POST_AI,
+                    RamblerText.get(context, R.string.rambler_section_post_ai),
+                    RamblerText.get(context, R.string.rambler_pd_cp_enable_title),
                     RamblerText.get(context, R.string.rambler_cat_templates_summary),
-                    "template placeholder meeting summary standup bug report byok",
-                    RamblerUiKit.IconType.PRODUCTIVITY));
+                    "custom prompt post ai rewrite bullet points email meeting summary trigger",
+                    RamblerUiKit.IconType.AI_REWRITE));
             items.add(new SettingSearchItem(
                     "auto_learn", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_prod_autolearn_title),

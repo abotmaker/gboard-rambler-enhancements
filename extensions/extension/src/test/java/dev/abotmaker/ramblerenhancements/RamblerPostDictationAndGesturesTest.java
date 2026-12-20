@@ -366,6 +366,59 @@ public class RamblerPostDictationAndGesturesTest {
     }
 
     @Test
+    public void customPromptsRespectPriorityAndCombineWithTranslation() {
+        List<RamblerPostDictationByok.CustomPrompt> prompts = Arrays.asList(
+                new RamblerPostDictationByok.CustomPrompt(
+                        "global", "Shorten", "Shorten slightly", "", Collections.emptyList(), true),
+                new RamblerPostDictationByok.CustomPrompt(
+                        "slack", "Slack bullets", "Format as Slack bullets", "", Collections.singletonList("com.slack"), true),
+                new RamblerPostDictationByok.CustomPrompt(
+                        "email", "Polite email", "Rewrite as polite email", "email", Collections.emptyList(), true));
+
+        // 1. Trigger beats app-scoped always-on.
+        RamblerPostDictationByok.MatchedCustomPrompt triggered =
+                RamblerPostDictationByok.matchCustomPrompt("Email: tell Sarah thanks for the update", "com.slack", prompts);
+        assertNotNull(triggered);
+        assertEquals("email", triggered.customPrompt.id);
+        assertEquals("tell Sarah thanks for the update", triggered.spokenBody);
+
+        // 2. App-scoped always-on beats global always-on.
+        RamblerPostDictationByok.MatchedCustomPrompt scoped =
+                RamblerPostDictationByok.matchCustomPrompt("shipped the fix today", "com.slack", prompts);
+        assertNotNull(scoped);
+        assertEquals("slack", scoped.customPrompt.id);
+
+        // 3. Global always-on fallback.
+        RamblerPostDictationByok.MatchedCustomPrompt fallback =
+                RamblerPostDictationByok.matchCustomPrompt("shipped the fix today", "com.other", prompts);
+        assertNotNull(fallback);
+        assertEquals("global", fallback.customPrompt.id);
+
+        // 4. Combined prompt + translation produces ONE task with both instructions.
+        RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(context, true);
+        RamblerPostDictationByok.writeCustomPrompts(context, prompts);
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");
+
+        RamblerPostDictationByok.Task task =
+                RamblerPostDictationByok.planTask(context, "shipped the fix today", "com.slack");
+        assertNotNull(task);
+        assertEquals(RamblerPostDictationByok.Task.KIND_CUSTOM_PROMPT, task.kind);
+        assertTrue(task.systemPrompt.contains("Format as Slack bullets"));
+        assertTrue(task.systemPrompt.contains("write the final result in French"));
+
+        // 5. Backup round-trip includes customPrompts & toggle.
+        String backup = RamblerBackupManager.exportJson(context);
+        assertTrue(backup.contains("\"customPostPromptsEnabled\": true"));
+        assertTrue(backup.contains("\"customPrompts\""));
+        RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(context, false);
+        RamblerPostDictationByok.writeCustomPrompts(context, Collections.emptyList());
+        assertTrue(RamblerBackupManager.importJson(context, backup).success);
+        assertTrue(RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
+        assertEquals(3, RamblerPostDictationByok.readCustomPrompts(context).size());
+    }
+
+    @Test
     public void backupRoundTripsTranslationRulesAndTemplatesWithoutSecrets() {
         RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
         RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");

@@ -31,6 +31,10 @@ final class RamblerPostDictationDialogs {
         void accept(RamblerPostDictationByok.DynamicTemplate template);
     }
 
+    interface CustomPromptConsumer {
+        void accept(RamblerPostDictationByok.CustomPrompt prompt);
+    }
+
     private static final String[] STYLE_VALUES = {
             RamblerPostDictationByok.STYLE_NATURAL,
             RamblerPostDictationByok.STYLE_CASUAL,
@@ -211,6 +215,140 @@ final class RamblerPostDictationDialogs {
                             bilingualCheck.isChecked(),
                             enabledCheck.isChecked());
             onSave.accept(rule);
+            dialog.dismiss();
+        }));
+        dialog.show();
+    }
+
+    static void showCustomPromptEditorDialog(
+            Activity activity,
+            RamblerPostDictationByok.CustomPrompt existing,
+            List<RamblerCustomInstructionRules.AppEntry> installedApps,
+            Map<String, String> labels,
+            CustomPromptConsumer onSave,
+            Runnable onDelete) {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
+        boolean isEdit = existing != null;
+
+        final List<String> selectedPackages = new ArrayList<String>();
+        if (isEdit) {
+            selectedPackages.addAll(existing.packages);
+        }
+
+        LinearLayout form = new LinearLayout(activity);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 4));
+
+        form.addView(fieldLabel(activity, pal,
+                RamblerText.get(activity, R.string.rambler_pd_cp_name_label)));
+        EditText nameInput = new EditText(activity);
+        nameInput.setHint(RamblerText.get(activity, R.string.rambler_pd_cp_name_hint));
+        nameInput.setSingleLine(true);
+        if (isEdit) {
+            nameInput.setText(existing.name);
+        }
+        form.addView(nameInput, matchWrap());
+
+        form.addView(fieldLabel(activity, pal,
+                RamblerText.get(activity, R.string.rambler_pd_cp_prompt_label)));
+        EditText promptInput = new EditText(activity);
+        promptInput.setHint(RamblerText.get(activity, R.string.rambler_pd_cp_prompt_hint));
+        promptInput.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        promptInput.setMinLines(4);
+        promptInput.setGravity(Gravity.TOP | Gravity.START);
+        if (isEdit) {
+            promptInput.setText(existing.prompt);
+        }
+        form.addView(promptInput, matchWrap());
+
+        form.addView(fieldLabel(activity, pal,
+                RamblerText.get(activity, R.string.rambler_pd_cp_trigger_label)));
+        EditText triggerInput = new EditText(activity);
+        triggerInput.setHint(RamblerText.get(activity, R.string.rambler_pd_cp_trigger_hint));
+        triggerInput.setSingleLine(true);
+        if (isEdit) {
+            triggerInput.setText(existing.trigger);
+        }
+        form.addView(triggerInput, matchWrap());
+
+        TextView appsSummary = new TextView(activity);
+        appsSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        appsSummary.setTextColor(pal.secondary);
+        appsSummary.setText(formatAppsScope(activity, selectedPackages, labels));
+        LinearLayout.LayoutParams appSumLp = matchWrap();
+        appSumLp.topMargin = dp(activity, 10);
+        form.addView(appsSummary, appSumLp);
+
+        TextView pickAppsBtn = RamblerUiKit.createPillButton(
+                activity,
+                RamblerText.get(activity, R.string.rambler_pd_cp_pick_apps),
+                false,
+                pal,
+                () -> RamblerAppRuleDialogs.showAppPickerDialog(
+                        activity,
+                        RamblerText.get(activity, R.string.rambler_pd_cp_pick_apps_title),
+                        RamblerText.get(activity, R.string.rambler_pd_cp_pick_apps_sub),
+                        selectedPackages,
+                        installedApps,
+                        picked -> {
+                            selectedPackages.clear();
+                            selectedPackages.addAll(picked);
+                            appsSummary.setText(formatAppsScope(activity, selectedPackages, labels));
+                        }));
+        LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pickLp.topMargin = dp(activity, 6);
+        pickLp.bottomMargin = dp(activity, 10);
+        form.addView(pickAppsBtn, pickLp);
+
+        CheckBox enabledCheck = new CheckBox(activity);
+        enabledCheck.setText(RamblerText.get(activity, R.string.rambler_pd_common_enabled));
+        enabledCheck.setTextColor(pal.primary);
+        enabledCheck.setChecked(!isEdit || existing.enabled);
+        form.addView(enabledCheck, matchWrap());
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(form);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+                .setTitle(RamblerText.get(
+                        activity,
+                        isEdit ? R.string.rambler_pd_cp_edit_title
+                                : R.string.rambler_pd_cp_add_title))
+                .setView(scroll)
+                .setNegativeButton(RamblerText.get(activity, R.string.rambler_common_cancel), null)
+                .setPositiveButton(RamblerText.get(activity, R.string.rambler_common_save), null);
+        if (isEdit && onDelete != null) {
+            builder.setNeutralButton(
+                    RamblerText.get(activity, R.string.rambler_common_delete),
+                    (d, w) -> onDelete.run());
+        }
+
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String prompt = promptInput.getText().toString().trim();
+            String trigger = triggerInput.getText().toString().trim();
+            String name = nameInput.getText().toString().trim();
+            if (prompt.isEmpty()) {
+                Toast.makeText(
+                        activity,
+                        RamblerText.get(activity, R.string.rambler_pd_cp_err_no_prompt),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String id = isEdit ? existing.id : ("cp_" + System.currentTimeMillis());
+            RamblerPostDictationByok.CustomPrompt cp =
+                    new RamblerPostDictationByok.CustomPrompt(
+                            id,
+                            name.isEmpty() ? (trigger.isEmpty() ? "Custom prompt" : trigger) : name,
+                            prompt,
+                            trigger,
+                            selectedPackages,
+                            enabledCheck.isChecked());
+            onSave.accept(cp);
             dialog.dismiss();
         }));
         dialog.show();

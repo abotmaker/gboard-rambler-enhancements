@@ -183,6 +183,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     public static final String SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions";
     public static final String SECTION_BEHAVIOR = "behavior";
     public static final String SECTION_PRODUCTIVITY = "productivity";
+    public static final String SECTION_POST_AI = "post_ai";
     public static final String SECTION_DICTIONARY = "dictionary";
     public static final String SECTION_CONTACTS = "contacts";
     public static final String SECTION_HISTORY = "history";
@@ -282,6 +283,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 || SECTION_HISTORY_LIST.equals(activeSection)
                 || SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
                 || SECTION_WRITING_TOOLS.equals(activeSection)
+                || SECTION_POST_AI.equals(activeSection)
                 || SECTION_DICTIONARY.equals(activeSection)) {
             refreshUiPreservingScroll();
         }
@@ -398,6 +400,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 || SECTION_WRITING_TOOLS.equals(section)
                 || SECTION_BEHAVIOR.equals(section)
                 || SECTION_PRODUCTIVITY.equals(section)
+                || SECTION_POST_AI.equals(section)
                 || SECTION_DICTIONARY.equals(section)
                 || SECTION_HISTORY.equals(section)
                 || SECTION_HISTORY_LIST.equals(section)
@@ -427,6 +430,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         if (SECTION_PRODUCTIVITY.equals(normalized)) {
             return RamblerText.get(context, R.string.rambler_section_productivity);
+        }
+        if (SECTION_POST_AI.equals(normalized)) {
+            return RamblerText.get(context, R.string.rambler_section_post_ai);
         }
         if (SECTION_DICTIONARY.equals(normalized)) {
             return RamblerText.get(context, R.string.rambler_section_dictionary);
@@ -495,6 +501,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else if (SECTION_PRODUCTIVITY.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             buildProductivitySection();
+        } else if (SECTION_POST_AI.equals(activeSection)
+                && RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            buildPostAiSection();
         } else if (SECTION_DICTIONARY.equals(activeSection)
                 && (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
                 || RamblerDynamicConfig.FEATURE_CONTACT_NAMES)) {
@@ -810,6 +819,39 @@ public final class RamblerEnhancementsActivity extends Activity {
                         joinMiddleDot(instrParts),
                         badge,
                         () -> openSection(SECTION_CUSTOM_INSTRUCTIONS));
+            }
+            if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+                boolean trOn = RamblerEnhancementsSettings.readVoiceTranslateEnabled(this);
+                boolean cpOn = RamblerEnhancementsSettings.readCustomPostPromptsEnabled(this);
+                String defLang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(this);
+                int cpCount = 0;
+                for (RamblerPostDictationByok.CustomPrompt cp : RamblerPostDictationByok.readCustomPrompts(this)) {
+                    if (cp != null && cp.enabled) {
+                        cpCount++;
+                    }
+                }
+                List<String> postParts = new ArrayList<String>();
+                if (trOn) {
+                    postParts.add(defLang.isEmpty()
+                            ? RamblerText.get(this, R.string.rambler_pd_sec_translate)
+                            : RamblerText.format(this, R.string.rambler_hub_post_ai_summary_tr, defLang));
+                }
+                if (cpOn && cpCount > 0) {
+                    postParts.add(RamblerText.format(this, R.string.rambler_hub_post_ai_summary_cp, cpCount));
+                }
+                String postSummary = postParts.isEmpty()
+                        ? RamblerText.get(this, R.string.rambler_hub_post_ai_summary)
+                        : joinMiddleDot(postParts);
+                String postBadge = (trOn || cpOn)
+                        ? RamblerText.get(this, R.string.rambler_prod_badge_active)
+                        : RamblerText.get(this, R.string.rambler_hub_post_ai_badge_off);
+                addHubCategoryRow(
+                        group1,
+                        RamblerUiKit.IconType.AI_REWRITE,
+                        RamblerText.get(this, R.string.rambler_section_post_ai),
+                        postSummary,
+                        postBadge,
+                        () -> openSection(SECTION_POST_AI));
             }
             addGroupToParent(hubBodyContainer, group1);
         }
@@ -3311,7 +3353,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 },
                                 null)));
         addGroupToParent(contentContainer, replaceGroup);
+    }
 
+    // =========================================================================
+    // POST-AI PROCESSING (Voice Translation & Custom Prompts)
+    // =========================================================================
+
+    private void buildPostAiSection() {
+        ensureInstalledAppsLoadedAsync();
         buildPostDictationByokGroups();
     }
 
@@ -3463,17 +3512,17 @@ public final class RamblerEnhancementsActivity extends Activity {
                         this, this::refreshUiPreservingScroll));
         addGroupToParent(contentContainer, trGroup);
 
-        // Group 7: Dynamic templates (BYOK)
-        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_templates));
-        LinearLayout tplGroup = RamblerUiKit.createCardGroup(this, false);
-        boolean tplOn = RamblerEnhancementsSettings.readDynamicTemplatesEnabled(this);
+        // Group 2: Custom post-processing prompts (replaces rigid {{placeholder}} templates)
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_custom_prompts));
+        LinearLayout cpGroup = RamblerUiKit.createCardGroup(this, false);
+        boolean cpOn = RamblerEnhancementsSettings.readCustomPostPromptsEnabled(this);
         addGroupToggleRow(
-                tplGroup,
-                "dynamic_templates",
-                RamblerText.get(this, R.string.rambler_pd_templates_enable_title),
+                cpGroup,
+                "custom_post_prompts",
+                RamblerText.get(this, R.string.rambler_pd_cp_enable_title),
                 null,
-                RamblerText.get(this, R.string.rambler_pd_tpl_example_summary),
-                tplOn,
+                RamblerText.get(this, R.string.rambler_pd_cp_enable_summary),
+                cpOn,
                 checked -> {
                     if (checked && !byokCfg.hasCredentials()) {
                         RamblerWritingToolsDialogs.showByokConfigDialog(
@@ -3481,75 +3530,89 @@ public final class RamblerEnhancementsActivity extends Activity {
                         refreshUiPreservingScroll();
                         return;
                     }
-                    RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(this, checked);
+                    RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(this, checked);
                     refreshUiPreservingScroll();
                 });
 
-        List<RamblerPostDictationByok.DynamicTemplate> templates =
-                RamblerPostDictationByok.readTemplates(this);
-        if (tplOn || !templates.isEmpty()) {
-            for (RamblerPostDictationByok.DynamicTemplate tpl : templates) {
+        List<RamblerPostDictationByok.CustomPrompt> customPrompts =
+                RamblerPostDictationByok.readCustomPrompts(this);
+        if (cpOn || !customPrompts.isEmpty()) {
+            for (RamblerPostDictationByok.CustomPrompt cp : customPrompts) {
+                String scope = cp.packages.isEmpty()
+                        ? RamblerText.get(this, R.string.rambler_pd_tr_scope_all)
+                        : RamblerCustomInstructionRules.formatPackageList(
+                                this, cp.packages, labels, 2);
+                String triggerPart = cp.trigger.isEmpty()
+                        ? RamblerText.get(this, R.string.rambler_pd_cp_meta_always)
+                        : RamblerText.format(this, R.string.rambler_pd_cp_meta_trigger, cp.trigger);
                 addGroupRow(
-                        tplGroup,
+                        cpGroup,
                         null,
-                        tpl.name,
-                        "Say \"" + tpl.trigger + ": …\"",
+                        cp.name,
+                        triggerPart + " · " + scope,
                         RamblerText.get(
                                 this,
-                                tpl.enabled
+                                cp.enabled
                                         ? R.string.rambler_prod_badge_active
                                         : R.string.rambler_stats_badge_paused),
                         true,
-                        () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
-                                this,
-                                tpl,
-                                updated -> {
-                                    RamblerPostDictationByok.upsertTemplate(this, updated);
-                                    showToast(RamblerText.get(
-                                            this, R.string.rambler_pd_toast_tpl_saved));
-                                    refreshUiPreservingScroll();
-                                },
-                                () -> {
-                                    RamblerPostDictationByok.deleteTemplate(this, tpl.id);
-                                    showToast(RamblerText.get(
-                                            this, R.string.rambler_pd_toast_tpl_deleted));
-                                    refreshUiPreservingScroll();
-                                }));
+                        () -> withInstalledApps((apps, map) ->
+                                RamblerPostDictationDialogs.showCustomPromptEditorDialog(
+                                        this,
+                                        cp,
+                                        apps,
+                                        map,
+                                        updated -> {
+                                            RamblerPostDictationByok.upsertCustomPrompt(this, updated);
+                                            showToast(RamblerText.get(
+                                                    this, R.string.rambler_pd_toast_cp_saved));
+                                            refreshUiPreservingScroll();
+                                        },
+                                        () -> {
+                                            RamblerPostDictationByok.deleteCustomPrompt(this, cp.id);
+                                            showToast(RamblerText.get(
+                                                    this, R.string.rambler_pd_toast_cp_deleted));
+                                            refreshUiPreservingScroll();
+                                        })));
             }
-            if (templates.isEmpty()) {
+            if (customPrompts.isEmpty()) {
                 addGroupRow(
-                        tplGroup,
+                        cpGroup,
                         null,
-                        RamblerText.get(this, R.string.rambler_pd_tpl_starters_title),
-                        RamblerText.get(this, R.string.rambler_pd_tpl_starters_summary),
+                        RamblerText.get(this, R.string.rambler_pd_cp_starters_title),
+                        RamblerText.get(this, R.string.rambler_pd_cp_starters_summary),
                         null,
                         true,
                         () -> {
-                            RamblerPostDictationByok.writeTemplates(
-                                    this, RamblerPostDictationByok.starterTemplates());
+                            RamblerPostDictationByok.writeCustomPrompts(
+                                    this, RamblerPostDictationByok.starterCustomPrompts());
                             showToast(RamblerText.get(
-                                    this, R.string.rambler_pd_toast_tpl_starters_added));
+                                    this, R.string.rambler_pd_toast_cp_starters_added));
                             refreshUiPreservingScroll();
                         });
             }
             addGroupRow(
-                    tplGroup,
+                    cpGroup,
                     null,
-                    RamblerText.get(this, R.string.rambler_pd_tpl_add_title),
-                    RamblerText.get(this, R.string.rambler_pd_tpl_add_summary),
-                    RamblerText.quantity(this, R.plurals.rambler_count_saved, templates.size()),
+                    RamblerText.get(this, R.string.rambler_pd_cp_add_title),
+                    RamblerText.get(this, R.string.rambler_pd_cp_add_summary),
+                    RamblerText.quantity(this, R.plurals.rambler_count_saved, customPrompts.size()),
                     true,
-                    () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
-                            this,
-                            null,
-                            created -> {
-                                RamblerPostDictationByok.upsertTemplate(this, created);
-                                showToast(RamblerText.get(this, R.string.rambler_pd_toast_tpl_saved));
-                                refreshUiPreservingScroll();
-                            },
-                            null));
+                    () -> withInstalledApps((apps, map) ->
+                            RamblerPostDictationDialogs.showCustomPromptEditorDialog(
+                                    this,
+                                    null,
+                                    apps,
+                                    map,
+                                    created -> {
+                                        RamblerPostDictationByok.upsertCustomPrompt(this, created);
+                                        showToast(RamblerText.get(
+                                                this, R.string.rambler_pd_toast_cp_saved));
+                                        refreshUiPreservingScroll();
+                                    },
+                                    null)));
         }
-        addGroupToParent(contentContainer, tplGroup);
+        addGroupToParent(contentContainer, cpGroup);
     }
 
     private LinearLayout buildDefaultTranslateLanguageCard(
@@ -4375,6 +4438,25 @@ public final class RamblerEnhancementsActivity extends Activity {
                 } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)) {
                     if (!RamblerCustomInstructionRules.readRules(this).isEmpty()
                             || !RamblerCustomInstructionRules.readDisabledApps(this).isEmpty()) {
+                        refreshUiPreservingScroll();
+                    }
+                } else if (SECTION_POST_AI.equals(activeSection)) {
+                    boolean hasScoped = false;
+                    for (RamblerPostDictationByok.TranslationRule rule : RamblerPostDictationByok.readTranslationRules(this)) {
+                        if (!rule.packages.isEmpty()) {
+                            hasScoped = true;
+                            break;
+                        }
+                    }
+                    if (!hasScoped) {
+                        for (RamblerPostDictationByok.CustomPrompt cp : RamblerPostDictationByok.readCustomPrompts(this)) {
+                            if (!cp.packages.isEmpty()) {
+                                hasScoped = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (hasScoped) {
                         refreshUiPreservingScroll();
                     }
                 } else if (SECTION_PRODUCTIVITY.equals(activeSection)) {

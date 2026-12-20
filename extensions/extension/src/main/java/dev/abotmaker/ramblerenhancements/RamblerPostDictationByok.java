@@ -45,6 +45,8 @@ public final class RamblerPostDictationByok {
             "pref_rambler_translation_rules_v1";
     public static final String PREF_KEY_DYNAMIC_TEMPLATES_JSON =
             "pref_rambler_dynamic_templates_v1";
+    public static final String PREF_KEY_CUSTOM_POST_PROMPTS_JSON =
+            "pref_rambler_custom_post_prompts_v1";
 
     public static final String STYLE_NATURAL = "natural";
     public static final String STYLE_CASUAL = "casual";
@@ -130,9 +132,64 @@ public final class RamblerPostDictationByok {
         }
     }
 
+    public static final class CustomPrompt {
+        public final String id;
+        public final String name;
+        public final String prompt;
+        public final String trigger;
+        public final List<String> packages;
+        public final boolean enabled;
+
+        public CustomPrompt(
+                String id,
+                String name,
+                String prompt,
+                String trigger,
+                Collection<String> packages,
+                boolean enabled) {
+            this.id = (id == null || id.trim().isEmpty())
+                    ? "cp_" + System.currentTimeMillis()
+                    : id.trim();
+            this.name = name == null ? "" : name.trim();
+            this.prompt = prompt == null ? "" : prompt.trim();
+            this.trigger = trigger == null ? "" : trigger.trim();
+            LinkedHashSet<String> cleaned = new LinkedHashSet<String>();
+            if (packages != null) {
+                for (String pkg : packages) {
+                    if (pkg != null && !pkg.trim().isEmpty()) {
+                        cleaned.add(pkg.trim());
+                    }
+                }
+            }
+            this.packages = Collections.unmodifiableList(new ArrayList<String>(cleaned));
+            this.enabled = enabled;
+        }
+
+        public boolean appliesToPackage(String packageName) {
+            if (packages.isEmpty()) {
+                return true;
+            }
+            if (packageName == null || packageName.trim().isEmpty()) {
+                return false;
+            }
+            return packages.contains(packageName.trim());
+        }
+    }
+
+    static final class MatchedCustomPrompt {
+        final CustomPrompt customPrompt;
+        final String spokenBody;
+
+        MatchedCustomPrompt(CustomPrompt customPrompt, String spokenBody) {
+            this.customPrompt = customPrompt;
+            this.spokenBody = spokenBody;
+        }
+    }
+
     static final class Task {
         static final String KIND_TRANSLATE = "translate";
         static final String KIND_TEMPLATE = "template";
+        static final String KIND_CUSTOM_PROMPT = "custom_prompt";
 
         final String kind;
         final String systemPrompt;
@@ -396,9 +453,9 @@ public final class RamblerPostDictationByok {
                     context,
                     RamblerText.format(
                             context,
-                            Task.KIND_TEMPLATE.equals(task.kind)
-                                    ? R.string.rambler_pd_byok_toast_template_failed
-                                    : R.string.rambler_pd_byok_toast_translate_failed,
+                            Task.KIND_TRANSLATE.equals(task.kind)
+                                    ? R.string.rambler_pd_byok_toast_translate_failed
+                                    : R.string.rambler_pd_byok_toast_template_failed,
                             err));
             return;
         }
@@ -489,6 +546,27 @@ public final class RamblerPostDictationByok {
         String appStyleRules = resolveAppStyleRules(context, packageName);
         boolean hasAppRules = appStyleRules != null && !appStyleRules.isEmpty();
         TranslationRule translateRule = resolveTranslationRule(context, packageName);
+
+        // 1. Custom post-processing prompts (preferred; combines with translation in 1 call).
+        if (RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context)) {
+            MatchedCustomPrompt matchedPrompt =
+                    matchCustomPrompt(text, packageName, readCustomPrompts(context));
+            if (matchedPrompt != null && !matchedPrompt.spokenBody.trim().isEmpty()) {
+                String sys = buildCustomPromptSystemPrompt(
+                        matchedPrompt.customPrompt, translateRule, appStyleRules);
+                String label = matchedPrompt.customPrompt.name.isEmpty()
+                        ? "Custom prompt"
+                        : matchedPrompt.customPrompt.name;
+                return new Task(
+                        Task.KIND_CUSTOM_PROMPT,
+                        sys,
+                        matchedPrompt.spokenBody.trim(),
+                        label,
+                        hasAppRules);
+            }
+        }
+
+        // 2. Legacy dynamic templates (kept for backward compatibility with existing backups).
         boolean templatesEnabled = RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context);
         if (templatesEnabled) {
             MatchedTemplate matched = matchTemplate(text, readTemplates(context));
@@ -498,11 +576,120 @@ public final class RamblerPostDictationByok {
                 return new Task(Task.KIND_TEMPLATE, sys, user, matched.template.name, hasAppRules);
             }
         }
+
+        // 3. Voice translation only.
         if (translateRule != null && !translateRule.targetLanguage.isEmpty()) {
             String sys = buildTranslateSystemPrompt(translateRule, appStyleRules);
             return new Task(Task.KIND_TRANSLATE, sys, text.trim(), translateRule.targetLanguage, hasAppRules);
         }
         return null;
+    }
+
+    static MatchedCustomPrompt matchCustomPrompt(
+            String text, String packageName, List<CustomPrompt> prompts) {
+        if (text == null || text.trim().isEmpty() || prompts == null || prompts.isEmpty()) {
+            return null;
+        }
+        List<CustomPrompt> triggerPrompts = new ArrayList<CustomPrompt>();
+        CustomPrompt scopedAlwaysOn = null;
+        CustomPrompt globalAlwaysOn = null;
+        for (CustomPrompt cp : prompts) {
+            if (cp == null || !cp.enabled || cp.prompt.isEmpty()
+                    || !cp.appliesToPackage(packageName)) {
+                continue;
+            }
+            if (!cp.trigger.isEmpty()) {
+                triggerPrompts.add(cp);
+            } else if (!cp.packages.isEmpty() && scopedAlwaysOn == null) {
+                scopedAlwaysOn = cp;
+            } else if (cp.packages.isEmpty() && globalAlwaysOn == null) {
+                globalAlwaysOn = cp;
+            }
+        }
+        // Priority 1: explicit spoken trigger prefix (longest trigger wins).
+        if (!triggerPrompts.isEmpty()) {
+            Collections.sort(triggerPrompts, (a, b) -> Integer.compare(b.trigger.length(), a.trigger.length()));
+            String trimmed = text.trim();
+            for (CustomPrompt cp : triggerPrompts) {
+                String body = stripTriggerPrefix(trimmed, cp.trigger);
+                if (body != null && !body.isEmpty()) {
+                    return new MatchedCustomPrompt(cp, body);
+                }
+            }
+        }
+        // Priority 2: always-on prompt scoped to the active app.
+        if (scopedAlwaysOn != null) {
+            return new MatchedCustomPrompt(scopedAlwaysOn, text.trim());
+        }
+        // Priority 3: always-on global prompt.
+        if (globalAlwaysOn != null) {
+            return new MatchedCustomPrompt(globalAlwaysOn, text.trim());
+        }
+        return null;
+    }
+
+    private static String stripTriggerPrefix(String trimmedText, String trigger) {
+        if (trimmedText == null || trigger == null || trigger.trim().isEmpty()) {
+            return null;
+        }
+        String[] words = trigger.trim().split("\\s+");
+        StringBuilder regex = new StringBuilder("(?iu)^");
+        for (int i = 0; i < words.length; i++) {
+            if (i > 0) {
+                regex.append("[\\s\\-]+");
+            }
+            regex.append(Pattern.quote(words[i]));
+        }
+        regex.append("(?:[\\s,:;.\\-\\u2014\\u3002\\uFF1A]+)");
+        Matcher matcher = Pattern.compile(regex.toString()).matcher(trimmedText);
+        if (!matcher.find()) {
+            return null;
+        }
+        String body = trimmedText.substring(matcher.end()).trim();
+        return body.isEmpty() ? null : body;
+    }
+
+    static String buildCustomPromptSystemPrompt(
+            CustomPrompt cp, TranslationRule translateRule, String appStyleRules) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("You are a voice dictation post-processor inside a mobile keyboard. ");
+        sb.append("Apply the user's instruction to the dictated text accurately while preserving facts, names, and numbers.\n\n");
+        sb.append("User instruction:\n").append(cp.prompt).append("\n\n");
+        String targetLang = (translateRule != null && !translateRule.targetLanguage.isEmpty())
+                ? translateRule.targetLanguage
+                : null;
+        if (targetLang != null) {
+            sb.append("Output language requirement: write the final result in ")
+                    .append(targetLang).append(".\n");
+        }
+        sb.append("Return ONLY the final text with no preamble, explanation, surrounding quotes, or markdown code fences.");
+        return appendAppStyleRules(sb.toString(), appStyleRules, targetLang);
+    }
+
+    public static List<CustomPrompt> starterCustomPrompts() {
+        List<CustomPrompt> list = new ArrayList<CustomPrompt>();
+        list.add(new CustomPrompt(
+                "cp_starter_bullets",
+                "Bullet points",
+                "Turn the spoken notes into a short, clear bulleted list using '- ' prefixes.",
+                "bullet points",
+                Collections.<String>emptyList(),
+                true));
+        list.add(new CustomPrompt(
+                "cp_starter_email",
+                "Polite email",
+                "Rewrite as a clear, polite email body preserving every fact and name. Do not add a subject line unless asked.",
+                "email",
+                Collections.<String>emptyList(),
+                true));
+        list.add(new CustomPrompt(
+                "cp_starter_meeting",
+                "Meeting notes",
+                "Organize into short labeled lines: Attendees, Key points, Decisions, and Action items. Leave out any section not mentioned.",
+                "meeting summary",
+                Collections.<String>emptyList(),
+                true));
+        return list;
     }
 
     static String resolveAppStyleRules(Context context, String packageName) {
@@ -820,7 +1007,132 @@ public final class RamblerPostDictationByok {
         return array.toString();
     }
 
-    // ---- Persistence: Dynamic Templates ----
+    // ---- Persistence: Custom Post-Processing Prompts ----
+
+    public static List<CustomPrompt> readCustomPrompts(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return Collections.emptyList();
+        }
+        return parseCustomPromptsJson(prefs.getString(PREF_KEY_CUSTOM_POST_PROMPTS_JSON, null));
+    }
+
+    public static boolean writeCustomPrompts(Context context, List<CustomPrompt> prompts) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        return prefs.edit()
+                .putString(PREF_KEY_CUSTOM_POST_PROMPTS_JSON, serializeCustomPromptsJson(prompts))
+                .commit();
+    }
+
+    public static boolean upsertCustomPrompt(Context context, CustomPrompt prompt) {
+        if (context == null || prompt == null) {
+            return false;
+        }
+        List<CustomPrompt> list = new ArrayList<CustomPrompt>(readCustomPrompts(context));
+        boolean replaced = false;
+        for (int i = 0; i < list.size(); i++) {
+            if (prompt.id.equals(list.get(i).id)) {
+                list.set(i, prompt);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            list.add(prompt);
+        }
+        return writeCustomPrompts(context, list);
+    }
+
+    public static boolean deleteCustomPrompt(Context context, String id) {
+        if (context == null || id == null) {
+            return false;
+        }
+        List<CustomPrompt> list = new ArrayList<CustomPrompt>(readCustomPrompts(context));
+        boolean removed = false;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (id.equals(list.get(i).id)) {
+                list.remove(i);
+                removed = true;
+            }
+        }
+        return removed && writeCustomPrompts(context, list);
+    }
+
+    static List<CustomPrompt> parseCustomPromptsJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            List<CustomPrompt> out = new ArrayList<CustomPrompt>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject obj = array.optJSONObject(i);
+                if (obj == null) {
+                    continue;
+                }
+                String promptText = obj.optString("prompt", "").trim();
+                if (promptText.isEmpty()) {
+                    continue;
+                }
+                List<String> pkgs = new ArrayList<String>();
+                JSONArray pkgArr = obj.optJSONArray("packages");
+                if (pkgArr != null) {
+                    for (int j = 0; j < pkgArr.length(); j++) {
+                        String p = pkgArr.optString(j, "").trim();
+                        if (!p.isEmpty()) {
+                            pkgs.add(p);
+                        }
+                    }
+                }
+                String name = obj.optString("name", "").trim();
+                String trigger = obj.optString("trigger", "").trim();
+                out.add(new CustomPrompt(
+                        obj.optString("id", "cp_" + i),
+                        name.isEmpty() ? (trigger.isEmpty() ? "Prompt" : trigger) : name,
+                        promptText,
+                        trigger,
+                        pkgs,
+                        obj.optBoolean("enabled", true)));
+            }
+            return out;
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to parse custom post-processing prompts JSON", err);
+            return Collections.emptyList();
+        }
+    }
+
+    static String serializeCustomPromptsJson(List<CustomPrompt> prompts) {
+        JSONArray array = new JSONArray();
+        if (prompts != null) {
+            for (CustomPrompt cp : prompts) {
+                if (cp == null || cp.prompt.isEmpty()) {
+                    continue;
+                }
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", cp.id);
+                    obj.put("name", cp.name);
+                    obj.put("prompt", cp.prompt);
+                    obj.put("trigger", cp.trigger);
+                    JSONArray pkgArr = new JSONArray();
+                    for (String p : cp.packages) {
+                        pkgArr.put(p);
+                    }
+                    obj.put("packages", pkgArr);
+                    obj.put("enabled", cp.enabled);
+                    array.put(obj);
+                } catch (Throwable ignored) {
+                    // Skip malformed entry.
+                }
+            }
+        }
+        return array.toString();
+    }
+
+    // ---- Persistence: Dynamic Templates (legacy) ----
 
     public static List<DynamicTemplate> readTemplates(Context context) {
         SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
