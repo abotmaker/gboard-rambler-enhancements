@@ -116,7 +116,7 @@ internal class RamblerPatchRunState {
     var learnedFixesTargets: LearnedFixesTargets? = null
     var accessPointTargets: AccessPointTargets? = null
     var spacebarTriggerTargets: SpacebarTriggerTargets? = null
-    var pauseResumeTargets: PauseResumeTargets? = null
+    var pauseResumeHooked: Boolean = false
     var voiceSettingsVisibilityTargets: VoiceSettingsVisibilityTargets? = null
     var appStartupTargets: AppStartupTargets? = null
     var writingToolsTargets: WritingToolsTargets? = null
@@ -298,12 +298,8 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                     spacebarTargets.softKeyboardDispatchTouchMethod?.implementation != null
                 ) RamblerDynamicResolver.resolveRamblerCloseButtonTargets(this) else null
                 closeButton?.let(::installRamblerCloseButtonHooks)
-                if (closeButton?.rightAnchorIdGetter != null) {
-                    state.pauseResumeTargets = RamblerDynamicResolver.resolvePauseResumeTargets(
-                        this,
-                        agenticForSpacebar.extensionClass,
-                    )
-                }
+                state.pauseResumeHooked =
+                    state.rotationGraceHooked && closeButton?.rightAnchorIdGetter != null
                 installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets, closeButton != null)
             }
         }
@@ -1197,26 +1193,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD", sp?.agenticUiManagerField ?: "c")
     putStr("SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD", sp?.uiManagerGetStateMethod ?: "h")
 
-    val pr = state.pauseResumeTargets
-    putBool("FEATURE_PAUSE_RESUME", pr != null)
-    if (pr != null) {
-        putStr("PAUSE_AGENTIC_HANDLER_FIELD", pr.agenticHandlerField)
-        putStr("PAUSE_HANDLER_GET_DATA_METHOD", pr.handlerGetDataMethod)
-        putStr("PAUSE_HANDLER_INNER_FIELD", pr.handlerInnerField)
-        putStr("PAUSE_HANDLER_INIT_METHOD", pr.handlerInitMethod)
-        putStr("PAUSE_PCM_ENUM_CLASS", pr.pcmEnumClass)
-        putStr("PAUSE_PCM_ENUM_FIELD", pr.pcmEnumField)
-        putStr("PAUSE_RETRY_PLAN_CLASS", pr.retryPlanClass)
-        putStr("PAUSE_RETRY_PLAN_EXEC_METHOD", pr.retryPlanExecMethod)
-        putStr("PAUSE_RETRY_TYPE_ENUM_CLASS", pr.retryTypeEnumClass)
-        putStr("PAUSE_RETRY_TYPE_ENUM_FIELD", pr.retryTypeEnumField)
-        putStr("PAUSE_ERROR_ENUM_CLASS", pr.errorEnumClass)
-        putStr("PAUSE_ERROR_ENUM_FIELD", pr.errorEnumField)
-        putStr("PAUSE_OPUS_FACTORY_CLASS", pr.opusFactoryClass)
-        putStr("PAUSE_OPUS_FACTORY_METHOD", pr.opusFactoryMethod)
-        putStr("PAUSE_OPUS_PROCESS_METHOD", pr.opusProcessMethod)
-        putStr("PAUSE_OPUS_FLUSH_METHOD", pr.opusFlushMethod)
-    }
+    putBool("FEATURE_PAUSE_RESUME", state.pauseResumeHooked)
 
     // StyledLayoutInflater CSS color lookup methods (resolved or 18.5.4 / 18.8.3 defaults)
     val wt = state.collapsedWidgetThemeTargets

@@ -58,6 +58,7 @@ public class RamblerPostDictationAndGesturesTest {
     @After
     public void tearDown() {
         RamblerSpacebarTrigger.resetForTesting();
+        RamblerPauseResumeRuntime.resetForTesting();
         RamblerPostDictationByok.clearForTesting();
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
     }
@@ -562,10 +563,153 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals("00:14", RamblerPauseResumeRuntime.formatDuration(14_900L));
         assertEquals("01:05", RamblerPauseResumeRuntime.formatDuration(65_000L));
 
-        byte[] merged = RamblerPauseResumeRuntime.concatenateSegments(
-                Arrays.asList(new byte[]{1, 2}, new byte[0], null, new byte[]{3, 4, 5}));
-        org.junit.Assert.assertArrayEquals(new byte[]{1, 2, 3, 4, 5}, merged);
-        assertEquals(0, RamblerPauseResumeRuntime.concatenateSegments(Collections.emptyList()).length);
+        // 1. Normal sentence join.
+        assertEquals(
+                "First sentence. Second sentence.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("First sentence.", "Second sentence."), null));
+
+        // 2. Mid-sentence dangling connector strips period and lowercases ordinary next word.
+        assertEquals(
+                "I wanted to ask you about the meeting tomorrow.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("I wanted to ask you about.", "The meeting tomorrow."), null));
+
+        // 3. Preserve "I", contractions, and acronyms after dangling connector.
+        assertEquals(
+                "I think that I'm ready.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("I think that.", "I'm ready."), null));
+        assertEquals(
+                "Please check the API response.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("Please check the.", "API response."), null));
+
+        // 4. Preserve ellipses and dotted abbreviations.
+        assertEquals(
+                "Wait... Done.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("Wait...", "Done."), null));
+        assertEquals(
+                "Meet Dr. Smith.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("Meet Dr.", "Smith."), null));
+
+        // 5. Append-only OFF prefix deduplication.
+        assertEquals(
+                "Hello how are you. I am fine.",
+                RamblerPauseResumeRuntime.joinSegments(
+                        Arrays.asList("Hello how are you.", "Hello I am fine."), "Hello "));
+
+        // 6. Swipe-right gesture evaluation returns ARMED_PAUSE.
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_PAUSE,
+                RamblerSpacebarTrigger.evaluateArmedGesture(0f, 10f, 90f, 70f, 55f, 70f));
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_CANCEL,
+                RamblerSpacebarTrigger.evaluateArmedGesture(90f, 0f, 0f, 70f, 55f, 70f));
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_LOCK,
+                RamblerSpacebarTrigger.evaluateArmedGesture(0f, 70f, 0f, 70f, 55f, 70f));
+    }
+
+    @Test
+    public void pauseResumeLiveSegmentStateMachineWorks() {
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerPauseResumeRuntime.setClockForTesting(() -> nowElapsedMs);
+
+        AtomicInteger stopCalls = new AtomicInteger();
+        AtomicReference<Object> deliveredResult = new AtomicReference<>();
+        AtomicReference<String> deliveredJoined = new AtomicReference<>();
+
+        RamblerRotationRuntime.Host host = new RamblerRotationRuntime.Host() {
+            @Override
+            public Enum<?> ramblerRotationUiState() {
+                return FakeUiState.LISTENING;
+            }
+
+            @Override
+            public boolean ramblerRotationStop() {
+                stopCalls.incrementAndGet();
+                return true;
+            }
+
+            @Override
+            public void ramblerRotationFinish(boolean delayed) {
+            }
+
+            @Override
+            public String ramblerRotationText(Object result) {
+                return result == null ? null : result.toString();
+            }
+
+            @Override
+            public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+                deliveredResult.set(result);
+                deliveredJoined.set(RamblerPauseResumeRuntime.consumeAndJoinWithFinal(
+                        result.toString(), null));
+            }
+        };
+
+        // Pause -> captures Segment 1 quietly without delivering early.
+        RamblerPauseResumeRuntime.onListeningStarted();
+        nowElapsedMs += 4000L;
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        assertEquals(1, stopCalls.get());
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSING_SEGMENT, RamblerPauseResumeRuntime.getState());
+        assertTrue(RamblerRotationRuntime.onVoiceText(host, "I wanted to ask about.", null, null));
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+        assertEquals(4000L, RamblerPauseResumeRuntime.currentElapsedSpeakingMs());
+        assertNull(deliveredResult.get());
+
+        // Second pause captures empty silence -> must NOT overwrite lastResult or lose Segment 1.
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        assertTrue(RamblerRotationRuntime.onVoiceText(host, "   ", null, null));
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+        // Finish while paused delivers immediately via ramblerRotationDeliver.
+        RamblerPauseResumeRuntime.finishAndCommit(context);
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+        assertEquals("I wanted to ask about.", deliveredResult.get());
+        assertEquals("I wanted to ask about.", deliveredJoined.get());
+
+        // Pause -> Resume -> Live Finish joins both segments once and resets to IDLE.
+        RamblerPauseResumeRuntime.onListeningStarted();
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        assertTrue(RamblerRotationRuntime.onVoiceText(host, "I wanted to ask about.", null, null));
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+        // Simulate entering RESUMED_LISTENING via resumeLiveSession fallback with active fake agentic.
+        FakeAgentic fakeAgentic = new FakeAgentic();
+        String prevClass = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS;
+        String prevActive = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD;
+        String prevTrigger = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD;
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = FakeAgentic.class.getName();
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "isActive";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = "trigger";
+        try {
+            RamblerSpacebarTrigger.onAgenticExtensionCreated(fakeAgentic);
+            assertTrue(RamblerPauseResumeRuntime.resumeLiveSession(context));
+        } finally {
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = prevClass;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = prevActive;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = prevTrigger;
+        }
+        assertEquals(1, fakeAgentic.triggerCount);
+        assertEquals(RamblerPauseResumeRuntime.State.RESUMED_LISTENING, RamblerPauseResumeRuntime.getState());
+        assertTrue(RamblerPauseResumeRuntime.hasPendingJoinSegments());
+        assertEquals(
+                "I wanted to ask about the schedule.",
+                RamblerPauseResumeRuntime.consumeAndJoinWithFinal("The schedule.", null));
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+        assertFalse(RamblerPauseResumeRuntime.hasPendingJoinSegments());
+
+        // Cancel discards buffered segments cleanly.
+        RamblerPauseResumeRuntime.onListeningStarted();
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        assertTrue(RamblerRotationRuntime.onVoiceText(host, "Draft to discard", null, null));
+        RamblerPauseResumeRuntime.cancelAndDiscard();
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+        assertFalse(RamblerPauseResumeRuntime.hasPendingJoinSegments());
     }
 
     static final class FakeKeyData {

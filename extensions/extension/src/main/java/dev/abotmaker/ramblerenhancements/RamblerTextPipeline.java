@@ -177,6 +177,10 @@ public final class RamblerTextPipeline {
         actionDispatcherOverrideForTesting = dispatcher;
     }
 
+    static EditorInfo getActiveEditorInfo() {
+        return activeEditorInfo;
+    }
+
     /**
      * Hook called at entry of {@code AgenticDictationExtension.onActivateInternal(EditorInfo)}
      * (via {@code invoke-static/range {p0 .. p1}}). Tracks the active {@link EditorInfo} and
@@ -193,6 +197,7 @@ public final class RamblerTextPipeline {
             RamblerFlagRuntime.onActivePackageChanged(ctx, pkg);
             RamblerLearnedFixesTracker.onFieldChanged(ctx, editorInfo);
             RamblerPostDictationByok.onFieldChanged(editorInfo);
+            RamblerPauseResumeRuntime.onFieldChanged(editorInfo);
         } catch (Throwable throwable) {
             logWarningSafely("onExtensionActivate hook failed", throwable);
         }
@@ -211,6 +216,12 @@ public final class RamblerTextPipeline {
             Context ctx = RamblerFlagRuntime.resolveContext();
             if (ctx == null) {
                 return rawText;
+            }
+            if (RamblerPauseResumeRuntime.hasPendingJoinSegments()) {
+                RamblerLearnedFixesTracker.SurroundingText joinAnchors =
+                        RamblerLearnedFixesTracker.readAnchorsBeforeCommit(pcn);
+                String beforeCursor = joinAnchors == null ? null : joinAnchors.before;
+                rawText = RamblerPauseResumeRuntime.consumeAndJoinWithFinal(rawText, beforeCursor);
             }
             EditorInfo editorInfo = resolveEditorInfo(pcn);
             String packageName = editorInfo != null

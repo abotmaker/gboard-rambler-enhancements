@@ -2207,380 +2207,56 @@ class RamblerEnhancementsPatchTest {
     }
 
     @Test
-    fun pauseResumeResolverHandlesGboard1883ObfuscatedEnumsAndFullFallbackString() {
+    fun pauseResumeFeatureFlagWritesIntoDynamicConfigClinitAndRoundTripsDex() {
         val pub = com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value
         val stat = com.android.tools.smali.dexlib2.AccessFlags.STATIC.value
         val fin = com.android.tools.smali.dexlib2.AccessFlags.FINAL.value
-        val enumFlag = com.android.tools.smali.dexlib2.AccessFlags.ENUM.value
-        val ctorFlag = com.android.tools.smali.dexlib2.AccessFlags.CONSTRUCTOR.value
-        val nativeFlag = com.android.tools.smali.dexlib2.AccessFlags.NATIVE.value
 
-        fun params(vararg types: String) = types.map {
-            com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
-        }
-
-        fun field(owner: String, name: String, type: String, flags: Int) =
-            com.android.tools.smali.dexlib2.immutable.ImmutableField(
-                owner, name, type, flags, null, emptySet(), emptySet(),
+        fun writeAndReadFeatureFlag(hooked: Boolean): Int {
+            val configClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+                com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                    DYNAMIC_CONFIG_TYPE,
+                    pub or fin,
+                    "Ljava/lang/Object;",
+                    emptyList(),
+                    null,
+                    emptySet(),
+                    listOf(
+                        com.android.tools.smali.dexlib2.immutable.ImmutableField(
+                            DYNAMIC_CONFIG_TYPE, "FEATURE_PAUSE_RESUME", "Z", pub or stat,
+                            null, emptySet(), emptySet(),
+                        ),
+                    ),
+                    emptyList(),
+                ),
             )
+            val state = RamblerPatchRunState().apply { pauseResumeHooked = hooked }
+            rewriteDynamicConfigClinitOnClass(configClass, state)
 
-        fun enumClass(type: String, constants: List<Pair<String, String>>):
-            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef {
-            val typeRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference(type)
-            val insns = mutableListOf<com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction>()
-            for ((fieldName, constName) in constants) {
-                insns += com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                    com.android.tools.smali.dexlib2.Opcode.NEW_INSTANCE, 0, typeRef,
-                )
-                insns += com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                    com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
-                    1,
-                    com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(constName),
-                )
-                insns += com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                    com.android.tools.smali.dexlib2.Opcode.SPUT_OBJECT,
-                    0,
-                    com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(type, fieldName, type),
-                )
+            val clinitInsns = configClass.methods.single { it.name == "<clinit>" }.implementation!!.instructions.toList()
+            val featureIdx = clinitInsns.indexOfFirst {
+                it.opcode == com.android.tools.smali.dexlib2.Opcode.SPUT_BOOLEAN &&
+                    ((it as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
+                        as com.android.tools.smali.dexlib2.iface.reference.FieldReference).name == "FEATURE_PAUSE_RESUME"
             }
-            insns += com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+            assertTrue(featureIdx > 0)
+
+            val pool = com.android.tools.smali.dexlib2.writer.pool.DexPool(
+                com.android.tools.smali.dexlib2.Opcodes.getDefault(),
             )
-            val clinit = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                type,
-                "<clinit>",
-                emptyList(),
-                "V",
-                stat or ctorFlag,
-                emptySet(),
-                emptySet(),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(2, insns, emptyList(), emptyList()),
+            pool.internClass(configClass)
+            val store = com.android.tools.smali.dexlib2.writer.io.MemoryDataStore()
+            pool.writeTo(store)
+            val dex = com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile(
+                com.android.tools.smali.dexlib2.Opcodes.getDefault(),
+                com.android.tools.smali.dexlib2.dexbacked.DexBuffer(store.data),
             )
-            return com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-                type,
-                pub or fin or enumFlag,
-                "Ljava/lang/Enum;",
-                emptyList(),
-                null,
-                emptySet(),
-                constants.map { (fieldName, _) -> field(type, fieldName, type, pub or stat or fin or enumFlag) },
-                listOf(clinit),
-            )
+            assertEquals(1, dex.classes.size)
+            return (clinitInsns[featureIdx - 1] as com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction).narrowLiteral
         }
 
-        val smeCls = enumClass("Lsme;", listOf("a" to "DEFAULT", "b" to "PCM"))
-        val fibCls = enumClass("Lfib;", listOf("a" to "SERVER", "b" to "ON_DEVICE"))
-        val ktsCls = enumClass("Lkts;", listOf("a" to "NONE", "b" to "SERVER_QUOTA_EXCEEDED"))
-
-        val krmCls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-            "Lkrm;",
-            pub,
-            "Ljava/lang/Object;",
-            emptyList(),
-            null,
-            emptySet(),
-            listOf(field("Lkrm;", "f", "Landroid/view/inputmethod/EditorInfo;", pub)),
-            listOf(
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    "Lkrm;",
-                    "a",
-                    emptyList(),
-                    "V",
-                    pub,
-                    emptySet(),
-                    emptySet(),
-                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                        1,
-                        listOf(
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
-                                0,
-                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
-                                    "com/google/android/apps/inputmethod/libs/voiceime/VoiceInputHandler",
-                                ),
-                            ),
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                            ),
-                        ),
-                        emptyList(),
-                        emptyList(),
-                    ),
-                ),
-            ),
-        )
-
-        val fjhCls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-            "Lfjh;",
-            pub or fin,
-            "Ljava/lang/Object;",
-            emptyList(),
-            null,
-            emptySet(),
-            listOf(field("Lfjh;", "e", "Lkrm;", pub)),
-            listOf(
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    "Lfjh;",
-                    "f",
-                    params("Lsme;"),
-                    "[B",
-                    pub or fin,
-                    emptySet(),
-                    emptySet(),
-                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                        2,
-                        listOf(
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
-                                0,
-                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
-                                    "getCachedData() [Lite] type: %s",
-                                ),
-                            ),
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
-                                com.android.tools.smali.dexlib2.Opcode.RETURN_OBJECT,
-                                0,
-                            ),
-                        ),
-                        emptyList(),
-                        emptyList(),
-                    ),
-                ),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    "Lfjh;",
-                    "c",
-                    emptyList(),
-                    "V",
-                    pub or fin,
-                    emptySet(),
-                    emptySet(),
-                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                        1,
-                        listOf(
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                                com.android.tools.smali.dexlib2.Opcode.NEW_INSTANCE,
-                                0,
-                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference("Lkrm;"),
-                            ),
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                            ),
-                        ),
-                        emptyList(),
-                        emptyList(),
-                    ),
-                ),
-            ),
-        )
-
-        val fiuCls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-            "Lfiu;",
-            pub,
-            "Ljava/lang/Object;",
-            emptyList(),
-            null,
-            emptySet(),
-            listOf(field("Lfiu;", "g", "Lfjh;", 0)),
-            emptyList(),
-        )
-
-        val fitCls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-            "Lfit;",
-            fin,
-            "Ljava/lang/Object;",
-            emptyList(),
-            null,
-            emptySet(),
-            emptyList(),
-            listOf(
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    "Lfit;",
-                    "<init>",
-                    params("Lfiu;", "[B", "Lfib;", "Lkts;", "I"),
-                    "V",
-                    pub or ctorFlag,
-                    emptySet(),
-                    emptySet(),
-                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                        6,
-                        listOf(
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                            ),
-                        ),
-                        emptyList(),
-                        emptyList(),
-                    ),
-                ),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    "Lfit;",
-                    "a",
-                    params("Lfjh;", "Lflt;"),
-                    "V",
-                    pub or fin,
-                    emptySet(),
-                    emptySet(),
-                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                        3,
-                        listOf(
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
-                                0,
-                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
-                                    "Forcing offline fallback: networkConnected=%b, consecutiveServerRetries=%d, maxServerRetries=%d",
-                                ),
-                            ),
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
-                                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
-                            ),
-                        ),
-                        emptyList(),
-                        emptyList(),
-                    ),
-                ),
-            ),
-        )
-
-        val opusType = "Lcom/google/audio/hearing/common/OggOpusEncoder;"
-        val opusCls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-            opusType,
-            pub or fin,
-            "Ljava/lang/Object;",
-            emptyList(),
-            null,
-            emptySet(),
-            emptyList(),
-            listOf(
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    opusType, "b", params("[B", "I", "I"), "[B", pub or fin, emptySet(), emptySet(), null,
-                ),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    opusType, "nativeFlush", emptyList(), "[B", pub or nativeFlag, emptySet(), emptySet(), null,
-                ),
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    opusType, "a", emptyList(), "[B", pub or fin, emptySet(), emptySet(), null,
-                ),
-            ),
-        )
-
-        val snbCls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-            "Lsnb;",
-            pub or fin,
-            "Ljava/lang/Object;",
-            emptyList(),
-            null,
-            emptySet(),
-            emptyList(),
-            listOf(
-                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
-                    "Lsnb;",
-                    "b",
-                    params("Landroid/content/Context;", "I"),
-                    opusType,
-                    pub or stat,
-                    emptySet(),
-                    emptySet(),
-                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
-                        2,
-                        listOf(
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
-                                com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
-                                0,
-                                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
-                                    "com/google/android/libraries/inputmethod/voice/audio/OggOpusEncoders",
-                                ),
-                            ),
-                            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
-                                com.android.tools.smali.dexlib2.Opcode.RETURN_OBJECT,
-                                0,
-                            ),
-                        ),
-                        emptyList(),
-                        emptyList(),
-                    ),
-                ),
-            ),
-        )
-
-        val allClasses = listOf(fiuCls, fjhCls, krmCls, smeCls, fibCls, ktsCls, fitCls, opusCls, snbCls)
-        val byType = allClasses.associateBy { it.type }
-
-        val resolved = RamblerDynamicResolver.resolvePauseResumeTargets(
-            forEachClass = { consumer -> allClasses.forEach(consumer) },
-            classLookup = { type -> byType[type] },
-            agenticClass = fiuCls,
-        )
-        org.junit.Assert.assertNotNull(resolved)
-        resolved!!
-        assertEquals("g", resolved.agenticHandlerField)
-        assertEquals("f", resolved.handlerGetDataMethod)
-        assertEquals("e", resolved.handlerInnerField)
-        assertEquals("c", resolved.handlerInitMethod)
-        assertEquals("sme", resolved.pcmEnumClass)
-        assertEquals("b", resolved.pcmEnumField)
-        assertEquals("fit", resolved.retryPlanClass)
-        assertEquals("a", resolved.retryPlanExecMethod)
-        assertEquals("fib", resolved.retryTypeEnumClass)
-        assertEquals("a", resolved.retryTypeEnumField)
-        assertEquals("kts", resolved.errorEnumClass)
-        assertEquals("a", resolved.errorEnumField)
-        assertEquals("snb", resolved.opusFactoryClass)
-        assertEquals("b", resolved.opusFactoryMethod)
-        assertEquals("b", resolved.opusProcessMethod)
-        assertEquals("a", resolved.opusFlushMethod)
-
-        val configClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
-            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
-                DYNAMIC_CONFIG_TYPE,
-                pub or fin,
-                "Ljava/lang/Object;",
-                emptyList(),
-                null,
-                emptySet(),
-                listOf(
-                    field(DYNAMIC_CONFIG_TYPE, "FEATURE_PAUSE_RESUME", "Z", pub or stat),
-                    field(DYNAMIC_CONFIG_TYPE, "PAUSE_ERROR_ENUM_FIELD", "Ljava/lang/String;", pub or stat),
-                ),
-                emptyList(),
-            ),
-        )
-        val state = RamblerPatchRunState().apply { pauseResumeTargets = resolved }
-        rewriteDynamicConfigClinitOnClass(configClass, state)
-
-        val clinitInsns = configClass.methods.single { it.name == "<clinit>" }.implementation!!.instructions.toList()
-        val featureIdx = clinitInsns.indexOfFirst {
-            it.opcode == com.android.tools.smali.dexlib2.Opcode.SPUT_BOOLEAN &&
-                ((it as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
-                    as com.android.tools.smali.dexlib2.iface.reference.FieldReference).name == "FEATURE_PAUSE_RESUME"
-        }
-        assertTrue(featureIdx > 0)
-        assertEquals(
-            1,
-            (clinitInsns[featureIdx - 1] as com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction).narrowLiteral,
-        )
-        val errFieldIdx = clinitInsns.indexOfFirst {
-            it.opcode == com.android.tools.smali.dexlib2.Opcode.SPUT_OBJECT &&
-                ((it as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
-                    as com.android.tools.smali.dexlib2.iface.reference.FieldReference).name == "PAUSE_ERROR_ENUM_FIELD"
-        }
-        assertTrue(errFieldIdx > 0)
-        assertEquals(
-            "a",
-            ((clinitInsns[errFieldIdx - 1] as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction).reference
-                as com.android.tools.smali.dexlib2.iface.reference.StringReference).string,
-        )
-
-        val pool = com.android.tools.smali.dexlib2.writer.pool.DexPool(
-            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
-        )
-        pool.internClass(configClass)
-        val store = com.android.tools.smali.dexlib2.writer.io.MemoryDataStore()
-        pool.writeTo(store)
-        val dex = com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile(
-            com.android.tools.smali.dexlib2.Opcodes.getDefault(),
-            com.android.tools.smali.dexlib2.dexbacked.DexBuffer(store.data),
-        )
-        assertEquals(1, dex.classes.size)
+        assertEquals(1, writeAndReadFeatureFlag(true))
+        assertEquals(0, writeAndReadFeatureFlag(false))
     }
 
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {

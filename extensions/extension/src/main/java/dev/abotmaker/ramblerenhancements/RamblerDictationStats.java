@@ -290,6 +290,7 @@ public final class RamblerDictationStats {
             logWarningSafely("onVoiceStart stats hook failed", throwable);
         }
         RamblerLearnedFixesTracker.onVoiceStart();
+        RamblerPauseResumeRuntime.onListeningStarted();
         RamblerWaveformRuntime.onVoiceStart();
         RamblerDictationHaptics.playListeningCue(true);
         RamblerDictationSounds.playCue(RamblerDictationSounds.Cue.START);
@@ -405,6 +406,9 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onVoiceErrorFinished hook failed", throwable);
         }
+        if (RamblerPauseResumeRuntime.onVoiceError()) {
+            shouldPlayErrorCue = false;
+        }
         if (shouldPlayErrorCue) {
             RamblerDictationHaptics.playErrorCue();
         }
@@ -416,6 +420,7 @@ public final class RamblerDictationStats {
      * {@code onVoiceError} still emit the subtle No-Text cue once any in-flight commit settles.
      */
     public static void onVoiceStop() {
+        RamblerPauseResumeRuntime.onVoiceStop();
         final long expectedGeneration;
         try {
             synchronized (STATS_LOCK) {

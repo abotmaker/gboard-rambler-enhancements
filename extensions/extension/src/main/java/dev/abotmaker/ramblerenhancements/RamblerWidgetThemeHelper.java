@@ -246,6 +246,63 @@ public final class RamblerWidgetThemeHelper {
                 : resolveForegroundColor(context, getLayoutInflaterSafely(context), anchor);
     }
 
+    /**
+     * Resolves the neutral header icon foreground color via Gboard's theme inflater first, so
+     * inline controls next to highlighted buttons (like the blue circular Done checkmark) never
+     * inherit the button's accent tint.
+     */
+    static int resolveHeaderIconColor(View view) {
+        Context context = view.getContext();
+        Object inflater = getLayoutInflaterSafely(context);
+        if (inflater != null) {
+            for (String tag : FG_COLOR_TAGS) {
+                Integer c = queryInflaterColor(inflater, tag, false);
+                if (c != null && Color.alpha(c.intValue()) >= 128) {
+                    return opaque(c.intValue());
+                }
+            }
+        }
+        return isDarkUiMode(context) ? FALLBACK_DARK_FG : FALLBACK_LIGHT_FG;
+    }
+
+    /** Resolves an opaque header background color matching Gboard's keyboard header surface. */
+    static int resolveHeaderBackgroundColor(View view, boolean isDarkTheme) {
+        Context context = view.getContext();
+        Object inflater = getLayoutInflaterSafely(context);
+        if (inflater != null) {
+            String[] tags = new String[] {
+                ".keyboard-header-area",
+                ".keyboard-body-area",
+                ".keyboard-background",
+            };
+            for (String tag : tags) {
+                Integer c = queryInflaterColor(inflater, tag, true);
+                if (c != null && Color.alpha(c.intValue()) >= 200) {
+                    return opaque(c.intValue());
+                }
+            }
+        }
+        return isDarkTheme ? 0xFF000000 : 0xFFECEFF4;
+    }
+
+    /** Resolves the subtle inner pill surface color matching Gboard's Rambler bar. */
+    static int resolveHeaderPillColor(View view, boolean isDarkTheme) {
+        Context context = view.getContext();
+        Object inflater = getLayoutInflaterSafely(context);
+        int fg = resolveHeaderIconColor(view);
+        if (inflater != null) {
+            Integer c = queryInflaterColor(inflater, ".widget-inner-for-al-rambler", true);
+            if (c != null && Color.alpha(c.intValue()) >= 200) {
+                int candidate = opaque(c.intValue());
+                if ((!isDarkTheme || candidate != Color.WHITE)
+                        && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+                    return candidate;
+                }
+            }
+        }
+        return isDarkTheme ? 0xFF14161A : 0xFFF6F8FB;
+    }
+
     private static Integer inspectRenderedForegroundColor(View view, int depth) {
         if (view == null || depth > 4) {
             return null;

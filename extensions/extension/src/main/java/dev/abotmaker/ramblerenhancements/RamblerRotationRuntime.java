@@ -116,6 +116,9 @@ public final class RamblerRotationRuntime {
     }
 
     public static boolean onVoiceText(Host host, Object result, Object mode, String extra) {
+        if (RamblerPauseResumeRuntime.onVoiceText(host, result, mode, extra)) {
+            return true;
+        }
         Detached pending = DETACHED.get(host);
         if (pending == null) {
             return false;

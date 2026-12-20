@@ -1015,6 +1015,7 @@
     <string name="rambler_beh_spacebar_gestures_summary">Розмиває та затемнює клавіші під час утримання пробілу; проведіть ліворуч для скасування або вгору для закріплення режиму вільних рук («Утримання» і «Розумний гібрид»).</string>
     <string name="rambler_spacebar_gesture_cancel">Скасувати</string>
     <string name="rambler_spacebar_gesture_lock">Закріпити</string>
+    <string name="rambler_spacebar_gesture_pause">Пауза</string>
     <string name="rambler_cat_spacebar_gestures_summary">Утримуйте пробіл: затемнення клавіш, проведення ліворуч для скасування або вгору для закріплення.</string>
 
     <!-- Post-dictation BYOK Voice Translation & Dynamic Templates -->
@@ -1078,18 +1079,13 @@
     <string name="rambler_pd_undo_chip_ai">ШІ-текст</string>
     <string name="rambler_pd_undo_chip_dismiss">Сховати</string>
     <string name="rambler_beh_pause_resume_title">Пауза і продовження диктування</string>
-    <string name="rambler_beh_pause_resume_summary">Експериментально: додає кнопку паузи ліворуч від галочки під час прослуховування. Об\'єднує сегменти в одне надсилання Opus після завершення.</string>
+    <string name="rambler_beh_pause_resume_summary">Експериментально: додає кнопку паузи ліворуч від галочки (і свайп праворуч по пробілу), щоб можна було зробити паузу і продовжити диктування без втрати чернетки.</string>
     <string name="rambler_pause_btn_cd">Пауза диктування</string>
     <string name="rambler_pause_resume_cd">Продовжити диктування</string>
     <string name="rambler_pause_done_cd">Завершити і розпізнати</string>
     <string name="rambler_pause_status_paused">Пауза · %1$s</string>
-    <string name="rambler_pause_status_rec">Запис · %1$s</string>
-    <string name="rambler_pause_status_sending">Розпізнавання…</string>
+    <string name="rambler_pause_status_sending">Завершення…</string>
     <string name="rambler_pause_toast_unavailable">Пауза недоступна для цієї сесії.</string>
-    <string name="rambler_pause_toast_no_audio">Аудіо ще не записано. Спочатку скажіть кілька слів.</string>
-    <string name="rambler_pause_toast_limit">Досягнуто ліміт буфера паузи (10 хвилин).</string>
-    <string name="rambler_pause_toast_mic_err">Не вдалося знову відкрити мікрофон.</string>
-    <string name="rambler_pause_toast_submit_err">Не вдалося надіслати запис.</string>
     <string name="rambler_pd_translate_status_off">Автоматично перекладати кожне диктування (або лише вибрані додатки) відразу після вставлення тексту Rambler.</string>
     <string name="rambler_pd_translate_status_all">Активно: кожне диктування → %1$s. Говоріть як зазвичай і не рухайте курсор (~0,5 с).</string>
     <string name="rambler_pd_translate_status_apps_only">Активно для правил за додатками: %1$d. Інші додатки не перекладаються.</string>

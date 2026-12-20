@@ -116,6 +116,22 @@ public final class RamblerSpacebarTrigger {
         return agentic != null && invokeAbortOrStop(agentic);
     }
 
+    static boolean triggerActiveAgentic(Context context) {
+        try {
+            Object agentic = activeAgenticOrNull();
+            if (agentic == null && context != null) {
+                agentic = resolveAgenticExtension(context);
+            }
+            if (agentic == null || !invokeIsActive(agentic)) {
+                return false;
+            }
+            return invokeTrigger(agentic);
+        } catch (Throwable err) {
+            logWarningSafely("Failed to trigger active AgenticDictationExtension", err);
+            return false;
+        }
+    }
+
     public static void resetForTesting() {
         clock = SYSTEM_CLOCK;
         agenticExtensionRef = null;
@@ -345,6 +361,7 @@ public final class RamblerSpacebarTrigger {
 
             if (gesturesEnabled && armedAtRelease == RamblerSpacebarGestureOverlay.ARMED_CANCEL) {
                 dismissOverlayConfirmed();
+                RamblerPauseResumeRuntime.cancelAndDiscard();
                 Object agentic = resolveAgenticExtension(ctx);
                 if (agentic != null && invokeIsActive(agentic)) {
                     RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.CANCEL);
@@ -357,6 +374,13 @@ public final class RamblerSpacebarTrigger {
                 dismissOverlayConfirmed();
                 // Keep Rambler listening hands-free until user taps stop/mic or long-presses Spacebar again.
                 RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.START);
+                return true;
+            }
+
+            if (gesturesEnabled && armedAtRelease == RamblerSpacebarGestureOverlay.ARMED_PAUSE) {
+                dismissOverlayConfirmed();
+                RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.STOP);
+                RamblerPauseButton.triggerPauseFromGesture(ctx);
                 return true;
             }
 
@@ -427,9 +451,12 @@ public final class RamblerSpacebarTrigger {
         float density = (ctx.getResources() != null && ctx.getResources().getDisplayMetrics() != null)
                 ? Math.max(1f, ctx.getResources().getDisplayMetrics().density)
                 : 3f;
+        boolean pauseEnabled = RamblerDynamicConfig.FEATURE_PAUSE_RESUME
+                && RamblerEnhancementsSettings.readPauseResumeEnabled(ctx);
         float dx = x - gestureStartX;
         float dy = y - gestureStartY;
         float leftDist = Math.max(0f, -dx);
+        float rightDist = pauseEnabled ? Math.max(0f, dx) : 0f;
         float upDist = Math.max(0f, -dy);
 
         float width = keyboardView != null ? keyboardView.getWidth() : 0f;
@@ -445,20 +472,23 @@ public final class RamblerSpacebarTrigger {
 
         float cancelProgress = Math.min(1f, leftDist / cancelThreshold);
         float lockProgress = Math.min(1f, upDist / lockThreshold);
+        float pauseProgress = pauseEnabled ? Math.min(1f, rightDist / cancelThreshold) : 0f;
 
-        int newArmed = evaluateArmedGesture(leftDist, upDist, cancelThreshold, lockThreshold);
+        int newArmed = evaluateArmedGesture(
+                leftDist, upDist, rightDist, cancelThreshold, lockThreshold, cancelThreshold);
         if (newArmed != gestureArmedState) {
             gestureArmedState = newArmed;
             if (newArmed == RamblerSpacebarGestureOverlay.ARMED_CANCEL) {
                 RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.CANCEL);
-            } else if (newArmed == RamblerSpacebarGestureOverlay.ARMED_LOCK) {
+            } else if (newArmed == RamblerSpacebarGestureOverlay.ARMED_LOCK
+                    || newArmed == RamblerSpacebarGestureOverlay.ARMED_PAUSE) {
                 RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.STOP);
             }
         }
 
         RamblerSpacebarGestureOverlay overlay = activeOverlay;
         if (overlay != null) {
-            overlay.update(cancelProgress, lockProgress, gestureArmedState, dx, dy);
+            overlay.update(cancelProgress, lockProgress, pauseProgress, gestureArmedState, dx, dy);
         }
 
         float slop = GESTURE_SLOP_DP * density;
@@ -470,20 +500,30 @@ public final class RamblerSpacebarTrigger {
 
     static int evaluateArmedGesture(
             float leftDist, float upDist, float cancelThreshold, float lockThreshold) {
-        boolean cancelReached = leftDist >= cancelThreshold;
-        boolean lockReached = upDist >= lockThreshold;
-        if (cancelReached && lockReached) {
-            return (leftDist / cancelThreshold) >= (upDist / lockThreshold)
-                    ? RamblerSpacebarGestureOverlay.ARMED_CANCEL
-                    : RamblerSpacebarGestureOverlay.ARMED_LOCK;
+        return evaluateArmedGesture(leftDist, upDist, 0f, cancelThreshold, lockThreshold, cancelThreshold);
+    }
+
+    static int evaluateArmedGesture(
+            float leftDist,
+            float upDist,
+            float rightDist,
+            float cancelThreshold,
+            float lockThreshold,
+            float pauseThreshold) {
+        float cancelRatio = leftDist >= cancelThreshold ? (leftDist / cancelThreshold) : 0f;
+        float lockRatio = upDist >= lockThreshold ? (upDist / lockThreshold) : 0f;
+        float pauseRatio = rightDist >= pauseThreshold ? (rightDist / pauseThreshold) : 0f;
+        float best = Math.max(cancelRatio, Math.max(lockRatio, pauseRatio));
+        if (best <= 0f) {
+            return RamblerSpacebarGestureOverlay.ARMED_NONE;
         }
-        if (cancelReached) {
+        if (cancelRatio >= lockRatio && cancelRatio >= pauseRatio) {
             return RamblerSpacebarGestureOverlay.ARMED_CANCEL;
         }
-        if (lockReached) {
-            return RamblerSpacebarGestureOverlay.ARMED_LOCK;
+        if (pauseRatio >= lockRatio) {
+            return RamblerSpacebarGestureOverlay.ARMED_PAUSE;
         }
-        return RamblerSpacebarGestureOverlay.ARMED_NONE;
+        return RamblerSpacebarGestureOverlay.ARMED_LOCK;
     }
 
     private static float clampThreshold(float value, float min, float max) {

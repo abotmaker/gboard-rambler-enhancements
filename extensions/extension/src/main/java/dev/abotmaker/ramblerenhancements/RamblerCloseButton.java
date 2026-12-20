@@ -46,6 +46,7 @@ public final class RamblerCloseButton extends View implements ViewTreeObserver.O
         setVisibility(INVISIBLE);
         setOnClickListener(view -> {
             clear(root);
+            RamblerPauseResumeRuntime.cancelAndDiscard();
             cancel.run();
         });
     }

@@ -1,86 +1,127 @@
 package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
-import android.media.AudioFormat;
-import android.media.AudioRecord;
-import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Experimental Hybrid B Pause &amp; Resume dictation runtime.
+ * Live-streaming segmented Pause &amp; Resume runtime (Approach C).
  *
- * <p>Normal dictations (when the user never taps Pause) remain 100% stock Gboard. On the first
- * tap on Pause, Segment 1's raw 16 kHz mono 16-bit PCM is copied from Gboard's {@code AudioCache}
- * ({@code fjh.f(sme.b)}), the live S3 stream is aborted cleanly so the microphone turns off, and
- * subsequent resumed segments are recorded locally via {@link AudioRecord}. On Finish ({@code ✓}),
- * all PCM segments are encoded once with Gboard's built-in {@code OggOpusEncoder} and submitted
- * once through {@code SingleRecognizerRetryPlan} ({@code retryBatchRecognition}).</p>
+ * <p>Normal dictations (when Pause is never used) stay 100% stock Gboard. On Pause, the mic stops
+ * immediately via {@code host.ramblerRotationStop()} while Gboard's live-stream finalizes the
+ * current segment (~400–600 ms in the background) and {@link #onVoiceText} quietly buffers its
+ * text without inserting or triggering Stats/History/AI Post-Processing/Voice Send. On Resume, a
+ * fresh live-streaming Rambler session opens with Gboard's native bar and Hex waveform. On Finish,
+ * buffered segments are joined locally with boundary cleanup and committed once — instantaneously
+ * if tapped while paused, or right after the final live segment if tapped while listening.</p>
  */
 final class RamblerPauseResumeRuntime {
     private static final String TAG = "RamblerEnhancements";
-    static final int SAMPLE_RATE_HZ = 16000;
-    static final int BYTES_PER_SAMPLE = 2; // 16-bit mono
-    static final int BYTES_PER_SECOND = SAMPLE_RATE_HZ * BYTES_PER_SAMPLE;
-    static final int MAX_TOTAL_PCM_BYTES = BYTES_PER_SECOND * 600; // 10 min safety cap (~19.2 MB)
-    static final int ENCODE_CHUNK_BYTES = 3200; // 100 ms chunks
+    static final long PAUSE_CAPTURE_TIMEOUT_MS = 6000L;
+    static final long VOICE_STOP_GRACE_MS = 180L;
+    static final long RESUME_SETTLE_DELAY_MS = 90L;
+
+    private static final Pattern DOTTED_ABBREVIATION = Pattern.compile(
+            "(?i)(?:^|[\\s(\\[\"'])(?:(?:[a-z]\\.){2,}|(?:mr|mrs|ms|dr|prof|jr|sr|st|vs|etc|fig|no)\\.)$");
+
+    private static final Set<String> DANGLING_WORDS = new HashSet<String>(Arrays.asList(
+            // English connectors, prepositions, articles, possessives, auxiliaries, subordinators
+            "and", "or", "but", "so", "because", "that", "which", "who",
+            "to", "for", "of", "in", "on", "at", "with", "from", "about",
+            "into", "onto", "over", "under", "between", "through", "after", "before",
+            "the", "a", "an", "my", "your", "our", "their", "his", "her",
+            "this", "these", "those",
+            "is", "are", "was", "were", "be", "been",
+            "will", "would", "can", "could", "should", "may", "might", "must",
+            "have", "has", "had",
+            "if", "when", "while", "where", "whether", "than", "as",
+            // French connectors, prepositions, articles
+            "et", "ou", "mais", "donc", "parce", "que",
+            "de", "du", "des", "le", "la", "les", "un", "une",
+            "pour", "avec", "dans", "sur", "au", "aux"));
 
     enum State {
         IDLE,
+        PAUSING_SEGMENT,
         PAUSED,
-        RECORDING_LOCAL,
-        SUBMITTING
+        RESUMED_LISTENING
     }
 
     interface Listener {
-        void onStateChanged(State state, long elapsedSpeakingMs, String errorMessage);
+        void onStateChanged(State state, long elapsedSpeakingMs, boolean finishing);
     }
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "rambler-pause-resume");
-        t.setDaemon(true);
-        return t;
-    });
+    interface Clock {
+        long elapsedRealtime();
+    }
 
+    private static final Clock SYSTEM_CLOCK = SystemClock::elapsedRealtime;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Object LOCK = new Object();
-    private static final List<byte[]> SEGMENTS = new ArrayList<byte[]>();
+    private static final List<String> TEXT_SEGMENTS = new ArrayList<String>();
+
+    private static volatile Clock clock = SYSTEM_CLOCK;
     private static volatile State state = State.IDLE;
-    private static volatile long accumulatedMs;
-    private static volatile long localSegmentStartMs;
-    private static volatile AudioRecord activeRecorder;
-    private static volatile AtomicBoolean recordingFlag;
-    private static volatile Thread recordingThread;
-    private static volatile Object pausedAgentic;
+    private static volatile List<String> pendingOverrideSegments;
     private static volatile Listener listener;
 
-    private static final Runnable TICK_RUNNABLE = new Runnable() {
-        @Override
-        public void run() {
-            State s = state;
-            if (s == State.RECORDING_LOCAL || s == State.PAUSED) {
-                notifyListener(s, currentElapsedSpeakingMs(), null);
-                if (s == State.RECORDING_LOCAL) {
-                    MAIN.postDelayed(this, 250L);
-                }
-            }
-        }
-    };
+    private static long accumulatedMs;
+    private static long segmentStartElapsedMs;
+    private static RamblerRotationRuntime.Host lastHost;
+    private static Object lastResult;
+    private static Object lastMode;
+    private static String lastExtra;
+    private static boolean finishAfterCapture;
+    private static boolean resumeAfterCapture;
+    private static Context savedAppContext;
+    private static String sessionPackageName;
+    private static int sessionFieldId;
+    private static int sessionInputType;
+    private static Runnable captureTimeoutRunnable;
+    private static Runnable voiceStopGraceRunnable;
+    private static Runnable resumeDelayRunnable;
 
     private RamblerPauseResumeRuntime() {
+    }
+
+    static void setClockForTesting(Clock testClock) {
+        clock = testClock == null ? SYSTEM_CLOCK : testClock;
+    }
+
+    static void resetForTesting() {
+        cancelTimers();
+        synchronized (LOCK) {
+            clock = SYSTEM_CLOCK;
+            TEXT_SEGMENTS.clear();
+            pendingOverrideSegments = null;
+            state = State.IDLE;
+            accumulatedMs = 0L;
+            segmentStartElapsedMs = 0L;
+            lastHost = null;
+            lastResult = null;
+            lastMode = null;
+            lastExtra = null;
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+            savedAppContext = null;
+            sessionPackageName = null;
+            sessionFieldId = 0;
+            sessionInputType = 0;
+            listener = null;
+        }
     }
 
     static State getState() {
@@ -89,7 +130,19 @@ final class RamblerPauseResumeRuntime {
 
     static boolean isSessionActive() {
         State s = state;
-        return s == State.PAUSED || s == State.RECORDING_LOCAL || s == State.SUBMITTING;
+        return s == State.PAUSING_SEGMENT || s == State.PAUSED || s == State.RESUMED_LISTENING;
+    }
+
+    static boolean hasPendingJoinSegments() {
+        if (pendingOverrideSegments != null) {
+            return true;
+        }
+        if (state != State.RESUMED_LISTENING) {
+            return false;
+        }
+        synchronized (LOCK) {
+            return !TEXT_SEGMENTS.isEmpty();
+        }
     }
 
     static void setListener(Listener l) {
@@ -97,25 +150,47 @@ final class RamblerPauseResumeRuntime {
     }
 
     static long currentElapsedSpeakingMs() {
-        long base = accumulatedMs;
-        if (state == State.RECORDING_LOCAL && localSegmentStartMs > 0L) {
-            base += Math.max(0L, SystemClock.elapsedRealtime() - localSegmentStartMs);
+        synchronized (LOCK) {
+            long base = accumulatedMs;
+            if ((state == State.RESUMED_LISTENING || state == State.IDLE)
+                    && segmentStartElapsedMs > 0L) {
+                base += Math.max(0L, clock.elapsedRealtime() - segmentStartElapsedMs);
+            }
+            return base;
         }
-        return base;
     }
 
     static String formatDuration(long millis) {
         long totalSec = Math.max(0L, millis / 1000L);
         long min = totalSec / 60L;
         long sec = totalSec % 60L;
-        return String.format("%02d:%02d", Long.valueOf(min), Long.valueOf(sec));
+        return String.format(Locale.US, "%02d:%02d", Long.valueOf(min), Long.valueOf(sec));
+    }
+
+    /** Called at entry of {@code AgenticDictationExtension.onVoiceStart}. */
+    static void onListeningStarted() {
+        long now = clock.elapsedRealtime();
+        synchronized (LOCK) {
+            if (state == State.IDLE) {
+                TEXT_SEGMENTS.clear();
+                pendingOverrideSegments = null;
+                accumulatedMs = 0L;
+                lastHost = null;
+                lastResult = null;
+                lastMode = null;
+                lastExtra = null;
+                finishAfterCapture = false;
+                resumeAfterCapture = false;
+            }
+            segmentStartElapsedMs = now;
+        }
     }
 
     /**
-     * Captures Segment 1's raw PCM from Gboard's active {@code AudioCache}, aborts the live S3
-     * session so the mic turns off, and transitions into {@link State#PAUSED}.
+     * Stops listening immediately on the active live session and buffers its finalizing transcript
+     * into {@link #TEXT_SEGMENTS} once {@link #onVoiceText} arrives.
      *
-     * @return {@code true} if pause succeeded and the Paused bar should be shown.
+     * @return {@code true} if pause was initiated and the Paused bar should be shown.
      */
     static boolean pauseFromLiveSession(Context context) {
         if (!RamblerDynamicConfig.FEATURE_PAUSE_RESUME) {
@@ -123,471 +198,612 @@ final class RamblerPauseResumeRuntime {
             toast(context, RamblerText.get(context, R.string.rambler_pause_toast_unavailable));
             return false;
         }
-        Object agentic = RamblerSpacebarTrigger.activeAgenticOrNull();
-        if (agentic == null) {
-            logInfo("pause skipped: activeAgentic is null");
+        Object active = RamblerSpacebarTrigger.activeAgenticOrNull();
+        if (!(active instanceof RamblerRotationRuntime.Host host)) {
+            logInfo("pause skipped: activeAgentic is not a RotationRuntime.Host");
             toast(context, RamblerText.get(context, R.string.rambler_pause_toast_unavailable));
             return false;
         }
-        byte[] seg1 = readCachedPcm(agentic);
-        if (seg1 == null || seg1.length == 0) {
-            logInfo("pause skipped: cached PCM is empty/null");
-            toast(context, RamblerText.get(context, R.string.rambler_pause_toast_no_audio));
-            return false;
-        }
-        synchronized (LOCK) {
-            SEGMENTS.clear();
-            SEGMENTS.add(seg1);
-            accumulatedMs = (seg1.length * 1000L) / BYTES_PER_SECOND;
-            localSegmentStartMs = 0L;
-            pausedAgentic = agentic;
-            state = State.PAUSED;
-        }
-        logInfo("paused seg1: pcmBytes=" + seg1.length + " approxMs=" + accumulatedMs);
-
-        // Stop the active S3 stream cleanly so the mic releases.
-        boolean aborted = RamblerSpacebarTrigger.abortActiveAgentic();
-        logInfo("aborted live session=" + aborted);
-
-        MAIN.removeCallbacks(TICK_RUNNABLE);
-        notifyListener(State.PAUSED, accumulatedMs, null);
-        return true;
+        return pauseFromHost(context, host);
     }
 
-    /** Starts recording a local 16 kHz mono 16-bit PCM segment via {@link AudioRecord}. */
-    static boolean resumeLocalRecording(final Context context) {
-        if (state != State.PAUSED) {
+    static boolean pauseFromHost(Context context, RamblerRotationRuntime.Host host) {
+        if (host == null) {
             return false;
         }
-        int totalBytes = totalBufferedBytes();
-        if (totalBytes >= MAX_TOTAL_PCM_BYTES) {
-            logInfo("resume blocked: max PCM buffer reached bytes=" + totalBytes);
-            toast(context, RamblerText.get(context, R.string.rambler_pause_toast_limit));
-            return false;
-        }
-        int minBuf = AudioRecord.getMinBufferSize(
-                SAMPLE_RATE_HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        if (minBuf <= 0) {
-            minBuf = ENCODE_CHUNK_BYTES * 2;
-        }
-        final int bufSize = Math.max(minBuf * 2, ENCODE_CHUNK_BYTES * 2);
-        final AudioRecord recorder;
-        try {
-            recorder = new AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                    SAMPLE_RATE_HZ,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    bufSize);
-            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
-                recorder.release();
-                logInfo("resume failed: AudioRecord not initialized");
-                toast(context, RamblerText.get(context, R.string.rambler_pause_toast_mic_err));
-                return false;
-            }
-            recorder.startRecording();
-        } catch (Throwable err) {
-            logInfo("resume failed: " + err.getClass().getSimpleName() + ": " + err.getMessage());
-            toast(context, RamblerText.get(context, R.string.rambler_pause_toast_mic_err));
-            return false;
-        }
-
-        final AtomicBoolean keepRecording = new AtomicBoolean(true);
-        final int remainingCap = Math.max(0, MAX_TOTAL_PCM_BYTES - totalBytes);
-        final ByteArrayOutputStream segOut = new ByteArrayOutputStream(Math.min(bufSize * 8, 65536));
-        activeRecorder = recorder;
-        recordingFlag = keepRecording;
-        localSegmentStartMs = SystemClock.elapsedRealtime();
-        state = State.RECORDING_LOCAL;
-        logInfo("resumed local recording bufSize=" + bufSize + " remainingCap=" + remainingCap);
-
-        Thread t = new Thread(() -> {
-            byte[] buf = new byte[ENCODE_CHUNK_BYTES];
-            try {
-                while (keepRecording.get()) {
-                    int read = recorder.read(buf, 0, buf.length);
-                    if (read > 0) {
-                        int allow = Math.min(read, remainingCap - segOut.size());
-                        if (allow > 0) {
-                            segOut.write(buf, 0, allow);
-                        }
-                        if (segOut.size() >= remainingCap) {
-                            keepRecording.set(false);
-                            MAIN.post(() -> pauseLocalRecording(context));
-                            break;
-                        }
-                    } else if (read < 0) {
-                        logInfo("AudioRecord read error=" + read);
-                        break;
-                    }
-                }
-            } catch (Throwable err) {
-                logInfo("local capture error: " + err.getMessage());
-            } finally {
-                try {
-                    recorder.stop();
-                } catch (Throwable ignored) {
-                }
-                try {
-                    recorder.release();
-                } catch (Throwable ignored) {
-                }
-                byte[] captured = segOut.toByteArray();
-                synchronized (LOCK) {
-                    if (captured.length > 0) {
-                        SEGMENTS.add(captured);
-                    }
-                    if (localSegmentStartMs > 0L) {
-                        accumulatedMs += Math.max(0L, SystemClock.elapsedRealtime() - localSegmentStartMs);
-                        localSegmentStartMs = 0L;
-                    }
-                    if (activeRecorder == recorder) {
-                        activeRecorder = null;
-                    }
-                }
-                logInfo("local segment ended bytes=" + captured.length
-                        + " totalSegments=" + segmentCount()
-                        + " totalBytes=" + totalBufferedBytes());
-            }
-        }, "rambler-pause-mic");
-        t.setDaemon(true);
-        recordingThread = t;
-        t.start();
-
-        MAIN.removeCallbacks(TICK_RUNNABLE);
-        MAIN.postDelayed(TICK_RUNNABLE, 250L);
-        notifyListener(State.RECORDING_LOCAL, currentElapsedSpeakingMs(), null);
-        return true;
-    }
-
-    /** Stops an active local {@link AudioRecord} segment and returns to {@link State#PAUSED}. */
-    static void pauseLocalRecording(Context context) {
-        MAIN.removeCallbacks(TICK_RUNNABLE);
-        stopLocalRecorderBlocking();
-        if (state == State.RECORDING_LOCAL) {
-            state = State.PAUSED;
-        }
-        long elapsed = accumulatedMs;
-        logInfo("paused local: totalSegments=" + segmentCount()
-                + " totalBytes=" + totalBufferedBytes()
-                + " elapsedMs=" + elapsed);
-        notifyListener(state, elapsed, null);
-    }
-
-    /** Stops any active recording, encodes combined PCM to OggOpus, and submits to Gboard. */
-    static void finishAndSubmit(final Context context) {
-        MAIN.removeCallbacks(TICK_RUNNABLE);
-        final Context appCtx = context != null && context.getApplicationContext() != null
+        long now = clock.elapsedRealtime();
+        Context app = context != null && context.getApplicationContext() != null
                 ? context.getApplicationContext()
                 : context;
-        final Object agentic;
+        EditorInfo editor = RamblerTextPipeline.getActiveEditorInfo();
+        long elapsed;
         synchronized (LOCK) {
-            agentic = pausedAgentic != null
-                    ? pausedAgentic
-                    : RamblerSpacebarTrigger.activeAgenticOrNull();
-            state = State.SUBMITTING;
+            if (segmentStartElapsedMs > 0L) {
+                accumulatedMs += Math.max(0L, now - segmentStartElapsedMs);
+                segmentStartElapsedMs = 0L;
+            }
+            elapsed = accumulatedMs;
+            lastHost = host;
+            savedAppContext = app;
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+            if (editor != null) {
+                sessionPackageName = editor.packageName;
+                sessionFieldId = editor.fieldId;
+                sessionInputType = editor.inputType;
+            }
+            state = State.PAUSING_SEGMENT;
         }
-        notifyListener(State.SUBMITTING, currentElapsedSpeakingMs(), null);
 
-        WORKER.execute(() -> {
-            stopLocalRecorderBlocking();
-            byte[] combinedPcm;
-            int segCount;
+        boolean stopped;
+        try {
+            stopped = host.ramblerRotationStop();
+        } catch (Throwable err) {
+            logInfo("ramblerRotationStop failed: " + err.getClass().getSimpleName()
+                    + ": " + err.getMessage());
+            stopped = false;
+        }
+        if (!stopped) {
             synchronized (LOCK) {
-                segCount = SEGMENTS.size();
-                combinedPcm = concatenateSegments(SEGMENTS);
-                SEGMENTS.clear();
-            }
-            if (combinedPcm.length == 0) {
-                logInfo("submit skipped: empty combined PCM");
-                resetToIdle(null);
-                toast(appCtx, RamblerText.get(appCtx, R.string.rambler_pause_toast_no_audio));
-                return;
-            }
-            long t0 = SystemClock.elapsedRealtime();
-            byte[] oggBytes;
-            try {
-                oggBytes = encodeOggOpus(appCtx, combinedPcm);
-            } catch (Throwable err) {
-                logInfo("encode FAILED: " + err.getClass().getSimpleName() + ": " + err.getMessage());
-                resetToIdle(err.getMessage());
-                toast(appCtx, RamblerText.get(appCtx, R.string.rambler_pause_toast_submit_err));
-                return;
-            }
-            long encodeMs = SystemClock.elapsedRealtime() - t0;
-            logInfo("encoded: segments=" + segCount
-                    + " pcmBytes=" + combinedPcm.length
-                    + " oggBytes=" + (oggBytes == null ? 0 : oggBytes.length)
-                    + " encodeMs=" + encodeMs);
-
-            if (oggBytes == null || oggBytes.length == 0) {
-                resetToIdle("Empty OggOpus output");
-                toast(appCtx, RamblerText.get(appCtx, R.string.rambler_pause_toast_submit_err));
-                return;
-            }
-
-            boolean ok = submitBatchOggOpus(agentic, oggBytes);
-            logInfo("submitBatchOggOpus ok=" + ok + " oggBytes=" + oggBytes.length);
-            if (!ok) {
-                toast(appCtx, RamblerText.get(appCtx, R.string.rambler_pause_toast_submit_err));
-            }
-            resetToIdle(ok ? null : "submit failed");
-        });
-    }
-
-    /** Discards all paused/recorded segments and returns to {@link State#IDLE}. */
-    static void cancelAndDiscard() {
-        MAIN.removeCallbacks(TICK_RUNNABLE);
-        stopLocalRecorderBlocking();
-        synchronized (LOCK) {
-            SEGMENTS.clear();
-            accumulatedMs = 0L;
-            localSegmentStartMs = 0L;
-            pausedAgentic = null;
-            state = State.IDLE;
-        }
-        logInfo("cancelled and discarded all segments");
-        notifyListener(State.IDLE, 0L, null);
-    }
-
-    private static void resetToIdle(String err) {
-        synchronized (LOCK) {
-            SEGMENTS.clear();
-            accumulatedMs = 0L;
-            localSegmentStartMs = 0L;
-            pausedAgentic = null;
-            state = State.IDLE;
-        }
-        notifyListener(State.IDLE, 0L, err);
-    }
-
-    private static void stopLocalRecorderBlocking() {
-        AtomicBoolean flag = recordingFlag;
-        recordingFlag = null;
-        if (flag != null) {
-            flag.set(false);
-        }
-        Thread t = recordingThread;
-        recordingThread = null;
-        if (t != null && t != Thread.currentThread()) {
-            try {
-                t.join(1000L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        AudioRecord r = activeRecorder;
-        activeRecorder = null;
-        if (r != null) {
-            try {
-                r.stop();
-            } catch (Throwable ignored) {
-            }
-            try {
-                r.release();
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    static byte[] concatenateSegments(List<byte[]> segments) {
-        if (segments == null || segments.isEmpty()) {
-            return new byte[0];
-        }
-        int total = 0;
-        for (byte[] s : segments) {
-            if (s != null) {
-                total += s.length;
-            }
-        }
-        if (total == 0) {
-            return new byte[0];
-        }
-        byte[] out = new byte[total];
-        int pos = 0;
-        for (byte[] s : segments) {
-            if (s != null && s.length > 0) {
-                System.arraycopy(s, 0, out, pos, s.length);
-                pos += s.length;
-            }
-        }
-        return out;
-    }
-
-    private static int totalBufferedBytes() {
-        synchronized (LOCK) {
-            int total = 0;
-            for (byte[] s : SEGMENTS) {
-                total += s.length;
-            }
-            return total;
-        }
-    }
-
-    private static int segmentCount() {
-        synchronized (LOCK) {
-            return SEGMENTS.size();
-        }
-    }
-
-    private static byte[] readCachedPcm(Object agentic) {
-        try {
-            ClassLoader cl = agentic.getClass().getClassLoader();
-            Field handlerField = findField(agentic.getClass(), RamblerDynamicConfig.PAUSE_AGENTIC_HANDLER_FIELD);
-            if (handlerField == null) {
-                logInfo("readCachedPcm: missing handlerField=" + RamblerDynamicConfig.PAUSE_AGENTIC_HANDLER_FIELD);
-                return null;
-            }
-            Object handler = handlerField.get(agentic);
-            if (handler == null) {
-                logInfo("readCachedPcm: handler instance is null");
-                return null;
-            }
-            Class<?> pcmEnumClass = Class.forName(RamblerDynamicConfig.PAUSE_PCM_ENUM_CLASS, false, cl);
-            Field pcmField = pcmEnumClass.getDeclaredField(RamblerDynamicConfig.PAUSE_PCM_ENUM_FIELD);
-            pcmField.setAccessible(true);
-            Object pcmEnumVal = pcmField.get(null);
-            Method getData = handler.getClass().getDeclaredMethod(
-                    RamblerDynamicConfig.PAUSE_HANDLER_GET_DATA_METHOD, pcmEnumClass);
-            getData.setAccessible(true);
-            Object res = getData.invoke(handler, pcmEnumVal);
-            return res instanceof byte[] ? (byte[]) res : null;
-        } catch (Throwable err) {
-            logInfo("readCachedPcm error: " + err.getClass().getSimpleName() + ": " + err.getMessage());
-            return null;
-        }
-    }
-
-    private static byte[] encodeOggOpus(Context context, byte[] pcm) throws Exception {
-        ClassLoader cl = context.getClassLoader();
-        Class<?> factoryCls = Class.forName(RamblerDynamicConfig.PAUSE_OPUS_FACTORY_CLASS, true, cl);
-        Method create = factoryCls.getDeclaredMethod(
-                RamblerDynamicConfig.PAUSE_OPUS_FACTORY_METHOD, Context.class, int.class);
-        create.setAccessible(true);
-        Object encoder = create.invoke(null, context, Integer.valueOf(1));
-        if (encoder == null) {
-            throw new IllegalStateException("OggOpusEncoder factory returned null");
-        }
-        Class<?> encoderCls = encoder.getClass();
-        Method process = encoderCls.getDeclaredMethod(
-                RamblerDynamicConfig.PAUSE_OPUS_PROCESS_METHOD, byte[].class, int.class, int.class);
-        process.setAccessible(true);
-        Method flush = encoderCls.getDeclaredMethod(RamblerDynamicConfig.PAUSE_OPUS_FLUSH_METHOD);
-        flush.setAccessible(true);
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(1024, pcm.length / 8));
-        try {
-            int offset = 0;
-            while (offset < pcm.length) {
-                int len = Math.min(ENCODE_CHUNK_BYTES, pcm.length - offset);
-                Object chunk = process.invoke(encoder, pcm, Integer.valueOf(offset), Integer.valueOf(len));
-                if (chunk instanceof byte[] b && b.length > 0) {
-                    out.write(b);
+                if (!TEXT_SEGMENTS.isEmpty()) {
+                    state = State.PAUSED;
+                    elapsed = accumulatedMs;
+                    notifyListener(State.PAUSED, elapsed, false);
+                    return true;
                 }
-                offset += len;
+                resetStateLocked();
             }
-        } finally {
-            Object tail = flush.invoke(encoder);
-            if (tail instanceof byte[] b && b.length > 0) {
-                out.write(b);
-            }
-        }
-        return out.toByteArray();
-    }
-
-    private static boolean submitBatchOggOpus(Object agentic, byte[] oggBytes) {
-        if (agentic == null) {
-            logInfo("submitBatchOggOpus: agentic is null");
+            logInfo("pause failed: ramblerRotationStop returned false with no prior segments");
+            toast(context, RamblerText.get(context, R.string.rambler_pause_toast_unavailable));
             return false;
         }
+
+        scheduleCaptureTimeout();
+        logInfo("pausing live segment: elapsedMs=" + elapsed);
+        notifyListener(State.PAUSING_SEGMENT, elapsed, false);
+        return true;
+    }
+
+    /**
+     * Called from {@link RamblerRotationRuntime#onVoiceText}. Intercepts finalizing transcripts
+     * only while {@link State#PAUSING_SEGMENT} is active.
+     */
+    static boolean onVoiceText(
+            RamblerRotationRuntime.Host host, Object result, Object mode, String extra) {
+        if (state != State.PAUSING_SEGMENT) {
+            return false;
+        }
+        cancelTimers();
+        String text = null;
         try {
-            ClassLoader cl = agentic.getClass().getClassLoader();
-            Field handlerField = findField(agentic.getClass(), RamblerDynamicConfig.PAUSE_AGENTIC_HANDLER_FIELD);
-            Field uiField = findField(agentic.getClass(), RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD);
-            if (handlerField == null || uiField == null) {
-                logInfo("submitBatchOggOpus: missing handler/ui field");
+            text = host.ramblerRotationText(result);
+        } catch (Throwable err) {
+            logInfo("ramblerRotationText failed: " + err.getMessage());
+        }
+
+        boolean doFinish;
+        boolean doResume;
+        Context ctx;
+        long elapsed;
+        int segCount;
+        synchronized (LOCK) {
+            if (state != State.PAUSING_SEGMENT) {
                 return false;
             }
-            Object handler = handlerField.get(agentic);
-            Object uiManager = uiField.get(agentic);
-            if (handler == null || uiManager == null) {
-                logInfo("submitBatchOggOpus: handler or uiManager is null (h="
-                        + (handler != null) + ", ui=" + (uiManager != null) + ")");
-                return false;
-            }
-
-            // Ensure krm (VoiceInputHandler) is initialized inside fjh.
-            Field innerField = findField(handler.getClass(), RamblerDynamicConfig.PAUSE_HANDLER_INNER_FIELD);
-            if (innerField != null && innerField.get(handler) == null) {
-                Method initMethod = handler.getClass().getDeclaredMethod(
-                        RamblerDynamicConfig.PAUSE_HANDLER_INIT_METHOD);
-                initMethod.setAccessible(true);
-                initMethod.invoke(handler);
-                logInfo("submitBatchOggOpus: re-initialized inner VoiceInputHandler");
-            }
-
-            Class<?> retryTypeCls = Class.forName(RamblerDynamicConfig.PAUSE_RETRY_TYPE_ENUM_CLASS, false, cl);
-            Field retryTypeField = retryTypeCls.getDeclaredField(RamblerDynamicConfig.PAUSE_RETRY_TYPE_ENUM_FIELD);
-            retryTypeField.setAccessible(true);
-            Object serverRetryType = retryTypeField.get(null);
-
-            Class<?> errEnumCls = Class.forName(RamblerDynamicConfig.PAUSE_ERROR_ENUM_CLASS, false, cl);
-            Field noneField = errEnumCls.getDeclaredField(RamblerDynamicConfig.PAUSE_ERROR_ENUM_FIELD);
-            noneField.setAccessible(true);
-            Object noneError = noneField.get(null);
-
-            Class<?> planCls = Class.forName(RamblerDynamicConfig.PAUSE_RETRY_PLAN_CLASS, false, cl);
-            Constructor<?> ctor = planCls.getDeclaredConstructor(
-                    agentic.getClass(), byte[].class, retryTypeCls, errEnumCls, int.class);
-            ctor.setAccessible(true);
-            Object plan = ctor.newInstance(
-                    agentic, oggBytes, serverRetryType, noneError, Integer.valueOf(0));
-
-            Method exec = planCls.getDeclaredMethod(
-                    RamblerDynamicConfig.PAUSE_RETRY_PLAN_EXEC_METHOD,
-                    handlerField.getType(),
-                    uiField.getType());
-            exec.setAccessible(true);
-
-            MAIN.post(() -> {
-                try {
-                    exec.invoke(plan, handler, uiManager);
-                    logInfo("SingleRecognizerRetryPlan.execute invoked on main thread");
-                } catch (Throwable err) {
-                    logInfo("SingleRecognizerRetryPlan.execute failed: "
-                            + err.getClass().getSimpleName() + ": " + err.getMessage());
+            lastHost = host;
+            if (text != null) {
+                String trimmed = text.trim();
+                if (!trimmed.isEmpty()) {
+                    TEXT_SEGMENTS.add(trimmed);
+                    if (result != null) {
+                        lastResult = result;
+                        lastMode = mode;
+                        lastExtra = extra;
+                    }
                 }
-            });
+            }
+            segCount = TEXT_SEGMENTS.size();
+            elapsed = accumulatedMs;
+            doFinish = finishAfterCapture;
+            doResume = resumeAfterCapture;
+            ctx = savedAppContext;
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+            state = State.PAUSED;
+        }
+
+        logInfo("captured paused segment #" + segCount + " chars="
+                + (text == null ? 0 : text.trim().length())
+                + " finish=" + doFinish + " resume=" + doResume);
+
+        if (doFinish) {
+            deliverCombinedFromPaused(true);
+        } else if (doResume) {
+            scheduleDelayedResume(ctx);
+        } else {
+            notifyListener(State.PAUSED, elapsed, false);
+        }
+        return true;
+    }
+
+    /** Called at entry of {@code AgenticDictationExtension.onVoiceStop}. */
+    static void onVoiceStop() {
+        if (state != State.PAUSING_SEGMENT) {
+            return;
+        }
+        Runnable prevGrace = getOrClearVoiceStopGrace(true);
+        if (prevGrace != null) {
+            MAIN.removeCallbacks(prevGrace);
+        }
+        Runnable grace = () -> settlePausedSegmentIfStillWaiting("voiceStopGrace");
+        synchronized (LOCK) {
+            voiceStopGraceRunnable = grace;
+        }
+        MAIN.postDelayed(grace, VOICE_STOP_GRACE_MS);
+    }
+
+    /**
+     * Called from {@link RamblerDictationStats#onVoiceErrorFinished()}.
+     *
+     * @return {@code true} if the error was absorbed by Pause &amp; Resume and the error haptic
+     *         should be suppressed.
+     */
+    static boolean onVoiceError() {
+        State current = state;
+        if (current == State.PAUSING_SEGMENT) {
+            settlePausedSegmentIfStillWaiting("voiceError");
             return true;
-        } catch (Throwable err) {
-            logInfo("submitBatchOggOpus error: " + err.getClass().getSimpleName() + ": " + err.getMessage());
+        }
+        if (current == State.RESUMED_LISTENING) {
+            long elapsed;
+            synchronized (LOCK) {
+                if (TEXT_SEGMENTS.isEmpty()) {
+                    resetStateLocked();
+                    return false;
+                }
+                if (segmentStartElapsedMs > 0L) {
+                    accumulatedMs += Math.max(0L, clock.elapsedRealtime() - segmentStartElapsedMs);
+                    segmentStartElapsedMs = 0L;
+                }
+                elapsed = accumulatedMs;
+                state = State.PAUSED;
+            }
+            logInfo("resumed segment failed/empty; returning to PAUSED with buffered segments");
+            RamblerPauseButton.reshowPausedBar(elapsed);
+            notifyListener(State.PAUSED, elapsed, false);
+            return true;
+        }
+        return false;
+    }
+
+    /** Resumes dictation by opening a real live-streaming Rambler session. */
+    static boolean resumeLiveSession(Context context) {
+        Context app = context != null && context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        synchronized (LOCK) {
+            if (state == State.PAUSING_SEGMENT) {
+                resumeAfterCapture = true;
+                if (app != null) {
+                    savedAppContext = app;
+                }
+                logInfo("queued resume after pending segment capture");
+                return true;
+            }
+            if (state != State.PAUSED) {
+                return false;
+            }
+            state = State.RESUMED_LISTENING;
+            segmentStartElapsedMs = clock.elapsedRealtime();
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+        }
+        RamblerPauseButton.dismissPausedBar();
+        boolean triggered = RamblerSpacebarTrigger.triggerActiveAgentic(app);
+        if (!triggered) {
+            long elapsed;
+            synchronized (LOCK) {
+                state = State.PAUSED;
+                segmentStartElapsedMs = 0L;
+                elapsed = accumulatedMs;
+            }
+            logInfo("resume failed: triggerActiveAgentic returned false");
+            RamblerPauseButton.reshowPausedBar(elapsed);
+            notifyListener(State.PAUSED, elapsed, false);
             return false;
         }
+        logInfo("resumed live streaming session");
+        return true;
     }
 
-    private static Field findField(Class<?> cls, String name) {
-        if (cls == null || name == null || name.isEmpty()) {
-            return null;
-        }
-        Class<?> cur = cls;
-        while (cur != null && cur != Object.class) {
-            try {
-                Field f = cur.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException ignored) {
-                cur = cur.getSuperclass();
+    /** Commits all buffered segments immediately (or as soon as the finalizing segment arrives). */
+    static void finishAndCommit(Context context) {
+        long elapsed;
+        synchronized (LOCK) {
+            if (state == State.PAUSING_SEGMENT) {
+                finishAfterCapture = true;
+                elapsed = accumulatedMs;
+                logInfo("queued finish after pending segment capture");
+            } else if (state == State.PAUSED) {
+                deliverCombinedFromPaused(false);
+                return;
+            } else {
+                return;
             }
         }
-        return null;
+        notifyListener(State.PAUSING_SEGMENT, elapsed, true);
     }
 
-    private static void notifyListener(State s, long elapsedMs, String err) {
+    /**
+     * Called inside {@link RamblerTextPipeline#processCommitText} to join any buffered segments
+     * with the final committed dictation text once.
+     */
+    static String consumeAndJoinWithFinal(String finalSegmentText, String beforeCursor) {
+        List<String> segmentsToJoin = null;
+        synchronized (LOCK) {
+            if (pendingOverrideSegments != null) {
+                segmentsToJoin = pendingOverrideSegments;
+                pendingOverrideSegments = null;
+                resetStateLocked();
+            } else if (state == State.RESUMED_LISTENING && !TEXT_SEGMENTS.isEmpty()) {
+                segmentsToJoin = new ArrayList<String>(TEXT_SEGMENTS.size() + 1);
+                segmentsToJoin.addAll(TEXT_SEGMENTS);
+                if (finalSegmentText != null && !finalSegmentText.trim().isEmpty()) {
+                    segmentsToJoin.add(finalSegmentText);
+                }
+                resetStateLocked();
+            }
+        }
+        if (segmentsToJoin == null) {
+            return finalSegmentText;
+        }
+        String joined = joinSegments(segmentsToJoin, beforeCursor);
+        logInfo("joined " + segmentsToJoin.size() + " segment(s) -> " + joined.length() + " chars");
+        return joined;
+    }
+
+    /** Discards all buffered segments and returns to {@link State#IDLE}. */
+    static void cancelAndDiscard() {
+        cancelTimers();
+        synchronized (LOCK) {
+            if (state == State.IDLE && TEXT_SEGMENTS.isEmpty() && pendingOverrideSegments == null) {
+                return;
+            }
+            resetStateLocked();
+        }
+        logInfo("cancelled and discarded paused segments");
+        RamblerPauseButton.dismissPausedBar();
+        notifyListener(State.IDLE, 0L, false);
+    }
+
+    /** Discards any paused session if the user switched to a different text field. */
+    static void onFieldChanged(EditorInfo info) {
+        if (!isSessionActive() || info == null) {
+            return;
+        }
+        boolean mismatch;
+        synchronized (LOCK) {
+            if (sessionPackageName == null) {
+                return;
+            }
+            mismatch = !Objects.equals(sessionPackageName, info.packageName)
+                    || sessionFieldId != info.fieldId
+                    || sessionInputType != info.inputType;
+        }
+        if (mismatch) {
+            logInfo("editor changed during paused session; discarding draft");
+            cancelAndDiscard();
+        }
+    }
+
+    /**
+     * Joins consecutive transcript segments cleanly:
+     * <ul>
+     *   <li>Removes duplicated pre-existing text prefixes when Append-only is OFF.</li>
+     *   <li>Removes a trailing period after dangling connectors/prepositions/articles (EN/FR)
+     *       and lowercases the next ordinary word so mid-sentence pauses read naturally.</li>
+     *   <li>Preserves {@code "I"}, contractions ({@code "I'm"}, {@code "I'll"}), acronyms
+     *       ({@code "API"}), ellipses ({@code "..."}), and dotted abbreviations ({@code "e.g."}).</li>
+     * </ul>
+     */
+    static String joinSegments(List<String> segments, String preExistingBeforeCursor) {
+        if (segments == null || segments.isEmpty()) {
+            return "";
+        }
+        String prefix = preExistingBeforeCursor == null ? "" : preExistingBeforeCursor.trim();
+        List<String> cleaned = new ArrayList<String>(segments.size());
+        boolean firstStartsWithPrefix = false;
+        for (int i = 0; i < segments.size(); i++) {
+            String raw = segments.get(i);
+            if (raw == null) {
+                continue;
+            }
+            String s = raw.trim();
+            if (s.isEmpty()) {
+                continue;
+            }
+            if (cleaned.isEmpty()) {
+                if (!prefix.isEmpty() && startsWithPrefixBoundary(s, prefix)) {
+                    firstStartsWithPrefix = true;
+                }
+                cleaned.add(s);
+            } else {
+                if (firstStartsWithPrefix && startsWithPrefixBoundary(s, prefix)) {
+                    s = s.substring(prefix.length()).trim();
+                }
+                if (!s.isEmpty()) {
+                    cleaned.add(s);
+                }
+            }
+        }
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(cleaned.get(0));
+        for (int i = 1; i < cleaned.size(); i++) {
+            String next = cleaned.get(i);
+            String prev = out.toString();
+            boolean lowerNext = false;
+
+            if (endsWithDanglingPeriod(prev)) {
+                out.setLength(out.length() - 1);
+                lowerNext = shouldLowercaseFirstWord(next);
+            } else if (endsWithContinuationPunctuation(prev)) {
+                lowerNext = shouldLowercaseFirstWord(next);
+            }
+
+            if (lowerNext && !next.isEmpty()) {
+                next = Character.toLowerCase(next.charAt(0)) + next.substring(1);
+            }
+
+            if (out.length() > 0 && !Character.isWhitespace(out.charAt(out.length() - 1))
+                    && !startsWithClosingPunctuation(next)) {
+                out.append(' ');
+            }
+            out.append(next);
+        }
+        return out.toString();
+    }
+
+    private static boolean startsWithPrefixBoundary(String text, String prefix) {
+        if (!text.startsWith(prefix)) {
+            return false;
+        }
+        return text.length() == prefix.length() || Character.isWhitespace(text.charAt(prefix.length()));
+    }
+
+    private static boolean endsWithDanglingPeriod(String text) {
+        int len = text.length();
+        if (len < 2 || text.charAt(len - 1) != '.') {
+            return false;
+        }
+        // Keep ellipses ("...") and dotted abbreviations ("e.g.", "Mr.", "Dr.").
+        if (text.charAt(len - 2) == '.' || DOTTED_ABBREVIATION.matcher(text).find()) {
+            return false;
+        }
+        int end = len - 1;
+        int start = end;
+        while (start > 0 && Character.isLetter(text.charAt(start - 1))) {
+            start--;
+        }
+        if (start == end) {
+            return false;
+        }
+        String lastWord = text.substring(start, end).toLowerCase(Locale.ROOT);
+        return DANGLING_WORDS.contains(lastWord);
+    }
+
+    private static boolean endsWithContinuationPunctuation(String text) {
+        if (text.isEmpty()) {
+            return false;
+        }
+        char last = text.charAt(text.length() - 1);
+        return last == ',' || last == ';' || last == ':' || last == '-' || last == '\u2014';
+    }
+
+    private static boolean startsWithClosingPunctuation(String text) {
+        if (text.isEmpty()) {
+            return false;
+        }
+        char first = text.charAt(0);
+        return first == ',' || first == '.' || first == '?' || first == '!'
+                || first == ':' || first == ';';
+    }
+
+    private static boolean shouldLowercaseFirstWord(String next) {
+        if (next.isEmpty() || !Character.isUpperCase(next.charAt(0))) {
+            return false;
+        }
+        int end = 0;
+        while (end < next.length()) {
+            char c = next.charAt(end);
+            if (Character.isLetter(c) || c == '\'' || c == '\u2019') {
+                end++;
+            } else {
+                break;
+            }
+        }
+        String word = next.substring(0, end);
+        // Preserve English "I" and its contractions.
+        if ("I".equals(word) || word.startsWith("I'") || word.startsWith("I\u2019")) {
+            return false;
+        }
+        // Preserve all-caps acronyms (e.g. "API", "SQL", "JSON").
+        if (word.length() >= 2 && word.equals(word.toUpperCase(Locale.ROOT))) {
+            return false;
+        }
+        return word.length() >= 2 && Character.isLowerCase(word.charAt(1));
+    }
+
+    private static void deliverCombinedFromPaused(boolean postIfNeeded) {
+        final RamblerRotationRuntime.Host deliverHost;
+        final Object deliverResult;
+        final Object deliverMode;
+        final String deliverExtra;
+        final List<String> snapshot;
+        synchronized (LOCK) {
+            if (TEXT_SEGMENTS.isEmpty() || lastHost == null || lastResult == null) {
+                resetStateLocked();
+                RamblerPauseButton.dismissPausedBar();
+                notifyListener(State.IDLE, 0L, false);
+                return;
+            }
+            deliverHost = lastHost;
+            deliverResult = lastResult;
+            deliverMode = lastMode;
+            deliverExtra = lastExtra;
+            snapshot = new ArrayList<String>(TEXT_SEGMENTS);
+            pendingOverrideSegments = snapshot;
+            TEXT_SEGMENTS.clear();
+            state = State.IDLE;
+            accumulatedMs = 0L;
+            segmentStartElapsedMs = 0L;
+            lastHost = null;
+            lastResult = null;
+            lastMode = null;
+            lastExtra = null;
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+            savedAppContext = null;
+            sessionPackageName = null;
+            sessionFieldId = 0;
+            sessionInputType = 0;
+        }
+
+        cancelTimers();
+        RamblerPauseButton.dismissPausedBar();
+        notifyListener(State.IDLE, 0L, false);
+
+        Runnable deliverTask = () -> {
+            try {
+                deliverHost.ramblerRotationDeliver(deliverResult, deliverMode, deliverExtra);
+            } catch (Throwable err) {
+                logInfo("ramblerRotationDeliver failed: " + err.getClass().getSimpleName()
+                        + ": " + err.getMessage());
+                synchronized (LOCK) {
+                    pendingOverrideSegments = null;
+                }
+            }
+        };
+        if (postIfNeeded || Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN.post(deliverTask);
+        } else {
+            deliverTask.run();
+        }
+    }
+
+    private static void settlePausedSegmentIfStillWaiting(String reason) {
+        boolean doFinish;
+        boolean doResume;
+        Context ctx;
+        long elapsed;
+        synchronized (LOCK) {
+            if (state != State.PAUSING_SEGMENT) {
+                return;
+            }
+            elapsed = accumulatedMs;
+            doFinish = finishAfterCapture;
+            doResume = resumeAfterCapture;
+            ctx = savedAppContext;
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+            state = State.PAUSED;
+        }
+        cancelTimers();
+        logInfo("settled pausing segment via " + reason + " finish=" + doFinish + " resume=" + doResume);
+        if (doFinish) {
+            deliverCombinedFromPaused(true);
+        } else if (doResume) {
+            scheduleDelayedResume(ctx);
+        } else {
+            notifyListener(State.PAUSED, elapsed, false);
+        }
+    }
+
+    private static void scheduleCaptureTimeout() {
+        cancelTimers();
+        Runnable timeout = () -> settlePausedSegmentIfStillWaiting("timeout");
+        synchronized (LOCK) {
+            captureTimeoutRunnable = timeout;
+        }
+        MAIN.postDelayed(timeout, PAUSE_CAPTURE_TIMEOUT_MS);
+    }
+
+    private static void scheduleDelayedResume(Context ctx) {
+        cancelTimers();
+        final Context targetCtx = ctx;
+        Runnable resumeTask = () -> {
+            synchronized (LOCK) {
+                resumeDelayRunnable = null;
+            }
+            resumeLiveSession(targetCtx);
+        };
+        synchronized (LOCK) {
+            resumeDelayRunnable = resumeTask;
+        }
+        MAIN.postDelayed(resumeTask, RESUME_SETTLE_DELAY_MS);
+    }
+
+    private static void cancelTimers() {
+        Runnable timeout;
+        Runnable grace;
+        Runnable resume;
+        synchronized (LOCK) {
+            timeout = captureTimeoutRunnable;
+            captureTimeoutRunnable = null;
+            grace = voiceStopGraceRunnable;
+            voiceStopGraceRunnable = null;
+            resume = resumeDelayRunnable;
+            resumeDelayRunnable = null;
+        }
+        if (timeout != null) {
+            MAIN.removeCallbacks(timeout);
+        }
+        if (grace != null) {
+            MAIN.removeCallbacks(grace);
+        }
+        if (resume != null) {
+            MAIN.removeCallbacks(resume);
+        }
+    }
+
+    private static Runnable getOrClearVoiceStopGrace(boolean clear) {
+        synchronized (LOCK) {
+            Runnable r = voiceStopGraceRunnable;
+            if (clear) {
+                voiceStopGraceRunnable = null;
+            }
+            return r;
+        }
+    }
+
+    private static void resetStateLocked() {
+        TEXT_SEGMENTS.clear();
+        state = State.IDLE;
+        accumulatedMs = 0L;
+        segmentStartElapsedMs = 0L;
+        lastHost = null;
+        lastResult = null;
+        lastMode = null;
+        lastExtra = null;
+        finishAfterCapture = false;
+        resumeAfterCapture = false;
+        savedAppContext = null;
+        sessionPackageName = null;
+        sessionFieldId = 0;
+        sessionInputType = 0;
+    }
+
+    private static void notifyListener(State s, long elapsedMs, boolean finishing) {
         Listener l = listener;
         if (l == null) {
             return;
         }
-        MAIN.post(() -> l.onStateChanged(s, elapsedMs, err));
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            l.onStateChanged(s, elapsedMs, finishing);
+        } else {
+            MAIN.post(() -> l.onStateChanged(s, elapsedMs, finishing));
+        }
     }
 
     private static void toast(Context context, String msg) {

@@ -41,9 +41,18 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
     static final int ARMED_NONE = 0;
     static final int ARMED_CANCEL = 1;
     static final int ARMED_LOCK = 2;
+    static final int ARMED_PAUSE = 3;
+
+    private static final int ICON_CANCEL = 0;
+    private static final int ICON_LOCK = 1;
+    private static final int ICON_PAUSE = 2;
 
     private static final int CANCEL_START_COLOR = 0xFFFF5449;
     private static final int CANCEL_END_COLOR = 0xFFFF7A59;
+    private static final int PAUSE_START_DARK = 0xFFFFB74D;
+    private static final int PAUSE_END_DARK = 0xFFFF9800;
+    private static final int PAUSE_START_LIGHT = 0xFFE68A00;
+    private static final int PAUSE_END_LIGHT = 0xFFC66900;
     private static final int FALLBACK_DARK_SCRIM = 0xFF0E1014;
     private static final int FALLBACK_LIGHT_SCRIM = 0xFFE8ECF2;
     private static final int FALLBACK_DARK_FG = 0xFFF2F4F8;
@@ -69,6 +78,9 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
     private final int lockAccentEnd;
     private final int cancelAccentStart = CANCEL_START_COLOR;
     private final int cancelAccentEnd = CANCEL_END_COLOR;
+    private final int pauseAccentStart;
+    private final int pauseAccentEnd;
+    private final boolean pauseEnabled;
     private final boolean isDarkTheme;
 
     private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -88,6 +100,7 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
 
     private final String cancelLabel;
     private final String lockLabel;
+    private final String pauseLabel;
 
     private float anchorX;
     private float anchorY;
@@ -95,6 +108,7 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
     private float dragDy;
     private float cancelProgress;
     private float lockProgress;
+    private float pauseProgress;
     private int armedState = ARMED_NONE;
     private float visibilityAlpha;
     private float dismissScale = 1f;
@@ -126,9 +140,14 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
         int accent = resolveListeningAccent(ctx, isDarkTheme);
         this.lockAccentStart = accent;
         this.lockAccentEnd = shiftBrightness(accent, isDarkTheme ? 0.14f : -0.10f);
+        this.pauseAccentStart = isDarkTheme ? PAUSE_START_DARK : PAUSE_START_LIGHT;
+        this.pauseAccentEnd = isDarkTheme ? PAUSE_END_DARK : PAUSE_END_LIGHT;
+        this.pauseEnabled = RamblerDynamicConfig.FEATURE_PAUSE_RESUME
+                && RamblerEnhancementsSettings.readPauseResumeEnabled(ctx);
 
         this.cancelLabel = RamblerText.get(ctx, R.string.rambler_spacebar_gesture_cancel);
         this.lockLabel = RamblerText.get(ctx, R.string.rambler_spacebar_gesture_lock);
+        this.pauseLabel = RamblerText.get(ctx, R.string.rambler_spacebar_gesture_pause);
 
         this.detachGuard = new View.OnAttachStateChangeListener() {
             @Override
@@ -251,15 +270,26 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
     }
 
     void update(float cancelProgress, float lockProgress, int armedState) {
-        update(cancelProgress, lockProgress, armedState, 0f, 0f);
+        update(cancelProgress, lockProgress, 0f, armedState, 0f, 0f);
     }
 
     void update(float cancelProgress, float lockProgress, int armedState, float dx, float dy) {
+        update(cancelProgress, lockProgress, 0f, armedState, dx, dy);
+    }
+
+    void update(
+            float cancelProgress,
+            float lockProgress,
+            float pauseProgress,
+            int armedState,
+            float dx,
+            float dy) {
         if (!attached || dismissing) {
             return;
         }
         this.cancelProgress = clamp01(cancelProgress);
         this.lockProgress = clamp01(lockProgress);
+        this.pauseProgress = pauseEnabled ? clamp01(pauseProgress) : 0f;
         this.armedState = armedState;
         this.dragDx = dx;
         this.dragDy = dy;
@@ -404,25 +434,45 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
 
         float cancelPillW = measurePillWidth(cancelLabel);
         float lockPillW = measurePillWidth(lockLabel);
+        float pausePillW = measurePillWidth(pauseLabel);
         float pillH = 44f * density;
 
-        float cancelTargetX = clamp(w * 0.19f, 18f * density + cancelPillW * 0.5f, originX - 96f * density);
+        float cancelTargetX = clamp(w * 0.19f, 16f * density + cancelPillW * 0.5f, originX - 88f * density);
         float cancelTargetY = originY;
+
+        float pauseTargetX = clamp(w * 0.81f, originX + 88f * density, w - 16f * density - pausePillW * 0.5f);
+        float pauseTargetY = originY;
 
         float lockTargetX = originX;
         float lockTargetY = clamp(h * 0.25f, 34f * density, originY - 88f * density);
 
+        float maxProgress = Math.max(cancelProgress, Math.max(lockProgress, pauseProgress));
+
         // 2. Ambient radial glow behind the active target or origin thumb.
-        int glowColor = armedState == ARMED_CANCEL
-                ? cancelAccentStart
-                : (armedState == ARMED_LOCK ? lockAccentStart
-                        : blendColor(lockAccentStart, cancelAccentStart, cancelProgress));
-        float glowX = armedState == ARMED_CANCEL ? cancelTargetX
-                : (armedState == ARMED_LOCK ? lockTargetX : originX);
-        float glowY = armedState == ARMED_CANCEL ? cancelTargetY
-                : (armedState == ARMED_LOCK ? lockTargetY : originY);
+        int glowColor;
+        float glowX;
+        float glowY;
+        if (armedState == ARMED_CANCEL) {
+            glowColor = cancelAccentStart;
+            glowX = cancelTargetX;
+            glowY = cancelTargetY;
+        } else if (armedState == ARMED_LOCK) {
+            glowColor = lockAccentStart;
+            glowX = lockTargetX;
+            glowY = lockTargetY;
+        } else if (armedState == ARMED_PAUSE && pauseEnabled) {
+            glowColor = pauseAccentStart;
+            glowX = pauseTargetX;
+            glowY = pauseTargetY;
+        } else {
+            glowColor = pauseEnabled && pauseProgress >= cancelProgress && pauseProgress > 0.02f
+                    ? blendColor(lockAccentStart, pauseAccentStart, pauseProgress)
+                    : blendColor(lockAccentStart, cancelAccentStart, cancelProgress);
+            glowX = originX;
+            glowY = originY;
+        }
         float glowRadius = Math.max(120f * density, Math.min(w, h) * 0.42f);
-        float glowAlpha = (0.14f + 0.24f * Math.max(cancelProgress, lockProgress)) * visibilityAlpha;
+        float glowAlpha = (0.14f + 0.24f * maxProgress) * visibilityAlpha;
         glowPaint.setShader(new RadialGradient(
                 glowX, glowY, glowRadius,
                 applyAlpha(glowColor, Math.round(255f * glowAlpha)),
@@ -430,36 +480,47 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
                 Shader.TileMode.CLAMP));
         canvas.drawCircle(glowX, glowY, glowRadius, glowPaint);
 
-        // 3. Soft animated chevron trails leading to Cancel (left) and Lock (up).
-        if (armedState != ARMED_LOCK) {
+        // 3. Soft animated chevron trails leading to Cancel (left), Lock (up), and Pause (right).
+        if (armedState != ARMED_LOCK && armedState != ARMED_PAUSE) {
             int cColor = blendColor(fgColor, cancelAccentStart, cancelProgress);
             float trackStart = originX - 28f * density;
             float trackEnd = cancelTargetX + cancelPillW * 0.5f + 12f * density;
             drawAnimatedTrackLeft(canvas, trackStart, trackEnd, originY, cColor,
-                    cancelProgress, visibilityAlpha * (1f - 0.55f * lockProgress));
+                    cancelProgress, visibilityAlpha * (1f - 0.55f * Math.max(lockProgress, pauseProgress)));
         }
-        if (armedState != ARMED_CANCEL) {
+        if (armedState != ARMED_CANCEL && armedState != ARMED_PAUSE) {
             int lColor = blendColor(fgColor, lockAccentStart, lockProgress);
             float trackStart = originY - 28f * density;
             float trackEnd = lockTargetY + pillH * 0.5f + 12f * density;
             drawAnimatedTrackUp(canvas, originX, trackStart, trackEnd, lColor,
-                    lockProgress, visibilityAlpha * (1f - 0.55f * cancelProgress));
+                    lockProgress, visibilityAlpha * (1f - 0.55f * Math.max(cancelProgress, pauseProgress)));
+        }
+        if (pauseEnabled && armedState != ARMED_CANCEL && armedState != ARMED_LOCK) {
+            int pColor = blendColor(fgColor, pauseAccentStart, pauseProgress);
+            float trackStart = originX + 28f * density;
+            float trackEnd = pauseTargetX - pausePillW * 0.5f - 12f * density;
+            drawAnimatedTrackRight(canvas, trackStart, trackEnd, originY, pColor,
+                    pauseProgress, visibilityAlpha * (1f - 0.55f * Math.max(cancelProgress, lockProgress)));
         }
 
         // 4. Elastic thumb puck sliding subtly along the dominant drag axis.
-        float puckAlpha = visibilityAlpha * (1f - 0.65f * Math.max(cancelProgress, lockProgress));
+        float puckAlpha = visibilityAlpha * (1f - 0.65f * maxProgress);
         if (puckAlpha > 0.02f) {
             float maxLeftTravel = Math.max(0f, originX - (cancelTargetX + cancelPillW * 0.5f + 8f * density));
+            float maxRightTravel = Math.max(0f, (pauseTargetX - pausePillW * 0.5f - 8f * density) - originX);
             float maxUpTravel = Math.max(0f, originY - (lockTargetY + pillH * 0.5f + 8f * density));
             float px = originX;
             float py = originY;
-            if (cancelProgress >= lockProgress && cancelProgress > 0.02f) {
+            if (pauseEnabled && pauseProgress >= cancelProgress && pauseProgress >= lockProgress
+                    && pauseProgress > 0.02f) {
+                px = originX + Math.min(maxRightTravel, Math.max(0f, dragDx) * 0.55f);
+            } else if (cancelProgress >= lockProgress && cancelProgress > 0.02f) {
                 px = originX - Math.min(maxLeftTravel, Math.max(0f, -dragDx) * 0.55f);
             } else if (lockProgress > 0.02f) {
                 py = originY - Math.min(maxUpTravel, Math.max(0f, -dragDy) * 0.55f);
             }
             float puckR = (17f + 2.5f * (float) Math.sin(pulsePhase * Math.PI * 2.0)) * density;
-            int puckTint = blendColor(fgColor, glowColor, Math.max(cancelProgress, lockProgress));
+            int puckTint = blendColor(fgColor, glowColor, maxProgress);
             puckPaint.setColor(applyAlpha(puckTint, Math.round(255f * 0.16f * puckAlpha)));
             canvas.drawCircle(px, py, puckR + 6f * density, puckPaint);
             puckPaint.setColor(applyAlpha(pillSurfaceTop, Math.round(255f * 0.90f * puckAlpha)));
@@ -472,7 +533,8 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
         }
 
         // 5. Glassmorphic Cancel pill (left).
-        float cancelFade = armedState == ARMED_LOCK ? 0.25f : (1f - 0.35f * lockProgress);
+        float cancelFade = (armedState == ARMED_LOCK || armedState == ARMED_PAUSE)
+                ? 0.25f : (1f - 0.35f * Math.max(lockProgress, pauseProgress));
         float cancelScale = (1f + 0.14f * cancelProgress) * (armedState == ARMED_CANCEL ? dismissScale : 1f);
         drawGlassPill(
                 canvas,
@@ -488,10 +550,11 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
                 cancelAccentEnd,
                 Color.WHITE,
                 cancelLabel,
-                false);
+                ICON_CANCEL);
 
         // 6. Glassmorphic Lock pill (top).
-        float lockFade = armedState == ARMED_CANCEL ? 0.25f : (1f - 0.35f * cancelProgress);
+        float lockFade = (armedState == ARMED_CANCEL || armedState == ARMED_PAUSE)
+                ? 0.25f : (1f - 0.35f * Math.max(cancelProgress, pauseProgress));
         float lockScale = (1f + 0.14f * lockProgress) * (armedState == ARMED_LOCK ? dismissScale : 1f);
         drawGlassPill(
                 canvas,
@@ -507,7 +570,29 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
                 lockAccentEnd,
                 contrastTextOn(lockAccentStart),
                 lockLabel,
-                true);
+                ICON_LOCK);
+
+        // 7. Glassmorphic Pause pill (right), shown only when Pause & Resume is enabled.
+        if (pauseEnabled) {
+            float pauseFade = (armedState == ARMED_CANCEL || armedState == ARMED_LOCK)
+                    ? 0.25f : (1f - 0.35f * Math.max(cancelProgress, lockProgress));
+            float pauseScale = (1f + 0.14f * pauseProgress) * (armedState == ARMED_PAUSE ? dismissScale : 1f);
+            drawGlassPill(
+                    canvas,
+                    pauseTargetX,
+                    pauseTargetY,
+                    pausePillW,
+                    pillH,
+                    pauseProgress,
+                    visibilityAlpha * pauseFade,
+                    pauseScale,
+                    armedState == ARMED_PAUSE,
+                    pauseAccentStart,
+                    pauseAccentEnd,
+                    contrastTextOn(pauseAccentStart),
+                    pauseLabel,
+                    ICON_PAUSE);
+        }
     }
 
     private float measurePillWidth(String label) {
@@ -529,7 +614,7 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
             int accentEnd,
             int armedFg,
             String label,
-            boolean isLock) {
+            int iconKind) {
         if (alpha <= 0.01f) {
             return;
         }
@@ -585,8 +670,10 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
         int iconAlphaColor = applyAlpha(contentColor, Math.round(255f * alpha));
 
         float iconCx = -pillW * 0.5f + 22f * density;
-        if (isLock) {
+        if (iconKind == ICON_LOCK) {
             drawLockIcon(canvas, iconCx, progress, armed, iconAlphaColor);
+        } else if (iconKind == ICON_PAUSE) {
+            drawPauseIcon(canvas, iconCx, iconAlphaColor);
         } else {
             drawCancelIcon(canvas, iconCx, progress, armed, iconAlphaColor);
         }
@@ -633,6 +720,15 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
         canvas.drawRoundRect(bodyRect, 2.5f * density, 2.5f * density, iconPaint);
     }
 
+    private void drawPauseIcon(Canvas canvas, float cx, int color) {
+        float halfH = 6.0f * density;
+        float offset = 3.0f * density;
+        iconPaint.setStyle(Paint.Style.STROKE);
+        iconPaint.setColor(color);
+        canvas.drawLine(cx - offset, -halfH, cx - offset, halfH, iconPaint);
+        canvas.drawLine(cx + offset, -halfH, cx + offset, halfH, iconPaint);
+    }
+
     private void drawAnimatedTrackLeft(
             Canvas canvas, float startX, float endX, float y, int color, float progress, float alpha) {
         if (startX <= endX || alpha <= 0.01f) {
@@ -654,6 +750,31 @@ final class RamblerSpacebarGestureOverlay extends Drawable {
             chevronPath.moveTo(x + chevSize * 0.7f, y - chevSize);
             chevronPath.lineTo(x - chevSize * 0.5f, y);
             chevronPath.lineTo(x + chevSize * 0.7f, y + chevSize);
+            iconPaint.setStyle(Paint.Style.STROKE);
+            iconPaint.setColor(applyAlpha(color, a));
+            canvas.drawPath(chevronPath, iconPaint);
+        }
+    }
+
+    private void drawAnimatedTrackRight(
+            Canvas canvas, float startX, float endX, float y, int color, float progress, float alpha) {
+        if (endX <= startX || alpha <= 0.01f) {
+            return;
+        }
+        ribbonPaint.setStrokeWidth(3.2f * density);
+        ribbonPaint.setColor(applyAlpha(color, Math.round(255f * (0.10f + 0.34f * progress) * alpha)));
+        canvas.drawLine(startX, y, startX + (endX - startX) * Math.max(0.15f, progress), y, ribbonPaint);
+
+        float chevSize = 4.6f * density;
+        for (int i = 0; i < 3; i++) {
+            float t = (pulsePhase + i / 3.0f) % 1.0f;
+            float x = startX + (endX - startX) * t;
+            float waveAlpha = (float) Math.sin(t * Math.PI);
+            int a = Math.round(255f * (0.28f + 0.62f * progress) * waveAlpha * alpha);
+            chevronPath.reset();
+            chevronPath.moveTo(x - chevSize * 0.7f, y - chevSize);
+            chevronPath.lineTo(x + chevSize * 0.5f, y);
+            chevronPath.lineTo(x - chevSize * 0.7f, y + chevSize);
             iconPaint.setStyle(Paint.Style.STROKE);
             iconPaint.setColor(applyAlpha(color, a));
             canvas.drawPath(chevronPath, iconPaint);
