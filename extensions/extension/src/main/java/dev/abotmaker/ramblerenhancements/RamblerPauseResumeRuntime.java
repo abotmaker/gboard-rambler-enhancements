@@ -30,9 +30,9 @@ import java.util.regex.Pattern;
  */
 final class RamblerPauseResumeRuntime {
     private static final String TAG = "RamblerEnhancements";
-    static final long PAUSE_CAPTURE_TIMEOUT_MS = 6000L;
-    static final long VOICE_STOP_GRACE_MS = 180L;
-    static final long RESUME_SETTLE_DELAY_MS = 90L;
+    static final long PAUSE_CAPTURE_TIMEOUT_MS = 3500L;
+    static final long VOICE_STOP_GRACE_MS = 80L;
+    static final long RESUME_SETTLE_DELAY_MS = 150L;
 
     private static final Pattern DOTTED_ABBREVIATION = Pattern.compile(
             "(?i)(?:^|[\\s(\\[\"'])(?:(?:[a-z]\\.){2,}|(?:mr|mrs|ms|dr|prof|jr|sr|st|vs|etc|fig|no)\\.)$");
@@ -86,6 +86,8 @@ final class RamblerPauseResumeRuntime {
     private static String lastExtra;
     private static boolean finishAfterCapture;
     private static boolean resumeAfterCapture;
+    private static boolean voiceStopReceived;
+    private static boolean resumeWaitingForVoiceStop;
     private static Context savedAppContext;
     private static String sessionPackageName;
     private static int sessionFieldId;
@@ -116,6 +118,8 @@ final class RamblerPauseResumeRuntime {
             lastExtra = null;
             finishAfterCapture = false;
             resumeAfterCapture = false;
+            voiceStopReceived = false;
+            resumeWaitingForVoiceStop = false;
             savedAppContext = null;
             sessionPackageName = null;
             sessionFieldId = 0;
@@ -140,6 +144,13 @@ final class RamblerPauseResumeRuntime {
     static boolean isPausedOrPausing() {
         State s = state;
         return s == State.PAUSING_SEGMENT || s == State.PAUSED;
+    }
+
+    static boolean isResumePending() {
+        synchronized (LOCK) {
+            return (state == State.PAUSING_SEGMENT && resumeAfterCapture)
+                    || (state == State.PAUSED && resumeWaitingForVoiceStop);
+        }
     }
 
     static boolean hasPendingJoinSegments() {
@@ -190,6 +201,8 @@ final class RamblerPauseResumeRuntime {
                 lastExtra = null;
                 finishAfterCapture = false;
                 resumeAfterCapture = false;
+                voiceStopReceived = false;
+                resumeWaitingForVoiceStop = false;
             }
             segmentStartElapsedMs = now;
         }
@@ -225,6 +238,7 @@ final class RamblerPauseResumeRuntime {
                 ? context.getApplicationContext()
                 : context;
         EditorInfo editor = RamblerTextPipeline.getActiveEditorInfo();
+        cancelTimers();
         long elapsed;
         synchronized (LOCK) {
             if (segmentStartElapsedMs > 0L) {
@@ -236,6 +250,8 @@ final class RamblerPauseResumeRuntime {
             savedAppContext = app;
             finishAfterCapture = false;
             resumeAfterCapture = false;
+            voiceStopReceived = false;
+            resumeWaitingForVoiceStop = false;
             if (editor != null) {
                 sessionPackageName = editor.packageName;
                 sessionFieldId = editor.fieldId;
@@ -267,10 +283,21 @@ final class RamblerPauseResumeRuntime {
             return false;
         }
 
-        scheduleCaptureTimeout();
         RamblerDictationHaptics.playPauseCue(context);
-        logInfo("pausing live segment: elapsedMs=" + elapsed);
-        notifyListener(State.PAUSING_SEGMENT, elapsed, false);
+        State afterStop;
+        long currentElapsed;
+        synchronized (LOCK) {
+            afterStop = state;
+            currentElapsed = accumulatedMs;
+        }
+        if (afterStop == State.PAUSING_SEGMENT) {
+            scheduleCaptureTimeout();
+            logInfo("pausing live segment: elapsedMs=" + currentElapsed);
+            notifyListener(State.PAUSING_SEGMENT, currentElapsed, false);
+        } else if (afterStop == State.PAUSED) {
+            logInfo("paused live segment immediately (settled during stop): elapsedMs=" + currentElapsed);
+            notifyListener(State.PAUSED, currentElapsed, false);
+        }
         return true;
     }
 
@@ -329,7 +356,45 @@ final class RamblerPauseResumeRuntime {
         if (doFinish) {
             deliverCombinedFromPaused(true);
         } else if (doResume) {
-            scheduleDelayedResume(ctx);
+            triggerOrDeferResume(ctx);
+        } else {
+            notifyListener(State.PAUSED, elapsed, false);
+        }
+        return true;
+    }
+
+    /**
+     * Called from {@link RamblerDictationStats#onVoiceAbort()}. Settles {@link State#PAUSING_SEGMENT}
+     * immediately to {@link State#PAUSED} and returns {@code true} so stray Cancel haptics are suppressed.
+     */
+    static boolean onVoiceAbort() {
+        if (state != State.PAUSING_SEGMENT) {
+            return false;
+        }
+        boolean doFinish;
+        boolean doResume;
+        Context ctx;
+        long elapsed;
+        synchronized (LOCK) {
+            if (state != State.PAUSING_SEGMENT) {
+                return false;
+            }
+            voiceStopReceived = true;
+            elapsed = accumulatedMs;
+            doFinish = finishAfterCapture;
+            doResume = resumeAfterCapture;
+            ctx = savedAppContext;
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+            resumeWaitingForVoiceStop = false;
+            state = State.PAUSED;
+        }
+        cancelTimers();
+        logInfo("settled pausing segment via voiceAbort finish=" + doFinish + " resume=" + doResume);
+        if (doFinish) {
+            deliverCombinedFromPaused(true);
+        } else if (doResume) {
+            triggerOrDeferResume(ctx);
         } else {
             notifyListener(State.PAUSED, elapsed, false);
         }
@@ -338,18 +403,42 @@ final class RamblerPauseResumeRuntime {
 
     /** Called at entry of {@code AgenticDictationExtension.onVoiceStop}. */
     static void onVoiceStop() {
-        if (state != State.PAUSING_SEGMENT) {
-            return;
+        Runnable prevGrace = null;
+        Runnable grace = null;
+        Context resumeCtx = null;
+        Runnable prevResume = null;
+        synchronized (LOCK) {
+            if (state == State.PAUSING_SEGMENT) {
+                voiceStopReceived = true;
+                prevGrace = voiceStopGraceRunnable;
+                grace = () -> settlePausedSegmentIfStillWaiting("voiceStopGrace");
+                voiceStopGraceRunnable = grace;
+            } else if (state == State.PAUSED) {
+                voiceStopReceived = true;
+                if (resumeWaitingForVoiceStop) {
+                    resumeWaitingForVoiceStop = false;
+                    prevResume = resumeDelayRunnable;
+                    resumeDelayRunnable = null;
+                    resumeCtx = savedAppContext;
+                } else {
+                    return;
+                }
+            } else {
+                return;
+            }
         }
-        Runnable prevGrace = getOrClearVoiceStopGrace(true);
         if (prevGrace != null) {
             MAIN.removeCallbacks(prevGrace);
         }
-        Runnable grace = () -> settlePausedSegmentIfStillWaiting("voiceStopGrace");
-        synchronized (LOCK) {
-            voiceStopGraceRunnable = grace;
+        if (grace != null) {
+            MAIN.postDelayed(grace, VOICE_STOP_GRACE_MS);
+            return;
         }
-        MAIN.postDelayed(grace, VOICE_STOP_GRACE_MS);
+        if (prevResume != null) {
+            MAIN.removeCallbacks(prevResume);
+        }
+        final Context targetCtx = resumeCtx;
+        MAIN.post(() -> resumeLiveSession(targetCtx));
     }
 
     /**
@@ -391,30 +480,63 @@ final class RamblerPauseResumeRuntime {
         Context app = context != null && context.getApplicationContext() != null
                 ? context.getApplicationContext()
                 : context;
+        boolean needDefer = false;
+        boolean shouldNotify = false;
+        boolean wasPausing = false;
+        long elapsed = 0L;
         synchronized (LOCK) {
             if (state == State.PAUSING_SEGMENT) {
+                wasPausing = true;
+                shouldNotify = !resumeAfterCapture;
                 resumeAfterCapture = true;
                 if (app != null) {
                     savedAppContext = app;
                 }
-                logInfo("queued resume after pending segment capture");
-                return true;
-            }
-            if (state != State.PAUSED) {
+                elapsed = accumulatedMs;
+            } else if (state != State.PAUSED) {
                 return false;
+            } else if (!voiceStopReceived && RamblerSpacebarTrigger.isActiveAgenticBusy()) {
+                needDefer = true;
+                shouldNotify = !resumeWaitingForVoiceStop;
+                resumeWaitingForVoiceStop = true;
+                if (app != null) {
+                    savedAppContext = app;
+                }
+                elapsed = accumulatedMs;
+            } else {
+                state = State.RESUMED_LISTENING;
+                segmentStartElapsedMs = clock.elapsedRealtime();
+                finishAfterCapture = false;
+                resumeAfterCapture = false;
+                resumeWaitingForVoiceStop = false;
+                voiceStopReceived = false;
             }
-            state = State.RESUMED_LISTENING;
-            segmentStartElapsedMs = clock.elapsedRealtime();
-            finishAfterCapture = false;
-            resumeAfterCapture = false;
         }
+        if (wasPausing) {
+            if (shouldNotify) {
+                RamblerDictationHaptics.playDetentCue(context);
+                notifyListener(State.PAUSING_SEGMENT, elapsed, false);
+            }
+            logInfo("queued resume after pending segment capture");
+            return true;
+        }
+        if (needDefer) {
+            if (shouldNotify) {
+                RamblerDictationHaptics.playDetentCue(context);
+                scheduleDelayedResume(app);
+                notifyListener(State.PAUSED, elapsed, false);
+            }
+            logInfo("deferring resume until voiceStop completes");
+            return true;
+        }
+        cancelTimers();
         RamblerPauseButton.dismissPausedBar();
         boolean triggered = RamblerSpacebarTrigger.triggerActiveAgentic(app);
         if (!triggered) {
-            long elapsed;
             synchronized (LOCK) {
                 state = State.PAUSED;
                 segmentStartElapsedMs = 0L;
+                voiceStopReceived = true;
                 elapsed = accumulatedMs;
             }
             logInfo("resume failed: triggerActiveAgentic returned false");
@@ -424,6 +546,33 @@ final class RamblerPauseResumeRuntime {
         }
         logInfo("resumed live streaming session");
         return true;
+    }
+
+    private static void triggerOrDeferResume(Context ctx) {
+        boolean readyNow;
+        long elapsed;
+        synchronized (LOCK) {
+            if (state != State.PAUSED) {
+                return;
+            }
+            readyNow = voiceStopReceived || !RamblerSpacebarTrigger.isActiveAgenticBusy();
+            if (readyNow) {
+                resumeWaitingForVoiceStop = false;
+            } else {
+                resumeWaitingForVoiceStop = true;
+                if (ctx != null) {
+                    savedAppContext = ctx;
+                }
+            }
+            elapsed = accumulatedMs;
+        }
+        final Context targetCtx = ctx;
+        if (readyNow) {
+            MAIN.post(() -> resumeLiveSession(targetCtx));
+        } else {
+            scheduleDelayedResume(targetCtx);
+            notifyListener(State.PAUSED, elapsed, false);
+        }
     }
 
     /**
@@ -709,6 +858,8 @@ final class RamblerPauseResumeRuntime {
             lastExtra = null;
             finishAfterCapture = false;
             resumeAfterCapture = false;
+            voiceStopReceived = false;
+            resumeWaitingForVoiceStop = false;
             savedAppContext = null;
             sessionPackageName = null;
             sessionFieldId = 0;
@@ -759,32 +910,42 @@ final class RamblerPauseResumeRuntime {
         if (doFinish) {
             deliverCombinedFromPaused(true);
         } else if (doResume) {
-            scheduleDelayedResume(ctx);
+            triggerOrDeferResume(ctx);
         } else {
             notifyListener(State.PAUSED, elapsed, false);
         }
     }
 
     private static void scheduleCaptureTimeout() {
-        cancelTimers();
+        Runnable prev;
         Runnable timeout = () -> settlePausedSegmentIfStillWaiting("timeout");
         synchronized (LOCK) {
+            prev = captureTimeoutRunnable;
             captureTimeoutRunnable = timeout;
+        }
+        if (prev != null) {
+            MAIN.removeCallbacks(prev);
         }
         MAIN.postDelayed(timeout, PAUSE_CAPTURE_TIMEOUT_MS);
     }
 
     private static void scheduleDelayedResume(Context ctx) {
-        cancelTimers();
+        Runnable prev;
         final Context targetCtx = ctx;
         Runnable resumeTask = () -> {
             synchronized (LOCK) {
                 resumeDelayRunnable = null;
+                voiceStopReceived = true;
+                resumeWaitingForVoiceStop = false;
             }
             resumeLiveSession(targetCtx);
         };
         synchronized (LOCK) {
+            prev = resumeDelayRunnable;
             resumeDelayRunnable = resumeTask;
+        }
+        if (prev != null) {
+            MAIN.removeCallbacks(prev);
         }
         MAIN.postDelayed(resumeTask, RESUME_SETTLE_DELAY_MS);
     }
@@ -833,6 +994,8 @@ final class RamblerPauseResumeRuntime {
         lastExtra = null;
         finishAfterCapture = false;
         resumeAfterCapture = false;
+        voiceStopReceived = false;
+        resumeWaitingForVoiceStop = false;
         savedAppContext = null;
         sessionPackageName = null;
         sessionFieldId = 0;

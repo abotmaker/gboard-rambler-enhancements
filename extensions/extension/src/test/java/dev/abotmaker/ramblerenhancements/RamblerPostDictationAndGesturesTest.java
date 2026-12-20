@@ -465,7 +465,8 @@ public class RamblerPostDictationAndGesturesTest {
 
     enum FakeUiState {
         IDLING,
-        LISTENING
+        LISTENING,
+        PROCESSING
     }
 
     @Test
@@ -1273,6 +1274,266 @@ public class RamblerPostDictationAndGesturesTest {
             RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = prevActiveMethod;
             RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = prevMinFlag;
             RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevPauseFlag;
+        }
+    }
+
+    private static final class FakeSyncAbortAgentic implements RamblerRotationRuntime.Host {
+        FrameLayout header;
+        int leftKeyId;
+        int rightKeyId;
+        int triggerCount;
+
+        @Override
+        public Enum<?> ramblerRotationUiState() {
+            return PauseButtonTestState.WAITING;
+        }
+
+        @Override
+        public boolean ramblerRotationStop() {
+            RamblerDictationStats.onVoiceAbort();
+            RamblerDictationStats.onVoiceStop();
+            RamblerPauseButton.update(header, header, leftKeyId, rightKeyId, PauseButtonTestState.IDLING);
+            return true;
+        }
+
+        @Override
+        public void ramblerRotationFinish(boolean delayed) {
+        }
+
+        @Override
+        public String ramblerRotationText(Object result) {
+            return result == null ? null : result.toString();
+        }
+
+        @Override
+        public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+        }
+
+        @SuppressWarnings("unused")
+        public boolean isActive() {
+            return true;
+        }
+
+        @SuppressWarnings("unused")
+        public boolean trigger() {
+            triggerCount++;
+            return true;
+        }
+    }
+
+    @Test
+    public void syncAbortDuringWaitingPauseSettlesImmediatelyWithoutCancelHapticOrDoubleMount() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        String prevClass = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS;
+        String prevActive = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD;
+        String prevTrigger = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD;
+        boolean prevFeature = RamblerDynamicConfig.FEATURE_PAUSE_RESUME;
+        boolean prevEnabled = RamblerEnhancementsSettings.readPauseResumeEnabled(activity);
+        boolean prevHaptics = RamblerEnhancementsSettings.readDictationHapticsEnabled(activity);
+
+        List<RamblerDictationHaptics.Cue> cues = new ArrayList<>();
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerDictationStats.clearForTesting();
+        RamblerDictationHaptics.setObserverForTesting(cues::add);
+
+        try {
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = FakeSyncAbortAgentic.class.getName();
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "isActive";
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = "trigger";
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = true;
+            RamblerFlagRuntime.seedApplicationContext(activity);
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, true);
+            RamblerEnhancementsSettings.writeDictationHapticsEnabled(activity, true);
+
+            FrameLayout header = new FrameLayout(activity);
+            activity.setContentView(header);
+            android.view.View leftKey = new android.view.View(activity);
+            leftKey.setId(android.view.View.generateViewId());
+            header.addView(leftKey, new FrameLayout.LayoutParams(48, 48));
+            android.view.View rightKey = new android.view.View(activity);
+            rightKey.setId(android.view.View.generateViewId());
+            FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(48, 48);
+            rightLp.leftMargin = 352;
+            header.addView(rightKey, rightLp);
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            header.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(48, exact));
+            header.layout(0, 0, 400, 48);
+
+            FakeSyncAbortAgentic agentic = new FakeSyncAbortAgentic();
+            agentic.header = header;
+            agentic.leftKeyId = leftKey.getId();
+            agentic.rightKeyId = rightKey.getId();
+            RamblerSpacebarTrigger.onAgenticExtensionCreated(agentic);
+
+            RamblerDictationStats.onVoiceStart();
+            RamblerPauseButton.update(header, header, leftKey.getId(), rightKey.getId(), PauseButtonTestState.WAITING);
+            RamblerPauseButton pauseBtn = null;
+            for (int i = 0; i < header.getChildCount(); i++) {
+                if (header.getChildAt(i) instanceof RamblerPauseButton p) {
+                    pauseBtn = p;
+                    p.onPreDraw();
+                }
+            }
+            org.junit.Assert.assertNotNull(pauseBtn);
+            assertTrue(pauseBtn.performClick());
+
+            // Must settle immediately to PAUSED at 0 ms with NO Cancel haptic and single bar mount.
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+            assertEquals(
+                    Arrays.asList(RamblerDictationHaptics.Cue.START, RamblerDictationHaptics.Cue.PAUSE),
+                    cues);
+            int barCount = 0;
+            FrameLayout pausedBar = null;
+            for (int i = 0; i < header.getChildCount(); i++) {
+                if ("rambler_pause_resume_bar".equals(header.getChildAt(i).getTag())) {
+                    barCount++;
+                    pausedBar = (FrameLayout) header.getChildAt(i);
+                }
+            }
+            assertEquals(1, barCount);
+            org.junit.Assert.assertNotNull(pausedBar);
+
+            // Tapping Play (▶) immediately triggers resume without waiting for any timeout.
+            String resumeCd = RamblerText.get(activity, R.string.rambler_pause_resume_cd);
+            android.view.View playBtn = null;
+            for (int i = 0; i < pausedBar.getChildCount(); i++) {
+                android.view.View child = pausedBar.getChildAt(i);
+                if (resumeCd.equals(String.valueOf(child.getContentDescription()))) {
+                    playBtn = child;
+                    break;
+                }
+            }
+            org.junit.Assert.assertNotNull(playBtn);
+            assertTrue(playBtn.isEnabled());
+            assertTrue(playBtn.performClick());
+            assertEquals(1, agentic.triggerCount);
+            assertEquals(RamblerPauseResumeRuntime.State.RESUMED_LISTENING, RamblerPauseResumeRuntime.getState());
+        } finally {
+            RamblerDictationHaptics.setObserverForTesting(null);
+            RamblerPauseButton.dismissPausedBar();
+            RamblerPauseResumeRuntime.resetForTesting();
+            RamblerDictationStats.clearForTesting();
+            RamblerFlagRuntime.clearForTesting();
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, prevEnabled);
+            RamblerEnhancementsSettings.writeDictationHapticsEnabled(activity, prevHaptics);
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = prevClass;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = prevActive;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = prevTrigger;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevFeature;
+        }
+    }
+
+    @Test
+    public void syncVoiceStopGraceNotCancelledByCaptureTimeoutAndResumeDefersWhileBusy() {
+        String prevClass = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS;
+        String prevActive = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD;
+        String prevTrigger = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD;
+        String prevUiField = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD;
+        String prevUiState = RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD;
+        boolean prevFeature = RamblerDynamicConfig.FEATURE_PAUSE_RESUME;
+
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerDictationStats.clearForTesting();
+
+        try {
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = FakeAgentic.class.getName();
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "isActive";
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = "trigger";
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = "uiManager";
+            RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = "getState";
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = true;
+
+            // 1. Synchronous onVoiceStop() during ramblerRotationStop() without abort must NOT be
+            //    cancelled by scheduleCaptureTimeout() — settles after VOICE_STOP_GRACE_MS (80 ms).
+            RamblerRotationRuntime.Host syncStopHost = new RamblerRotationRuntime.Host() {
+                @Override
+                public Enum<?> ramblerRotationUiState() {
+                    return FakeUiState.LISTENING;
+                }
+
+                @Override
+                public boolean ramblerRotationStop() {
+                    RamblerPauseResumeRuntime.onVoiceStop();
+                    return true;
+                }
+
+                @Override
+                public void ramblerRotationFinish(boolean delayed) {
+                }
+
+                @Override
+                public String ramblerRotationText(Object result) {
+                    return result == null ? null : result.toString();
+                }
+
+                @Override
+                public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+                }
+            };
+            RamblerPauseResumeRuntime.onListeningStarted();
+            assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, syncStopHost));
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSING_SEGMENT, RamblerPauseResumeRuntime.getState());
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(RamblerPauseResumeRuntime.VOICE_STOP_GRACE_MS));
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+            // 2. After onVoiceText arrives while voiceStop has not fired yet and agentic is PROCESSING,
+            //    resumeLiveSession defers until onVoiceStop arrives.
+            RamblerPauseResumeRuntime.resetForTesting();
+            FakeAgentic fakeAgentic = new FakeAgentic();
+            RamblerSpacebarTrigger.onAgenticExtensionCreated(fakeAgentic);
+            RamblerRotationRuntime.Host normalHost = new RamblerRotationRuntime.Host() {
+                @Override
+                public Enum<?> ramblerRotationUiState() {
+                    return FakeUiState.LISTENING;
+                }
+
+                @Override
+                public boolean ramblerRotationStop() {
+                    return true;
+                }
+
+                @Override
+                public void ramblerRotationFinish(boolean delayed) {
+                }
+
+                @Override
+                public String ramblerRotationText(Object result) {
+                    return result == null ? null : result.toString();
+                }
+
+                @Override
+                public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+                }
+            };
+            RamblerPauseResumeRuntime.onListeningStarted();
+            assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, normalHost));
+            fakeAgentic.uiManager.state = FakeUiState.PROCESSING;
+            assertTrue(RamblerRotationRuntime.onVoiceText(normalHost, "Part one.", null, null));
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+            assertTrue(RamblerPauseResumeRuntime.resumeLiveSession(context));
+            assertEquals(0, fakeAgentic.triggerCount);
+            assertTrue(RamblerPauseResumeRuntime.isResumePending());
+
+            fakeAgentic.uiManager.state = FakeUiState.IDLING;
+            RamblerPauseResumeRuntime.onVoiceStop();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(1, fakeAgentic.triggerCount);
+            assertEquals(RamblerPauseResumeRuntime.State.RESUMED_LISTENING, RamblerPauseResumeRuntime.getState());
+            assertFalse(RamblerPauseResumeRuntime.isResumePending());
+        } finally {
+            RamblerPauseResumeRuntime.resetForTesting();
+            RamblerDictationStats.clearForTesting();
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = prevClass;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = prevActive;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = prevTrigger;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = prevUiField;
+            RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = prevUiState;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevFeature;
         }
     }
 

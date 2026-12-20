@@ -111,6 +111,18 @@ public final class RamblerSpacebarTrigger {
         return ref == null ? null : ref.get();
     }
 
+    static boolean isActiveAgenticBusy() {
+        Object agentic = activeAgenticOrNull();
+        if (agentic == null) {
+            return false;
+        }
+        String state = readAgenticUiStateName(agentic);
+        return "WAITING".equals(state)
+                || "LISTENING".equals(state)
+                || "PROCESSING".equals(state)
+                || "RETRYING".equals(state);
+    }
+
     static boolean abortActiveAgentic() {
         Object agentic = activeAgenticOrNull();
         return agentic != null && invokeAbortOrStop(agentic);

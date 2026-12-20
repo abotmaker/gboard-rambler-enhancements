@@ -346,6 +346,9 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onVoiceAbort hook failed", throwable);
         }
+        if (RamblerPauseResumeRuntime.onVoiceAbort()) {
+            shouldPlayCancelCue = false;
+        }
         if (shouldPlayCancelCue) {
             RamblerDictationHaptics.playCancelCue();
         }

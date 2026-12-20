@@ -62,6 +62,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
     private static TextView activeStatusView;
     private static View activeResumeView;
     private static Runnable pendingModeSwitchFallback;
+    private static boolean pauseTransitionInProgress;
 
     private static volatile Class<?> cachedAccessoryClass;
     private static volatile Method cachedMinimizeMethod;
@@ -200,7 +201,14 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             lastWaveformViewRef = new WeakReference<View>(waveform);
             lastGeometry = geom;
             clear(root);
-            if (RamblerPauseResumeRuntime.pauseFromLiveSession(clickCtx)) {
+            boolean paused;
+            pauseTransitionInProgress = true;
+            try {
+                paused = RamblerPauseResumeRuntime.pauseFromLiveSession(clickCtx);
+            } finally {
+                pauseTransitionInProgress = false;
+            }
+            if (paused) {
                 showPausedBar(clickCtx, geom);
             }
         });
@@ -250,6 +258,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             if (!waitingOrListening) {
                 clear(frame);
                 if (!widgetRoot
+                        && !pauseTransitionInProgress
                         && RamblerPauseResumeRuntime.isPausedOrPausing()
                         && !isActiveBarAttachedTo(frame)) {
                     mountPausedBarOnFullHeaderImmediately(frame.getContext());
@@ -305,7 +314,14 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         if (root != null) {
             clear(root);
         }
-        if (RamblerPauseResumeRuntime.pauseFromLiveSession(context)) {
+        boolean paused;
+        pauseTransitionInProgress = true;
+        try {
+            paused = RamblerPauseResumeRuntime.pauseFromLiveSession(context);
+        } finally {
+            pauseTransitionInProgress = false;
+        }
+        if (paused) {
             showPausedBar(context, geom);
             return true;
         }
@@ -716,6 +732,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         if (stale != null) {
             host.removeView(stale);
         }
+        RamblerCloseButton.clear(host);
 
         final Context uiCtx = host.getContext() != null ? host.getContext() : context;
         final float d = geom != null ? geom.density : Math.max(1f, uiCtx.getResources().getDisplayMetrics().density);
@@ -1048,8 +1065,9 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             resume.setAlpha(0.45f);
         } else {
             status.setText(RamblerText.format(ctx, R.string.rambler_pause_status_paused, timer));
-            resume.setEnabled(true);
-            resume.setAlpha(1.0f);
+            boolean resumePending = RamblerPauseResumeRuntime.isResumePending();
+            resume.setEnabled(!resumePending);
+            resume.setAlpha(resumePending ? 0.45f : 1.0f);
         }
     }
 
