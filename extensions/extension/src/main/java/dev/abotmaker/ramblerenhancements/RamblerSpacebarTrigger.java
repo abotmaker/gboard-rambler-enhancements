@@ -444,7 +444,7 @@ public final class RamblerSpacebarTrigger {
 
         RamblerSpacebarGestureOverlay overlay = activeOverlay;
         if (overlay != null) {
-            overlay.update(cancelProgress, lockProgress, gestureArmedState);
+            overlay.update(cancelProgress, lockProgress, gestureArmedState, dx, dy);
         }
 
         float slop = GESTURE_SLOP_DP * density;
