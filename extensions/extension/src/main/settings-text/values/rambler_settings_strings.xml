@@ -1035,7 +1035,7 @@
     <string name="rambler_pd_apply_rules_title">Apply app writing rules</string>
     <string name="rambler_pd_apply_rules_summary">Sends the active app\'s custom style rules (tone, formality, casing, punctuation) alongside translation without overriding the target language.</string>
     <string name="rambler_pd_tpl_example_summary">Say a trigger word at the start — e.g. \"meeting summary: met John today, ship Friday\" — to fill {{placeholders}} automatically.</string>
-    <string name="rambler_section_post_ai">Post-AI processing</string>
+    <string name="rambler_section_post_ai">AI post-processing</string>
     <string name="rambler_hub_post_ai_summary">Translate dictations or apply custom AI prompts after you speak</string>
     <string name="rambler_hub_post_ai_summary_tr">Translating → %1$s</string>
     <string name="rambler_hub_post_ai_summary_cp">%1$d custom prompt(s) active</string>

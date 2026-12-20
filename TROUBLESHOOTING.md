@@ -69,7 +69,7 @@ If Rambler suddenly feels much slower than stock GboardWu or sticks to English w
 
 ### Hindi / Indic dictation comes out in Hinglish (Latin letters) instead of Devanagari
 Stock Rambler often romanizes Indic speech when your active keyboard layout uses Latin letters.
-- For automatic native-script conversion after dictation, enable **Post-AI processing** (**Voice translation** or a **Custom prompt** such as `Convert this to natural Hindi in Devanagari script`) using **Custom LLM API (BYOK)**.
+- For automatic native-script conversion after dictation, enable **AI post-processing** (**Voice translation** or a **Custom prompt** such as `Convert this to natural Hindi in Devanagari script`) using **Custom LLM API (BYOK)**.
 - You can also run a one-off **AI Rewrite Saved Prompt** with the same instruction.
 
 ---
