@@ -947,6 +947,72 @@ public class RamblerPostDictationAndGesturesTest {
         }
     }
 
+    @Test
+    public void visualWaveformInsetsTrimInlineTouchPaddingSymmetrically() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+        float prevDensity = metrics.density;
+        boolean prevMinFlag = RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON;
+        boolean prevPauseFlag = RamblerDynamicConfig.FEATURE_PAUSE_RESUME;
+        boolean prevPauseEnabled = RamblerEnhancementsSettings.readPauseResumeEnabled(activity);
+        try {
+            metrics.density = 1.0f;
+            RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = true;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = true;
+            RamblerFlagRuntime.setMinimizeKeyboardButtonOverrideForTesting(true);
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, true);
+
+            FrameLayout bar = new FrameLayout(activity);
+            activity.setContentView(bar);
+            android.view.View leftKey = new android.view.View(activity);
+            leftKey.setId(android.view.View.generateViewId());
+            bar.addView(leftKey, new FrameLayout.LayoutParams(46, 100));
+
+            android.view.View rightKey = new android.view.View(activity);
+            rightKey.setId(android.view.View.generateViewId());
+            FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(46, 100);
+            rightLp.leftMargin = 354;
+            bar.addView(rightKey, rightLp);
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            bar.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(100, exact));
+            bar.layout(0, 0, 400, 100);
+
+            float[] insets = new float[2];
+            float baseFade = RamblerWaveformRuntime.computeVisualEdgeInsetsDp(bar, 400.0f, 1.0f, insets);
+            assertEquals(46.0f, insets[0], 0.01f);
+            assertEquals(46.0f, insets[1], 0.01f);
+            assertEquals(28.0f, baseFade, 0.01f);
+
+            RamblerCloseButton.update(bar, bar, leftKey.getId(), PauseButtonTestState.WAITING, () -> {});
+            RamblerPauseButton.update(bar, bar, leftKey.getId(), rightKey.getId(), PauseButtonTestState.WAITING);
+            bar.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(100, exact));
+            bar.layout(0, 0, 400, 100);
+            for (int i = 0; i < bar.getChildCount(); i++) {
+                android.view.View child = bar.getChildAt(i);
+                if (child instanceof RamblerCloseButton c) {
+                    c.onPreDraw();
+                } else if (child instanceof RamblerPauseButton p) {
+                    p.onPreDraw();
+                }
+            }
+
+            float trimmedFade = RamblerWaveformRuntime.computeVisualEdgeInsetsDp(bar, 400.0f, 1.0f, insets);
+            assertEquals(79.0f, insets[0], 0.01f);
+            assertEquals(79.0f, insets[1], 0.01f);
+            assertEquals(18.0f, trimmedFade, 0.01f);
+        } finally {
+            RamblerFlagRuntime.setMinimizeKeyboardButtonOverrideForTesting(null);
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, prevPauseEnabled);
+            RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = prevMinFlag;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevPauseFlag;
+            metrics.density = prevDensity;
+        }
+    }
+
     static final class FakeKeyData {
         final int code;
         final Object data;
