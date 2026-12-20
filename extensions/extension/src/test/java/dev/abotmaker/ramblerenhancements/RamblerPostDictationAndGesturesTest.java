@@ -1537,6 +1537,180 @@ public class RamblerPostDictationAndGesturesTest {
         }
     }
 
+    @Test
+    public void maximizeAfterDetachAndVoiceStopReattachesPausedBarWithoutWidgetFlash() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        String prevBgMethod = RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD;
+        String prevFgMethod = RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD;
+        String prevAgenticClass = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS;
+        String prevActiveMethod = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD;
+        boolean prevMinFlag = RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON;
+        boolean prevPauseFlag = RamblerDynamicConfig.FEATURE_PAUSE_RESUME;
+        boolean prevPauseEnabled = RamblerEnhancementsSettings.readPauseResumeEnabled(activity);
+
+        List<Boolean> toggleCalls = new ArrayList<>();
+        RamblerWidgetThemeHelper.clearForTesting();
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerPauseButton.accessoryModeToggleOverrideForTesting = toggleCalls::add;
+
+        try {
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = "bg";
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = "fg";
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = FakeHostAgentic.class.getName();
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "isActive";
+            RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = true;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = true;
+            RamblerFlagRuntime.seedApplicationContext(activity);
+            RamblerFlagRuntime.setMinimizeKeyboardButtonOverrideForTesting(true);
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, true);
+
+            RamblerEnhancementsTest.FakeStyledLayoutInflater inflater =
+                    new RamblerEnhancementsTest.FakeStyledLayoutInflater();
+            inflater.fgColors.put(".icon", 0xFFE3E3E3);
+            inflater.bgColors.put(".keyboard-header-area", 0xFF121212);
+
+            Context themedContext = new android.content.ContextWrapper(activity) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return inflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+
+            FrameLayout content = new FrameLayout(themedContext);
+            activity.setContentView(content);
+            FrameLayout header = new FrameLayout(themedContext);
+            header.setPadding(12, 0, 12, 0);
+            content.addView(header, new FrameLayout.LayoutParams(400, 48));
+
+            android.view.View leftKey = new android.view.View(themedContext);
+            leftKey.setId(android.view.View.generateViewId());
+            header.addView(leftKey, new FrameLayout.LayoutParams(48, 48));
+
+            android.view.View rightKey = new android.view.View(themedContext);
+            rightKey.setId(android.view.View.generateViewId());
+            FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(48, 48);
+            rightLp.leftMargin = 328;
+            header.addView(rightKey, rightLp);
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            content.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(200, exact));
+            content.layout(0, 0, 400, 200);
+
+            FakeHostAgentic host = new FakeHostAgentic();
+            RamblerSpacebarTrigger.onAgenticExtensionCreated(host);
+            RamblerPauseResumeRuntime.onListeningStarted();
+            RamblerCloseButton.update(header, header, leftKey.getId(), PauseButtonTestState.WAITING, () -> {});
+            RamblerPauseButton.update(header, header, leftKey.getId(), rightKey.getId(), PauseButtonTestState.WAITING);
+
+            RamblerPauseButton pauseBtn = null;
+            for (int i = 0; i < header.getChildCount(); i++) {
+                android.view.View child = header.getChildAt(i);
+                if (child instanceof RamblerCloseButton c) {
+                    c.onPreDraw();
+                } else if (child instanceof RamblerPauseButton p) {
+                    pauseBtn = p;
+                    p.onPreDraw();
+                }
+            }
+            org.junit.Assert.assertNotNull(pauseBtn);
+            assertTrue(pauseBtn.performClick());
+
+            // Minimize and detach the full keyboard header (matching accessory mode).
+            FrameLayout pausedBar = header.findViewWithTag("rambler_pause_resume_bar");
+            org.junit.Assert.assertNotNull(pausedBar);
+            assertTrue(pausedBar.getChildAt(1).performClick());
+            assertEquals(java.util.Collections.singletonList(Boolean.TRUE), toggleCalls);
+            content.removeView(header);
+            assertFalse(header.isAttachedToWindow());
+
+            // Collapsed widget mounts compact Paused bar.
+            FrameLayout widgetFrame = new FrameLayout(themedContext);
+            widgetFrame.setBackground(new android.graphics.drawable.ColorDrawable(0xFF121212));
+            content.addView(widgetFrame, new FrameLayout.LayoutParams(260, 48));
+            widgetFrame.measure(android.view.View.MeasureSpec.makeMeasureSpec(260, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(48, exact));
+            widgetFrame.layout(0, 0, 260, 48);
+            RamblerPauseButton.onCollapsedWidgetLayout(widgetFrame);
+            FrameLayout miniPausedBar = widgetFrame.findViewWithTag("rambler_pause_resume_bar");
+            org.junit.Assert.assertNotNull(miniPausedBar);
+
+            // Tap (⌃⌃) Maximize while full header is detached.
+            android.view.View expandBtn = miniPausedBar.getChildAt(1);
+            float tapX = miniPausedBar.getX() + expandBtn.getLeft() + expandBtn.getWidth() * 0.5f;
+            float tapY = miniPausedBar.getY() + expandBtn.getTop() + expandBtn.getHeight() * 0.5f;
+            android.view.MotionEvent down = android.view.MotionEvent.obtain(
+                    10, 10, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+            android.view.MotionEvent up = android.view.MotionEvent.obtain(
+                    10, 20, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+            try {
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(widgetFrame, down));
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(widgetFrame, up));
+            } finally {
+                down.recycle();
+                up.recycle();
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(Arrays.asList(Boolean.TRUE, Boolean.FALSE), toggleCalls);
+            org.junit.Assert.assertNull(header.findViewWithTag("rambler_pause_resume_bar"));
+
+            // Closing onLayout on WidgetSoftKeyboardView must NOT ghost-remount minimized bar.
+            RamblerPauseButton.onCollapsedWidgetLayout(widgetFrame);
+            org.junit.Assert.assertNull(widgetFrame.findViewWithTag("rambler_pause_resume_bar"));
+
+            // Segment finalizes and onVoiceStop fires before full header finishes re-attaching.
+            assertTrue(RamblerRotationRuntime.onVoiceText(host, "Detached maximize segment.", null, null));
+            RamblerPauseResumeRuntime.onVoiceStop();
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+            // Re-attaching full header mounts Paused bar immediately without any update() call.
+            content.addView(header, new FrameLayout.LayoutParams(400, 48));
+            FrameLayout restoredBar = header.findViewWithTag("rambler_pause_resume_bar");
+            org.junit.Assert.assertNotNull(restoredBar);
+            org.junit.Assert.assertSame(header, restoredBar.getParent());
+
+            // Tap (✓) Done delivers the preserved segment cleanly.
+            content.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(200, exact));
+            content.layout(0, 0, 400, 200);
+            android.view.View doneBtn = restoredBar.getChildAt(3);
+            float doneX = restoredBar.getX() + doneBtn.getLeft() + doneBtn.getWidth() * 0.5f;
+            float doneY = restoredBar.getY() + doneBtn.getTop() + doneBtn.getHeight() * 0.5f;
+            android.view.MotionEvent doneDown = android.view.MotionEvent.obtain(
+                    30, 30, android.view.MotionEvent.ACTION_DOWN, doneX, doneY, 0);
+            android.view.MotionEvent doneUp = android.view.MotionEvent.obtain(
+                    30, 40, android.view.MotionEvent.ACTION_UP, doneX, doneY, 0);
+            try {
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(header, doneDown));
+                assertTrue(RamblerCloseButton.dispatchTouchEvent(header, doneUp));
+            } finally {
+                doneDown.recycle();
+                doneUp.recycle();
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals("Detached maximize segment.", host.deliveredJoined);
+            assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+            org.junit.Assert.assertNull(header.findViewWithTag("rambler_pause_resume_bar"));
+        } finally {
+            RamblerPauseButton.accessoryModeToggleOverrideForTesting = null;
+            RamblerPauseButton.dismissPausedBar();
+            RamblerPauseResumeRuntime.resetForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            RamblerFlagRuntime.clearForTesting();
+            RamblerEnhancementsSettings.writePauseResumeEnabled(activity, prevPauseEnabled);
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = prevAgenticClass;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = prevActiveMethod;
+            RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON = prevMinFlag;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevPauseFlag;
+        }
+    }
+
     static final class FakeKeyData {
         final int code;
         final Object data;
