@@ -192,6 +192,7 @@ public final class RamblerTextPipeline {
             String pkg = editorInfo == null ? null : editorInfo.packageName;
             RamblerFlagRuntime.onActivePackageChanged(ctx, pkg);
             RamblerLearnedFixesTracker.onFieldChanged(ctx, editorInfo);
+            RamblerPostDictationByok.onFieldChanged();
         } catch (Throwable throwable) {
             logWarningSafely("onExtensionActivate hook failed", throwable);
         }
@@ -241,7 +242,14 @@ public final class RamblerTextPipeline {
                     preAnchors,
                     result.imeActionToTrigger != 0);
 
-            if (result.imeActionToTrigger != 0 && pcn != null) {
+            boolean deferredByByok = RamblerPostDictationByok.maybeRunAsync(
+                    ctx,
+                    pcn,
+                    editorInfo,
+                    packageName,
+                    result.text,
+                    result.imeActionToTrigger);
+            if (!deferredByByok && result.imeActionToTrigger != 0 && pcn != null) {
                 dispatchImeAction(pcn, result.imeActionToTrigger);
             }
             return result.text;
@@ -1023,6 +1031,10 @@ public final class RamblerTextPipeline {
             logWarningSafely("Failed to invoke performEditorAction(" + imeAction + ")", err);
             return false;
         }
+    }
+
+    static EditorInfo activeEditorInfoOrNull() {
+        return activeEditorInfo;
     }
 
     private static EditorInfo resolveEditorInfo(Object pcn) {

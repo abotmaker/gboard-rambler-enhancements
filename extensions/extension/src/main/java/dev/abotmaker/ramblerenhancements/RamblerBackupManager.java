@@ -113,6 +113,14 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(context));
             behavior.put("spacebarLongPressMode",
                     RamblerEnhancementsSettings.readSpacebarLongPressMode(context));
+            behavior.put("spacebarGesturesEnabled",
+                    RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
+            behavior.put("voiceTranslateEnabled",
+                    RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+            behavior.put("voiceTranslateDefaultLang",
+                    RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context));
+            behavior.put("dynamicTemplatesEnabled",
+                    RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
             behavior.put("preferNativeIndicScript",
                     RamblerEnhancementsSettings.readPreferNativeIndicScript(context));
             behavior.put("dictationHapticsEnabled",
@@ -185,6 +193,12 @@ public final class RamblerBackupManager {
             root.put("replaceRules", new JSONArray(
                     RamblerTextPipeline.serializeReplaceRulesJson(
                             RamblerTextPipeline.readReplaceRules(context))));
+            root.put("translationRules", new JSONArray(
+                    RamblerPostDictationByok.serializeTranslationRulesJson(
+                            RamblerPostDictationByok.readTranslationRules(context))));
+            root.put("dynamicTemplates", new JSONArray(
+                    RamblerPostDictationByok.serializeTemplatesJson(
+                            RamblerPostDictationByok.readTemplates(context))));
             JSONObject learnedObj = new JSONObject();
             learnedObj.put("records", new JSONArray(
                     RamblerLearnedFixes.serializeRecordsJson(
@@ -393,6 +407,34 @@ public final class RamblerBackupManager {
                                     "spacebarLongPressMode",
                                     RamblerEnhancementsSettings.DEFAULT_SPACEBAR_LONG_PRESS_MODE));
                 }
+                if (behavior.has("spacebarGesturesEnabled")) {
+                    RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "spacebarGesturesEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_SPACEBAR_GESTURES_ENABLED));
+                }
+                if (behavior.has("voiceTranslateEnabled")) {
+                    RamblerEnhancementsSettings.writeVoiceTranslateEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "voiceTranslateEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_VOICE_TRANSLATE_ENABLED));
+                }
+                if (behavior.has("voiceTranslateDefaultLang")) {
+                    RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(
+                            context,
+                            behavior.optString(
+                                    "voiceTranslateDefaultLang",
+                                    RamblerEnhancementsSettings.DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG));
+                }
+                if (behavior.has("dynamicTemplatesEnabled")) {
+                    RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "dynamicTemplatesEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_DYNAMIC_TEMPLATES_ENABLED));
+                }
                 if (behavior.has("preferNativeIndicScript")) {
                     RamblerEnhancementsSettings.writePreferNativeIndicScript(
                             context, behavior.optBoolean("preferNativeIndicScript", false));
@@ -569,6 +611,21 @@ public final class RamblerBackupManager {
                 RamblerTextPipeline.writeReplaceRules(
                         context,
                         RamblerTextPipeline.parseReplaceRulesJson(replaceArr.toString()));
+                restoredSections++;
+            }
+            JSONArray translationRulesArr = root.optJSONArray("translationRules");
+            if (translationRulesArr != null) {
+                RamblerPostDictationByok.writeTranslationRules(
+                        context,
+                        RamblerPostDictationByok.parseTranslationRulesJson(
+                                translationRulesArr.toString()));
+                restoredSections++;
+            }
+            JSONArray templatesArr = root.optJSONArray("dynamicTemplates");
+            if (templatesArr != null) {
+                RamblerPostDictationByok.writeTemplates(
+                        context,
+                        RamblerPostDictationByok.parseTemplatesJson(templatesArr.toString()));
                 restoredSections++;
             }
             JSONObject learnedObj = root.optJSONObject("learnedFixes");

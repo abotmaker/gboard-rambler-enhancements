@@ -959,4 +959,69 @@
     <string name="rambler_cat_history_summary">Browse, search, copy, fix &amp; learn, or delete your last 50 dictations.</string>
     <string name="rambler_cat_backup_title">Export &amp; import backup (.json)</string>
     <string name="rambler_cat_backup_summary">Save or restore all settings, rules, snippets, and dictionary words.</string>
+
+    <!-- Spacebar directional gestures -->
+    <string name="rambler_beh_spacebar_gestures_title">Spacebar swipe gestures</string>
+    <string name="rambler_beh_spacebar_gestures_summary">Opt-in: dims the keys while holding Spacebar; slide left to cancel or slide up to lock hands-free (Hold-to-Talk &amp; Smart Hybrid).</string>
+    <string name="rambler_spacebar_gesture_cancel">Cancel</string>
+    <string name="rambler_spacebar_gesture_lock">Lock</string>
+    <string name="rambler_cat_spacebar_gestures_summary">Hold Spacebar, dim keys, slide left to cancel, or slide up to lock hands-free.</string>
+
+    <!-- Post-dictation BYOK Voice Translation & Dynamic Templates -->
+    <string name="rambler_pd_sec_translate">Voice translation (BYOK)</string>
+    <string name="rambler_pd_translate_enable_title">Enable voice translation</string>
+    <string name="rambler_pd_translate_enable_summary">Opt-in: translates finished dictations in the background using your BYOK LLM provider (e.g. speak Hindi, insert English).</string>
+    <string name="rambler_pd_translate_default_title">Default target language</string>
+    <string name="rambler_pd_translate_default_empty">None (use per-app rules only)</string>
+    <string name="rambler_pd_translate_default_dialog">Default target language</string>
+    <string name="rambler_pd_translate_default_hint">e.g. English, French, Spanish (leave blank for per-app rules only)</string>
+    <string name="rambler_pd_translate_add_rule_title">+ Add per-app translation rule</string>
+    <string name="rambler_pd_translate_add_rule_summary">Choose specific apps, target language, tone, and optional bilingual output.</string>
+    <string name="rambler_pd_translate_row_title">%1$s</string>
+    <string name="rambler_pd_translate_bilingual_tag">Bilingual</string>
+    <string name="rambler_pd_toast_tr_saved">Saved translation rule.</string>
+    <string name="rambler_pd_toast_tr_deleted">Deleted translation rule.</string>
+    <string name="rambler_pd_toast_tr_default_saved">Updated default translation language.</string>
+    <string name="rambler_pd_byok_status_ready">Using %1$s (%2$s). Tap to change provider or API key.</string>
+    <string name="rambler_pd_byok_status_missing">Configure a BYOK LLM provider (Groq, Gemini, OpenRouter, OpenAI, or Ollama) to run translation and templates.</string>
+    <string name="rambler_pd_style_natural">Natural</string>
+    <string name="rambler_pd_style_casual">Casual</string>
+    <string name="rambler_pd_style_professional">Professional</string>
+    <string name="rambler_pd_tr_lang_label">Target language</string>
+    <string name="rambler_pd_tr_lang_hint">e.g. English, French, Spanish</string>
+    <string name="rambler_pd_tr_style_label">Tone / style</string>
+    <string name="rambler_pd_tr_pick_apps">Choose apps</string>
+    <string name="rambler_pd_tr_pick_apps_title">Translate in these apps</string>
+    <string name="rambler_pd_tr_pick_apps_sub">Leave empty to apply in all apps as a fallback rule.</string>
+    <string name="rambler_pd_tr_scope_all">All apps (fallback)</string>
+    <string name="rambler_pd_tr_bilingual">Output both original and translation (bilingual)</string>
+    <string name="rambler_pd_common_enabled">Enabled</string>
+    <string name="rambler_pd_tr_add_title">Add translation rule</string>
+    <string name="rambler_pd_tr_edit_title">Edit translation rule</string>
+    <string name="rambler_pd_tr_err_no_lang">Enter a target language first.</string>
+
+    <string name="rambler_pd_sec_templates">Dynamic templates (BYOK)</string>
+    <string name="rambler_pd_templates_enable_title">Enable dynamic templates</string>
+    <string name="rambler_pd_templates_enable_summary">Opt-in: start dictating with a trigger phrase like \"meeting summary:\" to fill structured {{placeholders}} via BYOK.</string>
+    <string name="rambler_pd_tpl_add_title">+ Add dynamic template</string>
+    <string name="rambler_pd_tpl_add_summary">Define a spoken trigger phrase and template body with {{placeholders}}.</string>
+    <string name="rambler_pd_tpl_edit_title">Edit dynamic template</string>
+    <string name="rambler_pd_tpl_starters_title">Load starter templates</string>
+    <string name="rambler_pd_tpl_starters_summary">Adds Meeting Summary, Daily Stand-up, and Bug Report templates.</string>
+    <string name="rambler_pd_tpl_name_label">Template name</string>
+    <string name="rambler_pd_tpl_name_hint">e.g. Meeting Summary</string>
+    <string name="rambler_pd_tpl_trigger_label">Spoken trigger prefix</string>
+    <string name="rambler_pd_tpl_trigger_hint">e.g. meeting summary</string>
+    <string name="rambler_pd_tpl_body_label">Template body (use {{placeholders}})</string>
+    <string name="rambler_pd_tpl_body_hint">Date: {{date}}\nAttendees: {{people}}\nSummary: {{summary}}</string>
+    <string name="rambler_pd_tpl_keep_blank">Leave unmentioned fields blank</string>
+    <string name="rambler_pd_tpl_err_required">Enter both a trigger prefix and template body.</string>
+    <string name="rambler_pd_toast_tpl_saved">Saved dynamic template.</string>
+    <string name="rambler_pd_toast_tpl_deleted">Deleted dynamic template.</string>
+    <string name="rambler_pd_toast_tpl_starters_added">Added starter templates.</string>
+    <string name="rambler_pd_byok_toast_translate_failed">Translation failed (%1$s) — kept original.</string>
+    <string name="rambler_pd_byok_toast_template_failed">Template failed (%1$s) — kept original.</string>
+    <string name="rambler_pd_byok_toast_skipped_moved">Skipped AI update because cursor moved.</string>
+    <string name="rambler_cat_translate_summary">Auto-translate dictated speech per app via your BYOK LLM provider.</string>
+    <string name="rambler_cat_templates_summary">Fill structured {{placeholder}} templates from a spoken trigger via BYOK.</string>
 </resources>

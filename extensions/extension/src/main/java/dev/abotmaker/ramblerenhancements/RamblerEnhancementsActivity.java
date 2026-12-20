@@ -2710,6 +2710,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         boolean spacebarEnabled =
                 RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(this);
         final View[] spacebarModeCardRef = {null};
+        final View[] spacebarGesturesRowRef = {null};
         addGroupToggleRow(
                 quickGroup,
                 "spacebar_long_press",
@@ -2721,8 +2722,11 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerEnhancementsSettings.writeSpacebarLongPressRamblerEnabled(this, checked);
                     if (spacebarModeCardRef[0] != null) {
                         spacebarModeCardRef[0].setVisibility(checked ? View.VISIBLE : View.GONE);
-                        RamblerUiKit.updateGroupCorners(this, quickGroup);
                     }
+                    if (spacebarGesturesRowRef[0] != null) {
+                        spacebarGesturesRowRef[0].setVisibility(checked ? View.VISIBLE : View.GONE);
+                    }
+                    RamblerUiKit.updateGroupCorners(this, quickGroup);
                 });
 
         LinearLayout spacebarModeCard = buildSpacebarModeChipCard(pal);
@@ -2730,6 +2734,19 @@ public final class RamblerEnhancementsActivity extends Activity {
         registerRowKey("spacebar_mode", spacebarModeCard);
         quickGroup.addView(spacebarModeCard, matchWrap());
         spacebarModeCardRef[0] = spacebarModeCard;
+
+        boolean spacebarGesturesEnabled =
+                RamblerEnhancementsSettings.readSpacebarGesturesEnabled(this);
+        LinearLayout gesturesRow = addGroupToggleRow(
+                quickGroup,
+                "spacebar_gestures",
+                RamblerText.get(this, R.string.rambler_beh_spacebar_gestures_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_spacebar_gestures_summary),
+                spacebarGesturesEnabled,
+                checked -> RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(this, checked));
+        gesturesRow.setVisibility(spacebarEnabled ? View.VISIBLE : View.GONE);
+        spacebarGesturesRowRef[0] = gesturesRow;
 
         addGroupToParent(contentContainer, quickGroup);
     }
@@ -3294,6 +3311,229 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 },
                                 null)));
         addGroupToParent(contentContainer, replaceGroup);
+
+        buildPostDictationByokGroups();
+    }
+
+    private void buildPostDictationByokGroups() {
+        RamblerWritingToolsByokClient.Config byokCfg =
+                RamblerWritingToolsByokClient.readConfig(this);
+        Map<String, String> labels = packageLabelCache;
+
+        // Group 6: Voice translation (BYOK)
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_translate));
+        LinearLayout trGroup = RamblerUiKit.createCardGroup(this, false);
+        addGroupRow(
+                trGroup,
+                null,
+                RamblerText.get(this, R.string.rambler_wt_byok_row_title),
+                byokCfg.isReady()
+                        ? RamblerText.format(
+                                this,
+                                R.string.rambler_pd_byok_status_ready,
+                                byokCfg.providerLabel(this),
+                                byokCfg.model)
+                        : RamblerText.get(this, R.string.rambler_pd_byok_status_missing),
+                byokCfg.isReady()
+                        ? RamblerText.get(this, R.string.rambler_wt_byok_badge_change)
+                        : RamblerText.get(this, R.string.rambler_hub_byok_badge_setup),
+                true,
+                () -> RamblerWritingToolsDialogs.showByokConfigDialog(
+                        this, this::refreshUiPreservingScroll));
+
+        boolean translateOn = RamblerEnhancementsSettings.readVoiceTranslateEnabled(this);
+        addGroupToggleRow(
+                trGroup,
+                "voice_translate",
+                RamblerText.get(this, R.string.rambler_pd_translate_enable_title),
+                null,
+                RamblerText.get(this, R.string.rambler_pd_translate_enable_summary),
+                translateOn,
+                checked -> {
+                    if (checked && !byokCfg.hasCredentials()) {
+                        RamblerWritingToolsDialogs.showByokConfigDialog(
+                                this, this::refreshUiPreservingScroll);
+                        refreshUiPreservingScroll();
+                        return;
+                    }
+                    RamblerEnhancementsSettings.writeVoiceTranslateEnabled(this, checked);
+                    refreshUiPreservingScroll();
+                });
+
+        String defaultLang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(this);
+        addGroupRow(
+                trGroup,
+                null,
+                RamblerText.get(this, R.string.rambler_pd_translate_default_title),
+                defaultLang.isEmpty()
+                        ? RamblerText.get(this, R.string.rambler_pd_translate_default_empty)
+                        : defaultLang,
+                RamblerText.get(this, R.string.rambler_common_edit),
+                true,
+                () -> showTextInputDialog(
+                        RamblerText.get(this, R.string.rambler_pd_translate_default_dialog),
+                        RamblerText.get(this, R.string.rambler_pd_translate_default_hint),
+                        defaultLang,
+                        val -> {
+                            RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(this, val);
+                            showToast(RamblerText.get(
+                                    this, R.string.rambler_pd_toast_tr_default_saved));
+                            refreshUiPreservingScroll();
+                        }));
+
+        List<RamblerPostDictationByok.TranslationRule> trRules =
+                RamblerPostDictationByok.readTranslationRules(this);
+        for (RamblerPostDictationByok.TranslationRule rule : trRules) {
+            StringBuilder meta = new StringBuilder();
+            meta.append(rule.packages.isEmpty()
+                    ? RamblerText.get(this, R.string.rambler_pd_tr_scope_all)
+                    : RamblerCustomInstructionRules.formatPackageList(
+                            this, rule.packages, labels, 2));
+            meta.append(" · ").append(RamblerPostDictationDialogs.styleLabel(this, rule.style));
+            if (rule.bilingual) {
+                meta.append(" · ").append(
+                        RamblerText.get(this, R.string.rambler_pd_translate_bilingual_tag));
+            }
+            addGroupRow(
+                    trGroup,
+                    null,
+                    RamblerText.format(
+                            this, R.string.rambler_pd_translate_row_title, rule.targetLanguage),
+                    meta.toString(),
+                    RamblerText.get(
+                            this,
+                            rule.enabled
+                                    ? R.string.rambler_prod_badge_active
+                                    : R.string.rambler_stats_badge_paused),
+                    true,
+                    () -> withInstalledApps((apps, map) ->
+                            RamblerPostDictationDialogs.showTranslationRuleEditorDialog(
+                                    this,
+                                    rule,
+                                    apps,
+                                    map,
+                                    updated -> {
+                                        RamblerPostDictationByok.upsertTranslationRule(
+                                                this, updated);
+                                        showToast(RamblerText.get(
+                                                this, R.string.rambler_pd_toast_tr_saved));
+                                        refreshUiPreservingScroll();
+                                    },
+                                    () -> {
+                                        RamblerPostDictationByok.deleteTranslationRule(
+                                                this, rule.id);
+                                        showToast(RamblerText.get(
+                                                this, R.string.rambler_pd_toast_tr_deleted));
+                                        refreshUiPreservingScroll();
+                                    })));
+        }
+        addGroupRow(
+                trGroup,
+                null,
+                RamblerText.get(this, R.string.rambler_pd_translate_add_rule_title),
+                RamblerText.get(this, R.string.rambler_pd_translate_add_rule_summary),
+                RamblerText.quantity(this, R.plurals.rambler_count_saved, trRules.size()),
+                true,
+                () -> withInstalledApps((apps, map) ->
+                        RamblerPostDictationDialogs.showTranslationRuleEditorDialog(
+                                this,
+                                null,
+                                apps,
+                                map,
+                                created -> {
+                                    RamblerPostDictationByok.upsertTranslationRule(this, created);
+                                    showToast(RamblerText.get(
+                                            this, R.string.rambler_pd_toast_tr_saved));
+                                    refreshUiPreservingScroll();
+                                },
+                                null)));
+        addGroupToParent(contentContainer, trGroup);
+
+        // Group 7: Dynamic templates (BYOK)
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_templates));
+        LinearLayout tplGroup = RamblerUiKit.createCardGroup(this, false);
+        boolean tplOn = RamblerEnhancementsSettings.readDynamicTemplatesEnabled(this);
+        addGroupToggleRow(
+                tplGroup,
+                "dynamic_templates",
+                RamblerText.get(this, R.string.rambler_pd_templates_enable_title),
+                null,
+                RamblerText.get(this, R.string.rambler_pd_templates_enable_summary),
+                tplOn,
+                checked -> {
+                    if (checked && !byokCfg.hasCredentials()) {
+                        RamblerWritingToolsDialogs.showByokConfigDialog(
+                                this, this::refreshUiPreservingScroll);
+                        refreshUiPreservingScroll();
+                        return;
+                    }
+                    RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(this, checked);
+                    refreshUiPreservingScroll();
+                });
+
+        List<RamblerPostDictationByok.DynamicTemplate> templates =
+                RamblerPostDictationByok.readTemplates(this);
+        for (RamblerPostDictationByok.DynamicTemplate tpl : templates) {
+            addGroupRow(
+                    tplGroup,
+                    null,
+                    tpl.name,
+                    "\"" + tpl.trigger + "\"",
+                    RamblerText.get(
+                            this,
+                            tpl.enabled
+                                    ? R.string.rambler_prod_badge_active
+                                    : R.string.rambler_stats_badge_paused),
+                    true,
+                    () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
+                            this,
+                            tpl,
+                            updated -> {
+                                RamblerPostDictationByok.upsertTemplate(this, updated);
+                                showToast(RamblerText.get(
+                                        this, R.string.rambler_pd_toast_tpl_saved));
+                                refreshUiPreservingScroll();
+                            },
+                            () -> {
+                                RamblerPostDictationByok.deleteTemplate(this, tpl.id);
+                                showToast(RamblerText.get(
+                                        this, R.string.rambler_pd_toast_tpl_deleted));
+                                refreshUiPreservingScroll();
+                            }));
+        }
+        addGroupRow(
+                tplGroup,
+                null,
+                RamblerText.get(this, R.string.rambler_pd_tpl_add_title),
+                RamblerText.get(this, R.string.rambler_pd_tpl_add_summary),
+                RamblerText.quantity(this, R.plurals.rambler_count_saved, templates.size()),
+                true,
+                () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
+                        this,
+                        null,
+                        created -> {
+                            RamblerPostDictationByok.upsertTemplate(this, created);
+                            showToast(RamblerText.get(this, R.string.rambler_pd_toast_tpl_saved));
+                            refreshUiPreservingScroll();
+                        },
+                        null));
+        if (templates.isEmpty()) {
+            addGroupRow(
+                    tplGroup,
+                    null,
+                    RamblerText.get(this, R.string.rambler_pd_tpl_starters_title),
+                    RamblerText.get(this, R.string.rambler_pd_tpl_starters_summary),
+                    null,
+                    true,
+                    () -> {
+                        RamblerPostDictationByok.writeTemplates(
+                                this, RamblerPostDictationByok.starterTemplates());
+                        showToast(RamblerText.get(
+                                this, R.string.rambler_pd_toast_tpl_starters_added));
+                        refreshUiPreservingScroll();
+                    });
+        }
+        addGroupToParent(contentContainer, tplGroup);
     }
 
     // =========================================================================

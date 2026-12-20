@@ -1041,11 +1041,20 @@ internal fun installSpacebarTriggerHooks(
         touchWrapper.addInstructions(
             0,
             """
-            invoke-static {p1}, $SPACEBAR_TRIGGER_TYPE->onKeyboardTouchEvent(Landroid/view/MotionEvent;)V
             invoke-direct {p0, p1}, ${softKeyboardClass.type}->$dispatchTouchHelperName(Landroid/view/MotionEvent;)Z
             move-result v0
             return v0
             """.trimIndent(),
+        )
+        touchWrapper.addInstructionsWithLabels(
+            0,
+            """
+            invoke-static {p0, p1}, $SPACEBAR_TRIGGER_TYPE->onKeyboardTouchEvent(Landroid/view/ViewGroup;Landroid/view/MotionEvent;)Z
+            move-result v0
+            if-eqz v0, :stock_spacebar
+            return v0
+            """.trimIndent(),
+            ExternalLabel("stock_spacebar", touchWrapper.implementation!!.instructions.first()),
         )
         if (closeButtonHooked) {
             // Gboard's keyboard can bypass ViewGroup touch dispatch for its own gesture handling.
@@ -1186,6 +1195,10 @@ internal fun rewriteDynamicConfigClinitOnClass(
     val pipeline = state.commitPipelineTargets
     putStr("PCN_GET_EDITOR_INFO_METHOD", pipeline?.pcnGetEditorInfoMethod ?: "k")
     putStr("PCN_PERFORM_ACTION_METHOD", pipeline?.pcnPerformActionMethod ?: "y")
+    putStr("PCN_BEGIN_BATCH_EDIT_METHOD", pipeline?.pcnBeginBatchEditMethod ?: "n")
+    putStr("PCN_END_BATCH_EDIT_METHOD", pipeline?.pcnEndBatchEditMethod ?: "u")
+    putStr("PCN_DELETE_SURROUNDING_METHOD", pipeline?.pcnDeleteSurroundingMethod ?: "t")
+    putStr("PCN_COMMIT_TEXT_METHOD", pipeline?.pcnCommitTextMethod ?: "r")
     val spacing = state.appendSpacingTargets
     putStr("PCN_SURROUNDING_TEXT_METHOD", spacing?.surroundingMethodName ?: "l")
     putStr("PDX_BEFORE_CURSOR_METHOD", spacing?.beforeCursorMethodName ?: "n")
@@ -1219,6 +1232,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("SPACEBAR_LP_EXT_GET_CONTEXT_METHOD", sp?.extGetContextMethod ?: "ac")
     putStr("SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD", sp?.agenticIsActiveMethod ?: "ag")
     putStr("SPACEBAR_LP_AGENTIC_TRIGGER_METHOD", sp?.agenticTriggerMethod ?: "C")
+    putStr("SPACEBAR_LP_AGENTIC_ABORT_METHOD", sp?.agenticAbortMethod ?: "")
     putStr("SPACEBAR_LP_AGENTIC_CLASS", sp?.agenticClassName ?: "fhv")
     putStr("SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD", sp?.agenticUiManagerField ?: "c")
     putStr("SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD", sp?.uiManagerGetStateMethod ?: "h")

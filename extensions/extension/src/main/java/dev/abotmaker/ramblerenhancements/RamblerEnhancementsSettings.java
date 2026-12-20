@@ -79,6 +79,14 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_spacebar_long_press_rambler";
     public static final String PREF_KEY_SPACEBAR_LONG_PRESS_MODE =
             "pref_rambler_spacebar_long_press_mode";
+    public static final String PREF_KEY_SPACEBAR_GESTURES_ENABLED =
+            "pref_rambler_spacebar_gestures_enabled";
+    public static final String PREF_KEY_VOICE_TRANSLATE_ENABLED =
+            "pref_rambler_voice_translate_enabled";
+    public static final String PREF_KEY_VOICE_TRANSLATE_DEFAULT_LANG =
+            "pref_rambler_voice_translate_default_lang";
+    public static final String PREF_KEY_DYNAMIC_TEMPLATES_ENABLED =
+            "pref_rambler_dynamic_templates_enabled";
     public static final String PREF_KEY_DICTATION_HAPTICS_ENABLED =
             "pref_rambler_dictation_haptics_enabled";
     public static final String PREF_KEY_DICTATION_SOUNDS_ENABLED =
@@ -150,6 +158,10 @@ public final class RamblerEnhancementsSettings {
     public static final String SPACEBAR_MODE_HOLD = "hold";
     public static final String SPACEBAR_MODE_TOGGLE = "toggle";
     public static final String DEFAULT_SPACEBAR_LONG_PRESS_MODE = SPACEBAR_MODE_HYBRID;
+    public static final boolean DEFAULT_SPACEBAR_GESTURES_ENABLED = false;
+    public static final boolean DEFAULT_VOICE_TRANSLATE_ENABLED = false;
+    public static final String DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG = "";
+    public static final boolean DEFAULT_DYNAMIC_TEMPLATES_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_HAPTICS_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_SOUNDS_ENABLED = false;
     public static final String SOUND_STYLE_SOFT = "soft";
@@ -516,6 +528,35 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_SPACEBAR_LONG_PRESS_MODE));
     }
 
+    public static boolean readSpacebarGesturesEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_SPACEBAR_GESTURES_ENABLED,
+                DEFAULT_SPACEBAR_GESTURES_ENABLED);
+    }
+
+    public static boolean readVoiceTranslateEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_VOICE_TRANSLATE_ENABLED,
+                DEFAULT_VOICE_TRANSLATE_ENABLED);
+    }
+
+    public static String readVoiceTranslateDefaultLang(Context context) {
+        String raw = readDedicatedString(
+                context,
+                PREF_KEY_VOICE_TRANSLATE_DEFAULT_LANG,
+                DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG);
+        return raw == null ? "" : raw.trim();
+    }
+
+    public static boolean readDynamicTemplatesEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_DYNAMIC_TEMPLATES_ENABLED,
+                DEFAULT_DYNAMIC_TEMPLATES_ENABLED);
+    }
+
     public static boolean readPreferNativeIndicScript(Context context) {
         return readDedicatedBoolean(context, PREF_KEY_PREFER_NATIVE_INDIC_SCRIPT, false);
     }
@@ -836,6 +877,25 @@ public final class RamblerEnhancementsSettings {
                 context,
                 PREF_KEY_SPACEBAR_LONG_PRESS_MODE,
                 normalizeSpacebarLongPressMode(mode));
+    }
+
+    public static boolean writeSpacebarGesturesEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_SPACEBAR_GESTURES_ENABLED, enabled);
+    }
+
+    public static boolean writeVoiceTranslateEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_VOICE_TRANSLATE_ENABLED, enabled);
+    }
+
+    public static boolean writeVoiceTranslateDefaultLang(Context context, String language) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_VOICE_TRANSLATE_DEFAULT_LANG,
+                language == null ? "" : language.trim());
+    }
+
+    public static boolean writeDynamicTemplatesEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_DYNAMIC_TEMPLATES_ENABLED, enabled);
     }
 
     public static boolean writePreferNativeIndicScript(Context context, boolean enabled) {

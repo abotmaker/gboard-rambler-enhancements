@@ -82,9 +82,13 @@ public final class RamblerDynamicConfig {
     public static String AGENTIC_CONTEXT_FIELD = "b";
     public static String AGENTIC_EDITOR_INFO_FIELD = "h";
 
-    // InputConnection wrapper interface methods (pcn in 18.5.4, aepw in 18.8.0)
+    // InputConnection wrapper interface methods (pcn in 18.5.4, aepw in 18.8.0, pfg in 18.8.3)
     public static String PCN_GET_EDITOR_INFO_METHOD = "k";
     public static String PCN_PERFORM_ACTION_METHOD = "y";
+    public static String PCN_BEGIN_BATCH_EDIT_METHOD = "n";
+    public static String PCN_END_BATCH_EDIT_METHOD = "u";
+    public static String PCN_DELETE_SURROUNDING_METHOD = "t";
+    public static String PCN_COMMIT_TEXT_METHOD = "r";
     public static String PCN_SURROUNDING_TEXT_METHOD = "l";
     public static String PDX_BEFORE_CURSOR_METHOD = "n";
     public static String PDX_AFTER_CURSOR_METHOD = "m";
@@ -115,6 +119,7 @@ public final class RamblerDynamicConfig {
     public static String SPACEBAR_LP_EXT_GET_CONTEXT_METHOD = "ac";
     public static String SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "ag";
     public static String SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = "C";
+    public static String SPACEBAR_LP_AGENTIC_ABORT_METHOD = "";
     public static String SPACEBAR_LP_AGENTIC_CLASS = "fhv";
     public static String SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = "c";
     public static String SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = "h";

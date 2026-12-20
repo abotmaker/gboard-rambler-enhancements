@@ -1,0 +1,897 @@
+package dev.abotmaker.ramblerenhancements;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Opt-in, asynchronous post-dictation BYOK pass for:
+ * <ol>
+ *   <li><b>Voice Translation</b> (global default language or per-app rules, e.g. speak Hindi in
+ *       WhatsApp &rarr; output English, optional bilingual output).</li>
+ *   <li><b>Dynamic Templates</b> (spoken trigger prefix &rarr; fills a structured template with
+ *       {@code {{placeholders}}}).</li>
+ * </ol>
+ *
+ * <p>Reuses {@link RamblerWritingToolsByokClient}'s configured provider, endpoint, and encrypted
+ * API key. Never blocks the IME thread: Gboard commits the dictated text normally first, then a
+ * single background request replaces the exact committed text only if the cursor is still in the
+ * same field right after that text.</p>
+ */
+public final class RamblerPostDictationByok {
+    private static final String TAG = "RamblerEnhancements";
+    public static final String PREF_KEY_TRANSLATION_RULES_JSON =
+            "pref_rambler_translation_rules_v1";
+    public static final String PREF_KEY_DYNAMIC_TEMPLATES_JSON =
+            "pref_rambler_dynamic_templates_v1";
+
+    public static final String STYLE_NATURAL = "natural";
+    public static final String STYLE_CASUAL = "casual";
+    public static final String STYLE_PROFESSIONAL = "professional";
+
+    public static final class TranslationRule {
+        public final String id;
+        public final List<String> packages;
+        public final String targetLanguage;
+        public final String style;
+        public final boolean bilingual;
+        public final boolean enabled;
+
+        public TranslationRule(
+                String id,
+                Collection<String> packages,
+                String targetLanguage,
+                String style,
+                boolean bilingual,
+                boolean enabled) {
+            this.id = (id == null || id.trim().isEmpty())
+                    ? "tr_" + System.currentTimeMillis()
+                    : id.trim();
+            LinkedHashSet<String> cleaned = new LinkedHashSet<String>();
+            if (packages != null) {
+                for (String pkg : packages) {
+                    if (pkg != null && !pkg.trim().isEmpty()) {
+                        cleaned.add(pkg.trim());
+                    }
+                }
+            }
+            this.packages = Collections.unmodifiableList(new ArrayList<String>(cleaned));
+            this.targetLanguage = targetLanguage == null ? "" : targetLanguage.trim();
+            this.style = normalizeStyle(style);
+            this.bilingual = bilingual;
+            this.enabled = enabled;
+        }
+
+        public boolean appliesToPackage(String packageName) {
+            if (packages.isEmpty()) {
+                return true;
+            }
+            if (packageName == null || packageName.trim().isEmpty()) {
+                return false;
+            }
+            return packages.contains(packageName.trim());
+        }
+    }
+
+    public static final class DynamicTemplate {
+        public final String id;
+        public final String name;
+        public final String trigger;
+        public final String templateBody;
+        public final boolean keepMissingBlank;
+        public final boolean enabled;
+
+        public DynamicTemplate(
+                String id,
+                String name,
+                String trigger,
+                String templateBody,
+                boolean keepMissingBlank,
+                boolean enabled) {
+            this.id = (id == null || id.trim().isEmpty())
+                    ? "tpl_" + System.currentTimeMillis()
+                    : id.trim();
+            this.name = name == null ? "" : name.trim();
+            this.trigger = trigger == null ? "" : trigger.trim();
+            this.templateBody = templateBody == null ? "" : templateBody;
+            this.keepMissingBlank = keepMissingBlank;
+            this.enabled = enabled;
+        }
+    }
+
+    static final class MatchedTemplate {
+        final DynamicTemplate template;
+        final String spokenBody;
+
+        MatchedTemplate(DynamicTemplate template, String spokenBody) {
+            this.template = template;
+            this.spokenBody = spokenBody;
+        }
+    }
+
+    static final class Task {
+        static final String KIND_TRANSLATE = "translate";
+        static final String KIND_TEMPLATE = "template";
+
+        final String kind;
+        final String systemPrompt;
+        final String userMessage;
+        final String label;
+
+        Task(String kind, String systemPrompt, String userMessage, String label) {
+            this.kind = kind;
+            this.systemPrompt = systemPrompt;
+            this.userMessage = userMessage;
+            this.label = label;
+        }
+    }
+
+    interface Runner {
+        RamblerWritingToolsByokClient.CallResult run(
+                RamblerWritingToolsByokClient.Config config, Task task);
+    }
+
+    interface EditorBridge {
+        String readTextBeforeCursor(Object pcn, int length);
+
+        boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement);
+
+        void dispatchAction(Object pcn, int imeAction);
+    }
+
+    interface ToastNotifier {
+        void show(Context context, String message);
+    }
+
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "rambler-post-dictation-byok");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final AtomicInteger GENERATION = new AtomicInteger(0);
+
+    private static final Runner DEFAULT_RUNNER =
+            (config, task) -> RamblerWritingToolsByokClient.callCustom(
+                    config, task.systemPrompt, task.userMessage);
+    private static final EditorBridge DEFAULT_EDITOR_BRIDGE = new ReflectiveEditorBridge();
+    private static final ToastNotifier DEFAULT_TOAST = (ctx, msg) -> {
+        if (ctx == null || msg == null || msg.isEmpty()) {
+            return;
+        }
+        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        MAIN.post(() -> {
+            try {
+                Toast.makeText(app, msg, Toast.LENGTH_SHORT).show();
+            } catch (Throwable ignored) {
+                // Never crash on toast failure.
+            }
+        });
+    };
+
+    private static volatile Runner runnerOverrideForTesting;
+    private static volatile EditorBridge editorBridgeOverrideForTesting;
+    private static volatile ToastNotifier toastOverrideForTesting;
+    private static volatile boolean runInlineForTesting;
+
+    private static volatile Class<?> cachedPcnClass;
+    private static volatile Method cachedSurroundingMethod;
+    private static volatile Method cachedBeforeCursorMethod;
+    private static volatile Method cachedBeginBatchMethod;
+    private static volatile Method cachedEndBatchMethod;
+    private static volatile Method cachedDeleteSurroundingMethod;
+    private static volatile Method cachedCommitTextMethod;
+
+    private RamblerPostDictationByok() {
+    }
+
+    static void clearForTesting() {
+        runnerOverrideForTesting = null;
+        editorBridgeOverrideForTesting = null;
+        toastOverrideForTesting = null;
+        runInlineForTesting = false;
+        cachedPcnClass = null;
+        cachedSurroundingMethod = null;
+        cachedBeforeCursorMethod = null;
+        cachedBeginBatchMethod = null;
+        cachedEndBatchMethod = null;
+        cachedDeleteSurroundingMethod = null;
+        cachedCommitTextMethod = null;
+    }
+
+    static void setOverridesForTesting(
+            Runner runner, EditorBridge editorBridge, ToastNotifier toast, boolean inline) {
+        runnerOverrideForTesting = runner;
+        editorBridgeOverrideForTesting = editorBridge;
+        toastOverrideForTesting = toast;
+        runInlineForTesting = inline;
+    }
+
+    public static String normalizeStyle(String style) {
+        if (style == null) {
+            return STYLE_NATURAL;
+        }
+        String lower = style.trim().toLowerCase();
+        if (STYLE_CASUAL.equals(lower)) {
+            return STYLE_CASUAL;
+        }
+        if (STYLE_PROFESSIONAL.equals(lower)) {
+            return STYLE_PROFESSIONAL;
+        }
+        return STYLE_NATURAL;
+    }
+
+    /**
+     * Checks whether a BYOK translation or dynamic template pass applies to this dictation and,
+     * if so, schedules it asynchronously.
+     *
+     * @return {@code true} if an async BYOK pass was scheduled (caller should defer any
+     *         {@code imeActionToTrigger} so raw text is not sent before transformation).
+     */
+    public static boolean maybeRunAsync(
+            final Context context,
+            final Object pcn,
+            final EditorInfo editorInfo,
+            final String packageName,
+            final String committedText,
+            final int deferredImeAction) {
+        if (context == null || pcn == null || committedText == null
+                || committedText.trim().isEmpty()) {
+            return false;
+        }
+        // Skip password / sensitive / no-personalized-learning fields.
+        if (RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
+            return false;
+        }
+
+        final Task task = planTask(context, committedText, packageName);
+        if (task == null) {
+            return false;
+        }
+
+        final RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(context);
+        if (!config.isReady()) {
+            return false;
+        }
+
+        final int gen = GENERATION.incrementAndGet();
+        final String expectedPkg = editorInfo == null ? packageName : editorInfo.packageName;
+        final int expectedFieldId = editorInfo == null ? 0 : editorInfo.fieldId;
+        final int expectedInputType = editorInfo == null ? 0 : editorInfo.inputType;
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+
+        Runnable work = () -> {
+            Runner runner = runnerOverrideForTesting != null
+                    ? runnerOverrideForTesting
+                    : DEFAULT_RUNNER;
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            Runnable apply = () -> applyResultOnMain(
+                    appCtx,
+                    gen,
+                    pcn,
+                    expectedPkg,
+                    expectedFieldId,
+                    expectedInputType,
+                    committedText,
+                    task,
+                    result,
+                    deferredImeAction);
+            if (runInlineForTesting) {
+                apply.run();
+            } else {
+                MAIN.post(apply);
+            }
+        };
+
+        if (runInlineForTesting) {
+            work.run();
+        } else {
+            EXECUTOR.execute(work);
+        }
+        return true;
+    }
+
+    static void onFieldChanged() {
+        GENERATION.incrementAndGet();
+    }
+
+    private static void applyResultOnMain(
+            Context context,
+            int gen,
+            Object pcn,
+            String expectedPkg,
+            int expectedFieldId,
+            int expectedInputType,
+            String committedText,
+            Task task,
+            RamblerWritingToolsByokClient.CallResult result,
+            int deferredImeAction) {
+        ToastNotifier toast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
+        if (gen != GENERATION.get()) {
+            return;
+        }
+        if (result == null || !result.success || result.text == null || result.text.trim().isEmpty()) {
+            String err = result == null ? "Unknown error" : result.errorSummary;
+            toast.show(
+                    context,
+                    RamblerText.format(
+                            context,
+                            Task.KIND_TEMPLATE.equals(task.kind)
+                                    ? R.string.rambler_pd_byok_toast_template_failed
+                                    : R.string.rambler_pd_byok_toast_translate_failed,
+                            err));
+            return;
+        }
+
+        // Verify the field hasn't changed while the request was in flight.
+        EditorInfo currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
+        if (currentEditor != null && expectedPkg != null && !expectedPkg.isEmpty()) {
+            if (!Objects.equals(expectedPkg, currentEditor.packageName)
+                    || (expectedFieldId != 0 && currentEditor.fieldId != expectedFieldId)
+                    || (expectedInputType != 0 && currentEditor.inputType != expectedInputType)) {
+                return;
+            }
+        }
+
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        int lookback = Math.min(4096, committedText.length() + 16);
+        String before = bridge.readTextBeforeCursor(pcn, lookback);
+        if (before == null || !before.endsWith(committedText)) {
+            toast.show(
+                    context,
+                    RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+            return;
+        }
+
+        String finalText = result.text.trim();
+        if (!finalText.equals(committedText)) {
+            if (!bridge.replaceBeforeCursor(pcn, committedText.length(), finalText)) {
+                toast.show(
+                        context,
+                        RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+                return;
+            }
+        }
+
+        if (deferredImeAction != 0) {
+            bridge.dispatchAction(pcn, deferredImeAction);
+        }
+    }
+
+    static Task planTask(Context context, String text, String packageName) {
+        if (context == null || text == null || text.trim().isEmpty()) {
+            return null;
+        }
+        TranslationRule translateRule = resolveTranslationRule(context, packageName);
+        boolean templatesEnabled = RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context);
+        if (templatesEnabled) {
+            MatchedTemplate matched = matchTemplate(text, readTemplates(context));
+            if (matched != null && !matched.spokenBody.trim().isEmpty()) {
+                String sys = buildTemplateSystemPrompt(matched.template, translateRule);
+                String user = buildTemplateUserMessage(matched.template, matched.spokenBody);
+                return new Task(Task.KIND_TEMPLATE, sys, user, matched.template.name);
+            }
+        }
+        if (translateRule != null && !translateRule.targetLanguage.isEmpty()) {
+            String sys = buildTranslateSystemPrompt(translateRule);
+            return new Task(Task.KIND_TRANSLATE, sys, text.trim(), translateRule.targetLanguage);
+        }
+        return null;
+    }
+
+    public static TranslationRule resolveTranslationRule(Context context, String packageName) {
+        if (context == null || !RamblerEnhancementsSettings.readVoiceTranslateEnabled(context)) {
+            return null;
+        }
+        List<TranslationRule> rules = readTranslationRules(context);
+        TranslationRule wildcard = null;
+        for (TranslationRule rule : rules) {
+            if (rule == null || !rule.enabled || rule.targetLanguage.isEmpty()) {
+                continue;
+            }
+            if (!rule.packages.isEmpty() && rule.appliesToPackage(packageName)) {
+                return rule;
+            }
+            if (rule.packages.isEmpty() && wildcard == null) {
+                wildcard = rule;
+            }
+        }
+        if (wildcard != null) {
+            return wildcard;
+        }
+        String defaultLang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context);
+        if (!defaultLang.isEmpty()) {
+            return new TranslationRule(
+                    "default", Collections.<String>emptyList(), defaultLang, STYLE_NATURAL, false, true);
+        }
+        return null;
+    }
+
+    static MatchedTemplate matchTemplate(String text, List<DynamicTemplate> templates) {
+        if (text == null || text.trim().isEmpty() || templates == null || templates.isEmpty()) {
+            return null;
+        }
+        List<DynamicTemplate> active = new ArrayList<DynamicTemplate>();
+        for (DynamicTemplate tpl : templates) {
+            if (tpl != null && tpl.enabled
+                    && !tpl.trigger.isEmpty()
+                    && !tpl.templateBody.trim().isEmpty()) {
+                active.add(tpl);
+            }
+        }
+        if (active.isEmpty()) {
+            return null;
+        }
+        // Longest trigger first so "bug report detailed" wins over "bug report".
+        Collections.sort(active, (a, b) -> Integer.compare(b.trigger.length(), a.trigger.length()));
+        String trimmed = text.trim();
+        for (DynamicTemplate tpl : active) {
+            String[] words = tpl.trigger.trim().split("\\s+");
+            StringBuilder regex = new StringBuilder("(?iu)^");
+            for (int i = 0; i < words.length; i++) {
+                if (i > 0) {
+                    regex.append("[\\s\\-]+");
+                }
+                regex.append(Pattern.quote(words[i]));
+            }
+            regex.append("(?:[\\s,:;.\\-\\u2014\\u3002\\uFF1A]+)");
+            Matcher matcher = Pattern.compile(regex.toString()).matcher(trimmed);
+            if (matcher.find()) {
+                String body = trimmed.substring(matcher.end()).trim();
+                if (!body.isEmpty()) {
+                    return new MatchedTemplate(tpl, body);
+                }
+            }
+        }
+        return null;
+    }
+
+    static String buildTranslateSystemPrompt(TranslationRule rule) {
+        String styleHint;
+        switch (rule.style) {
+            case STYLE_CASUAL:
+                styleHint = " Use a natural, casual, conversational tone.";
+                break;
+            case STYLE_PROFESSIONAL:
+                styleHint = " Use a clear, polite, professional tone.";
+                break;
+            default:
+                styleHint = " Preserve the speaker's natural tone and register.";
+                break;
+        }
+        if (rule.bilingual) {
+            return "You are a voice dictation translator inside a mobile keyboard. "
+                    + "Output the original dictated message first, then a blank line, then its "
+                    + "accurate translation into " + rule.targetLanguage + "." + styleHint
+                    + " Keep names, numbers, dates, and formatting intact. "
+                    + "Return ONLY the two paragraphs with no labels, preamble, quotes, or markdown.";
+        }
+        return "You are a voice dictation translator inside a mobile keyboard. "
+                + "Translate the user's dictated text accurately into " + rule.targetLanguage
+                + "." + styleHint
+                + " If the text is already entirely in " + rule.targetLanguage
+                + ", return it unchanged with clean punctuation. "
+                + "Preserve names, numbers, dates, URLs, and line breaks. "
+                + "Return ONLY the final text with no preamble, explanation, quotes, or markdown.";
+    }
+
+    static String buildTemplateSystemPrompt(
+            DynamicTemplate template, TranslationRule translateRule) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("You are a structured dictation assistant inside a mobile keyboard. ");
+        sb.append("Fill the provided template using ONLY facts explicitly present in the user's dictated notes. ");
+        if (template.keepMissingBlank) {
+            sb.append("For any placeholder not mentioned in the dictation, leave the field value blank (do not invent details or keep {{...}} tags). ");
+        } else {
+            sb.append("Replace every {{...}} placeholder cleanly; omit unmentioned lines if not applicable. ");
+        }
+        if (translateRule != null && !translateRule.targetLanguage.isEmpty()) {
+            sb.append("Write the filled template in ").append(translateRule.targetLanguage).append(". ");
+        }
+        sb.append("Return ONLY the completed plain text with no preamble, explanation, or markdown code fences.");
+        return sb.toString();
+    }
+
+    static String buildTemplateUserMessage(DynamicTemplate template, String spokenBody) {
+        return "Template:\n" + template.templateBody.trim()
+                + "\n\nDictated notes:\n" + spokenBody.trim();
+    }
+
+    public static List<DynamicTemplate> starterTemplates() {
+        List<DynamicTemplate> list = new ArrayList<DynamicTemplate>();
+        list.add(new DynamicTemplate(
+                "tpl_starter_meeting",
+                "Meeting Summary",
+                "meeting summary",
+                "Meeting Summary\n\nDate: {{date}}\nAttendees: {{people}}\n\nDiscussion:\n{{discussion}}\n\nDecisions:\n{{decisions}}\n\nAction items:\n{{tasks}}",
+                true,
+                true));
+        list.add(new DynamicTemplate(
+                "tpl_starter_standup",
+                "Daily Stand-up",
+                "daily standup",
+                "Yesterday:\n- {{yesterday}}\n\nToday:\n- {{today}}\n\nBlockers:\n- {{blockers}}",
+                true,
+                true));
+        list.add(new DynamicTemplate(
+                "tpl_starter_bug",
+                "Bug Report",
+                "bug report",
+                "Summary: {{summary}}\n\nSteps to reproduce:\n{{steps}}\n\nExpected: {{expected}}\nActual: {{actual}}",
+                true,
+                true));
+        return list;
+    }
+
+    // ---- Persistence: Translation Rules ----
+
+    public static List<TranslationRule> readTranslationRules(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return Collections.emptyList();
+        }
+        return parseTranslationRulesJson(prefs.getString(PREF_KEY_TRANSLATION_RULES_JSON, null));
+    }
+
+    public static boolean writeTranslationRules(Context context, List<TranslationRule> rules) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        return prefs.edit()
+                .putString(PREF_KEY_TRANSLATION_RULES_JSON, serializeTranslationRulesJson(rules))
+                .commit();
+    }
+
+    public static boolean upsertTranslationRule(Context context, TranslationRule rule) {
+        if (context == null || rule == null) {
+            return false;
+        }
+        List<TranslationRule> list = new ArrayList<TranslationRule>(readTranslationRules(context));
+        boolean replaced = false;
+        for (int i = 0; i < list.size(); i++) {
+            if (rule.id.equals(list.get(i).id)) {
+                list.set(i, rule);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            list.add(rule);
+        }
+        return writeTranslationRules(context, list);
+    }
+
+    public static boolean deleteTranslationRule(Context context, String id) {
+        if (context == null || id == null) {
+            return false;
+        }
+        List<TranslationRule> list = new ArrayList<TranslationRule>(readTranslationRules(context));
+        boolean removed = false;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (id.equals(list.get(i).id)) {
+                list.remove(i);
+                removed = true;
+            }
+        }
+        return removed && writeTranslationRules(context, list);
+    }
+
+    static List<TranslationRule> parseTranslationRulesJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            List<TranslationRule> out = new ArrayList<TranslationRule>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject obj = array.optJSONObject(i);
+                if (obj == null) {
+                    continue;
+                }
+                String target = obj.optString("targetLanguage", "").trim();
+                if (target.isEmpty()) {
+                    continue;
+                }
+                List<String> pkgs = new ArrayList<String>();
+                JSONArray pkgArr = obj.optJSONArray("packages");
+                if (pkgArr != null) {
+                    for (int j = 0; j < pkgArr.length(); j++) {
+                        String p = pkgArr.optString(j, "").trim();
+                        if (!p.isEmpty()) {
+                            pkgs.add(p);
+                        }
+                    }
+                }
+                out.add(new TranslationRule(
+                        obj.optString("id", "tr_" + i),
+                        pkgs,
+                        target,
+                        obj.optString("style", STYLE_NATURAL),
+                        obj.optBoolean("bilingual", false),
+                        obj.optBoolean("enabled", true)));
+            }
+            return out;
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to parse translation rules JSON", err);
+            return Collections.emptyList();
+        }
+    }
+
+    static String serializeTranslationRulesJson(List<TranslationRule> rules) {
+        JSONArray array = new JSONArray();
+        if (rules != null) {
+            for (TranslationRule rule : rules) {
+                if (rule == null || rule.targetLanguage.isEmpty()) {
+                    continue;
+                }
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", rule.id);
+                    JSONArray pkgArr = new JSONArray();
+                    for (String p : rule.packages) {
+                        pkgArr.put(p);
+                    }
+                    obj.put("packages", pkgArr);
+                    obj.put("targetLanguage", rule.targetLanguage);
+                    obj.put("style", rule.style);
+                    obj.put("bilingual", rule.bilingual);
+                    obj.put("enabled", rule.enabled);
+                    array.put(obj);
+                } catch (Throwable ignored) {
+                    // Skip malformed rule.
+                }
+            }
+        }
+        return array.toString();
+    }
+
+    // ---- Persistence: Dynamic Templates ----
+
+    public static List<DynamicTemplate> readTemplates(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return Collections.emptyList();
+        }
+        return parseTemplatesJson(prefs.getString(PREF_KEY_DYNAMIC_TEMPLATES_JSON, null));
+    }
+
+    public static boolean writeTemplates(Context context, List<DynamicTemplate> templates) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        return prefs.edit()
+                .putString(PREF_KEY_DYNAMIC_TEMPLATES_JSON, serializeTemplatesJson(templates))
+                .commit();
+    }
+
+    public static boolean upsertTemplate(Context context, DynamicTemplate template) {
+        if (context == null || template == null) {
+            return false;
+        }
+        List<DynamicTemplate> list = new ArrayList<DynamicTemplate>(readTemplates(context));
+        boolean replaced = false;
+        for (int i = 0; i < list.size(); i++) {
+            if (template.id.equals(list.get(i).id)) {
+                list.set(i, template);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            list.add(template);
+        }
+        return writeTemplates(context, list);
+    }
+
+    public static boolean deleteTemplate(Context context, String id) {
+        if (context == null || id == null) {
+            return false;
+        }
+        List<DynamicTemplate> list = new ArrayList<DynamicTemplate>(readTemplates(context));
+        boolean removed = false;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (id.equals(list.get(i).id)) {
+                list.remove(i);
+                removed = true;
+            }
+        }
+        return removed && writeTemplates(context, list);
+    }
+
+    static List<DynamicTemplate> parseTemplatesJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            List<DynamicTemplate> out = new ArrayList<DynamicTemplate>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject obj = array.optJSONObject(i);
+                if (obj == null) {
+                    continue;
+                }
+                String trigger = obj.optString("trigger", "").trim();
+                String body = obj.optString("templateBody", "");
+                if (trigger.isEmpty() || body.trim().isEmpty()) {
+                    continue;
+                }
+                String name = obj.optString("name", trigger).trim();
+                out.add(new DynamicTemplate(
+                        obj.optString("id", "tpl_" + i),
+                        name.isEmpty() ? trigger : name,
+                        trigger,
+                        body,
+                        obj.optBoolean("keepMissingBlank", true),
+                        obj.optBoolean("enabled", true)));
+            }
+            return out;
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to parse dynamic templates JSON", err);
+            return Collections.emptyList();
+        }
+    }
+
+    static String serializeTemplatesJson(List<DynamicTemplate> templates) {
+        JSONArray array = new JSONArray();
+        if (templates != null) {
+            for (DynamicTemplate tpl : templates) {
+                if (tpl == null || tpl.trigger.isEmpty() || tpl.templateBody.trim().isEmpty()) {
+                    continue;
+                }
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", tpl.id);
+                    obj.put("name", tpl.name);
+                    obj.put("trigger", tpl.trigger);
+                    obj.put("templateBody", tpl.templateBody);
+                    obj.put("keepMissingBlank", tpl.keepMissingBlank);
+                    obj.put("enabled", tpl.enabled);
+                    array.put(obj);
+                } catch (Throwable ignored) {
+                    // Skip malformed template.
+                }
+            }
+        }
+        return array.toString();
+    }
+
+    // ---- Reflective bridge onto Gboard's InputConnectionWrapper (pfg/pez) ----
+
+    private static final class ReflectiveEditorBridge implements EditorBridge {
+        @Override
+        public String readTextBeforeCursor(Object pcn, int length) {
+            if (pcn == null || length <= 0) {
+                return null;
+            }
+            try {
+                ensurePcnHandles(pcn.getClass());
+                Method surr = cachedSurroundingMethod;
+                Method before = cachedBeforeCursorMethod;
+                if (surr == null || before == null) {
+                    return null;
+                }
+                Object pdx = surr.invoke(pcn, Integer.valueOf(length), Integer.valueOf(0), Integer.valueOf(0));
+                if (pdx == null) {
+                    return null;
+                }
+                Object res = before.invoke(pdx);
+                return res == null ? null : res.toString();
+            } catch (Throwable err) {
+                Log.w(TAG, "Failed to read text before cursor for BYOK replace", err);
+                return null;
+            }
+        }
+
+        @Override
+        public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+            if (pcn == null || deleteCount <= 0 || replacement == null) {
+                return false;
+            }
+            try {
+                ensurePcnHandles(pcn.getClass());
+                Method del = cachedDeleteSurroundingMethod;
+                Method commit = cachedCommitTextMethod;
+                if (del == null || commit == null) {
+                    return false;
+                }
+                Method begin = cachedBeginBatchMethod;
+                Method end = cachedEndBatchMethod;
+                if (begin != null) {
+                    begin.invoke(pcn);
+                }
+                try {
+                    del.invoke(pcn, Integer.valueOf(deleteCount), Integer.valueOf(0));
+                    commit.invoke(pcn, replacement, Integer.valueOf(1));
+                } finally {
+                    if (end != null) {
+                        try {
+                            end.invoke(pcn);
+                        } catch (Throwable ignored) {
+                            // Best-effort batch close.
+                        }
+                    }
+                }
+                return true;
+            } catch (Throwable err) {
+                Log.w(TAG, "Failed to replace committed text with BYOK output", err);
+                return false;
+            }
+        }
+
+        @Override
+        public void dispatchAction(Object pcn, int imeAction) {
+            RamblerTextPipeline.invokePerformEditorAction(pcn, imeAction);
+        }
+
+        private static void ensurePcnHandles(Class<?> cls) {
+            if (cachedPcnClass == cls && cachedDeleteSurroundingMethod != null) {
+                return;
+            }
+            Method surr = findMethod(cls, RamblerDynamicConfig.PCN_SURROUNDING_TEXT_METHOD,
+                    int.class, int.class, int.class);
+            Method before = null;
+            if (surr != null) {
+                before = findMethod(surr.getReturnType(), RamblerDynamicConfig.PDX_BEFORE_CURSOR_METHOD);
+            }
+            Method begin = findMethod(cls, RamblerDynamicConfig.PCN_BEGIN_BATCH_EDIT_METHOD);
+            Method end = findMethod(cls, RamblerDynamicConfig.PCN_END_BATCH_EDIT_METHOD);
+            Method del = findMethod(cls, RamblerDynamicConfig.PCN_DELETE_SURROUNDING_METHOD,
+                    int.class, int.class);
+            Method commit = findMethod(cls, RamblerDynamicConfig.PCN_COMMIT_TEXT_METHOD,
+                    CharSequence.class, int.class);
+            cachedSurroundingMethod = surr;
+            cachedBeforeCursorMethod = before;
+            cachedBeginBatchMethod = begin;
+            cachedEndBatchMethod = end;
+            cachedDeleteSurroundingMethod = del;
+            cachedCommitTextMethod = commit;
+            cachedPcnClass = cls;
+        }
+
+        private static Method findMethod(Class<?> cls, String name, Class<?>... params) {
+            if (cls == null || name == null || name.isEmpty()) {
+                return null;
+            }
+            try {
+                Method m = cls.getMethod(name, params);
+                if (!Modifier.isStatic(m.getModifiers())) {
+                    m.setAccessible(true);
+                    return m;
+                }
+            } catch (Throwable ignored) {
+                // Missing method handled by caller null check.
+            }
+            return null;
+        }
+    }
+}

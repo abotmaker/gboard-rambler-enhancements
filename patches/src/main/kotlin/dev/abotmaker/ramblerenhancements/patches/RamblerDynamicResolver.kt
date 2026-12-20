@@ -191,6 +191,10 @@ internal data class CommitPipelineTargets(
     val textRegister: Int,
     val pcnGetEditorInfoMethod: String,
     val pcnPerformActionMethod: String,
+    val pcnBeginBatchEditMethod: String = "n",
+    val pcnEndBatchEditMethod: String = "u",
+    val pcnDeleteSurroundingMethod: String = "t",
+    val pcnCommitTextMethod: String = "r",
 )
 
 internal data class VoiceLifecycleTargets(
@@ -247,6 +251,7 @@ internal data class SpacebarTriggerTargets(
     val extGetContextMethod: String,
     val agenticIsActiveMethod: String,
     val agenticTriggerMethod: String,
+    val agenticAbortMethod: String = "",
     val agenticClassName: String,
     val agenticUiManagerField: String,
     val uiManagerGetStateMethod: String,
@@ -1143,7 +1148,12 @@ internal object RamblerDynamicResolver {
             "Could not resolve ()EditorInfo method on ${spacing.pcnType}",
         )
 
+        val beginBatchRef = (insns[beginBatchIdx] as? ReferenceInstruction)?.reference as? MethodReference
+        val beginBatchMethod = beginBatchRef?.name ?: "n"
         var performActionMethod: String? = null
+        var deleteSurroundingMethod: String? = null
+        var commitTextMethod: String? = null
+        var endBatchMethod: String? = null
         context.classDefForEach { cls ->
             if (performActionMethod != null) return@classDefForEach
             if (!cls.interfaces.contains(spacing.pcnType)) return@classDefForEach
@@ -1154,6 +1164,39 @@ internal object RamblerDynamicResolver {
             }
             if (found != null) {
                 performActionMethod = found.name
+                deleteSurroundingMethod = cls.methods.firstOrNull { m ->
+                    m.parameterTypes.map { it.toString() } == listOf("I", "I") &&
+                        m.returnType == "V" &&
+                        m.containsString("InputConnectionWrapper.deleteSurroundingText")
+                }?.name
+                commitTextMethod = cls.methods.firstOrNull { m ->
+                    m.parameterTypes.map { it.toString() } == listOf(CHAR_SEQUENCE_TYPE, "I") &&
+                        m.returnType == "V" &&
+                        m.containsString("InputConnectionWrapper.commitText")
+                }?.name
+                // replaceTextWithStyle wraps its mutations with beginBatchEdit() / endBatchEdit().
+                val replaceWithStyle = cls.methods.firstOrNull { m ->
+                    m.containsString("InputConnectionWrapper.replaceTextWithStyle")
+                }
+                val rwsInsns = replaceWithStyle?.implementation?.instructions?.toList().orEmpty()
+                val batchDelegates = rwsInsns.mapNotNull { insn ->
+                    if (insn.opcode != Opcode.INVOKE_VIRTUAL && insn.opcode != Opcode.INVOKE_VIRTUAL_RANGE) {
+                        return@mapNotNull null
+                    }
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference ?: return@mapNotNull null
+                    if (ref.parameterTypes.size == 1 && ref.returnType == "V") ref else null
+                }
+                if (batchDelegates.size >= 2) {
+                    val endDelegate = batchDelegates.last()
+                    endBatchMethod = cls.methods.firstOrNull { m ->
+                        m.parameterTypes.isEmpty() &&
+                            m.returnType == "V" &&
+                            m.name != beginBatchMethod &&
+                            m.hasInstruction { insn ->
+                                (insn as? ReferenceInstruction)?.reference == endDelegate
+                            }
+                    }?.name
+                }
             }
         }
         val resolvedPerformAction = performActionMethod ?: throw PatchException(
@@ -1167,6 +1210,10 @@ internal object RamblerDynamicResolver {
             textRegister = spacing.textRegister,
             pcnGetEditorInfoMethod = getEditorInfoMethod,
             pcnPerformActionMethod = resolvedPerformAction,
+            pcnBeginBatchEditMethod = beginBatchMethod,
+            pcnEndBatchEditMethod = endBatchMethod ?: "u",
+            pcnDeleteSurroundingMethod = deleteSurroundingMethod ?: "t",
+            pcnCommitTextMethod = commitTextMethod ?: "r",
         )
     }
 
@@ -2572,6 +2619,12 @@ internal object RamblerDynamicResolver {
                 }
             } ?: return null
 
+        val agenticAbortMethod = agenticClass.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() &&
+                method.returnType == "V" &&
+                method.containsString("Aborting Jetson session.")
+        }?.name.orEmpty()
+
         return SpacebarTriggerTargets(
             langPickerClass = langPickerClass,
             consumeEventMethod = consumeEventMethod,
@@ -2585,6 +2638,7 @@ internal object RamblerDynamicResolver {
             extGetContextMethod = extGetContextMethod,
             agenticIsActiveMethod = agenticIsActiveMethod,
             agenticTriggerMethod = agenticTriggerMethod,
+            agenticAbortMethod = agenticAbortMethod,
             agenticClassName = descriptorToJavaName(agenticClass.type),
             agenticUiManagerField = agenticUiManagerField,
             uiManagerGetStateMethod = uiManagerGetStateMethod,

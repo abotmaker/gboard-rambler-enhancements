@@ -1,0 +1,410 @@
+package dev.abotmaker.ramblerenhancements;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.os.SystemClock;
+import android.text.InputType;
+import android.view.MotionEvent;
+import android.view.inputmethod.EditorInfo;
+import android.widget.FrameLayout;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33, manifest = Config.NONE)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+public class RamblerPostDictationAndGesturesTest {
+    private Context context;
+    private long nowElapsedMs;
+
+    @Before
+    public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        nowElapsedMs = 10_000L;
+        RamblerSpacebarTrigger.resetForTesting();
+        RamblerSpacebarTrigger.setClockForTesting(() -> nowElapsedMs);
+        RamblerPostDictationByok.clearForTesting();
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
+        RamblerEnhancementsSettings.writeSpacebarLongPressRamblerEnabled(context, true);
+        RamblerEnhancementsSettings.writeSpacebarLongPressMode(
+                context, RamblerEnhancementsSettings.SPACEBAR_MODE_HOLD);
+        RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, false);
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, false);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "");
+        RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(context, false);
+        RamblerPostDictationByok.writeTranslationRules(context, Collections.emptyList());
+        RamblerPostDictationByok.writeTemplates(context, Collections.emptyList());
+    }
+
+    @After
+    public void tearDown() {
+        RamblerSpacebarTrigger.resetForTesting();
+        RamblerPostDictationByok.clearForTesting();
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
+    }
+
+    // ---- Spacebar directional gestures ----
+
+    @Test
+    public void spacebarGesturesDefaultOffAndBackupRoundTrips() {
+        assertFalse(RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
+        assertTrue(RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, true));
+
+        String json = RamblerBackupManager.exportJson(context);
+        assertTrue(json.contains("\"spacebarGesturesEnabled\": true"));
+
+        RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, false);
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(context, json);
+        assertTrue(res.success);
+        assertTrue(RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
+    }
+
+    @Test
+    public void evaluateArmedGestureRespectsThresholdsAndDominantAxis() {
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_NONE,
+                RamblerSpacebarTrigger.evaluateArmedGesture(40f, 30f, 100f, 80f));
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_CANCEL,
+                RamblerSpacebarTrigger.evaluateArmedGesture(110f, 20f, 100f, 80f));
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_LOCK,
+                RamblerSpacebarTrigger.evaluateArmedGesture(20f, 90f, 100f, 80f));
+        // Both reached: stronger normalized drag wins.
+        assertEquals(
+                RamblerSpacebarGestureOverlay.ARMED_LOCK,
+                RamblerSpacebarTrigger.evaluateArmedGesture(105f, 120f, 100f, 80f));
+    }
+
+    @Test
+    public void slideLeftCancelsViaAbortAndSlideUpLocksHandsFree() {
+        FakeAgentic agentic = new FakeAgentic();
+        FakeLangPicker picker = new FakeLangPicker(context);
+        RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = "getKeyData";
+        RamblerDynamicConfig.SPACEBAR_LP_EVENT_ACTION_FIELD = "action";
+        RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD = "code";
+        RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_DATA_FIELD = "data";
+        RamblerDynamicConfig.SPACEBAR_LP_EXT_GET_CONTEXT_METHOD = "getContext";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = FakeAgentic.class.getName();
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "isActive";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = "trigger";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_ABORT_METHOD = "abortSession";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = "uiManager";
+        RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = "getState";
+
+        RamblerSpacebarTrigger.onAgenticExtensionCreated(agentic);
+        RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, true);
+
+        FrameLayout keyboard = new FrameLayout(context);
+        keyboard.layout(0, 0, 1080, 600);
+
+        // 1. Trigger spacebar start, slide left past threshold, release -> aborts (not trigger stop).
+        assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(picker, new FakeEvent(-10022, "space")));
+        assertEquals(1, agentic.triggerCount);
+        agentic.uiManager.state = FakeUiState.LISTENING;
+
+        long down = SystemClock.uptimeMillis();
+        MotionEvent m0 = MotionEvent.obtain(down, down, MotionEvent.ACTION_MOVE, 540f, 520f, 0);
+        assertFalse(RamblerSpacebarTrigger.onKeyboardTouchEvent(keyboard, m0));
+        m0.recycle();
+
+        MotionEvent mLeft = MotionEvent.obtain(down, down + 80, MotionEvent.ACTION_MOVE, 120f, 520f, 0);
+        assertTrue(RamblerSpacebarTrigger.onKeyboardTouchEvent(keyboard, mLeft));
+        mLeft.recycle();
+
+        MotionEvent upLeft = MotionEvent.obtain(down, down + 120, MotionEvent.ACTION_UP, 120f, 520f, 0);
+        assertTrue(RamblerSpacebarTrigger.onKeyboardTouchEvent(keyboard, upLeft));
+        upLeft.recycle();
+        assertEquals(1, agentic.abortCount);
+        assertEquals(1, agentic.triggerCount);
+
+        // 2. Trigger again, slide up past threshold, release -> stays hands-free (neither abort nor stop).
+        agentic.uiManager.state = FakeUiState.IDLING;
+        assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(picker, new FakeEvent(-10022, "space")));
+        assertEquals(2, agentic.triggerCount);
+        agentic.uiManager.state = FakeUiState.LISTENING;
+
+        MotionEvent u0 = MotionEvent.obtain(down, down + 200, MotionEvent.ACTION_MOVE, 540f, 520f, 0);
+        assertFalse(RamblerSpacebarTrigger.onKeyboardTouchEvent(keyboard, u0));
+        u0.recycle();
+
+        MotionEvent mUp = MotionEvent.obtain(down, down + 260, MotionEvent.ACTION_MOVE, 540f, 180f, 0);
+        assertTrue(RamblerSpacebarTrigger.onKeyboardTouchEvent(keyboard, mUp));
+        mUp.recycle();
+
+        MotionEvent upLock = MotionEvent.obtain(down, down + 300, MotionEvent.ACTION_UP, 540f, 180f, 0);
+        assertTrue(RamblerSpacebarTrigger.onKeyboardTouchEvent(keyboard, upLock));
+        upLock.recycle();
+        assertEquals(1, agentic.abortCount);
+        assertEquals(2, agentic.triggerCount);
+    }
+
+    // ---- Post-dictation BYOK Voice Translation & Dynamic Templates ----
+
+    @Test
+    public void translationRuleResolutionPrefersPerAppOverDefault() {
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "Spanish");
+        RamblerPostDictationByok.upsertTranslationRule(
+                context,
+                new RamblerPostDictationByok.TranslationRule(
+                        "wa",
+                        Collections.singletonList("com.whatsapp"),
+                        "English",
+                        RamblerPostDictationByok.STYLE_CASUAL,
+                        true,
+                        true));
+
+        RamblerPostDictationByok.TranslationRule wa =
+                RamblerPostDictationByok.resolveTranslationRule(context, "com.whatsapp");
+        assertNotNull(wa);
+        assertEquals("English", wa.targetLanguage);
+        assertTrue(wa.bilingual);
+        assertEquals(RamblerPostDictationByok.STYLE_CASUAL, wa.style);
+
+        RamblerPostDictationByok.TranslationRule other =
+                RamblerPostDictationByok.resolveTranslationRule(context, "com.other.app");
+        assertNotNull(other);
+        assertEquals("Spanish", other.targetLanguage);
+        assertFalse(other.bilingual);
+    }
+
+    @Test
+    public void dynamicTemplateMatchesLongestTriggerAndCombinesTranslation() {
+        List<RamblerPostDictationByok.DynamicTemplate> templates = Arrays.asList(
+                new RamblerPostDictationByok.DynamicTemplate(
+                        "t1", "Bug", "bug report", "Summary: {{summary}}", true, true),
+                new RamblerPostDictationByok.DynamicTemplate(
+                        "t2", "Detailed Bug", "bug report detailed", "Detail: {{detail}}", true, true));
+
+        RamblerPostDictationByok.MatchedTemplate matched =
+                RamblerPostDictationByok.matchTemplate("Bug report detailed: app crashes on launch", templates);
+        assertNotNull(matched);
+        assertEquals("t2", matched.template.id);
+        assertEquals("app crashes on launch", matched.spokenBody);
+
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "English");
+        RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(context, true);
+        RamblerPostDictationByok.writeTemplates(context, templates);
+
+        RamblerPostDictationByok.Task task =
+                RamblerPostDictationByok.planTask(context, "bug report: login fails", "com.example");
+        assertNotNull(task);
+        assertEquals(RamblerPostDictationByok.Task.KIND_TEMPLATE, task.kind);
+        assertTrue(task.systemPrompt.contains("English"));
+        assertTrue(task.systemPrompt.contains("leave the field value blank"));
+        assertTrue(task.userMessage.contains("login fails"));
+    }
+
+    @Test
+    public void maybeRunAsyncReplacesTextDefersActionAndSkipsWhenCursorMoved() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "English");
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 42;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> beforeCursor = new AtomicReference<>("Hi, kal milte hain");
+        AtomicInteger deleted = new AtomicInteger();
+        AtomicReference<String> inserted = new AtomicReference<>();
+        AtomicInteger actionFired = new AtomicInteger();
+        AtomicReference<String> toasted = new AtomicReference<>();
+
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return beforeCursor.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                deleted.set(deleteCount);
+                inserted.set(replacement);
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+                actionFired.set(imeAction);
+            }
+        };
+
+        // 1. Success replaces exact committed span and fires deferred IME action.
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> RamblerWritingToolsByokClient.CallResult.ok("Let's meet tomorrow", 200, 100),
+                bridge,
+                (ctx, msg) -> toasted.set(msg),
+                true);
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", EditorInfo.IME_ACTION_SEND));
+        assertEquals("kal milte hain".length(), deleted.get());
+        assertEquals("Let's meet tomorrow", inserted.get());
+        assertEquals(EditorInfo.IME_ACTION_SEND, actionFired.get());
+        assertNull(toasted.get());
+
+        // 2. Cursor moved before response -> skips overwrite and warns via toast.
+        deleted.set(0);
+        inserted.set(null);
+        actionFired.set(0);
+        beforeCursor.set("something completely different");
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", EditorInfo.IME_ACTION_SEND));
+        assertEquals(0, deleted.get());
+        assertNull(inserted.get());
+        assertEquals(0, actionFired.get());
+        assertNotNull(toasted.get());
+
+        // 3. Failure keeps original text and does not fire auto-send.
+        toasted.set(null);
+        beforeCursor.set("kal milte hain");
+        AtomicBoolean failedCalled = new AtomicBoolean();
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    failedCalled.set(true);
+                    return RamblerWritingToolsByokClient.CallResult.fail("HTTP 429", 429, 80);
+                },
+                bridge,
+                (ctx, msg) -> toasted.set(msg),
+                true);
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", EditorInfo.IME_ACTION_SEND));
+        assertTrue(failedCalled.get());
+        assertEquals(0, deleted.get());
+        assertEquals(0, actionFired.get());
+        assertTrue(toasted.get().contains("429"));
+    }
+
+    @Test
+    public void backupRoundTripsTranslationRulesAndTemplatesWithoutSecrets() {
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");
+        RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(context, true);
+        RamblerPostDictationByok.upsertTranslationRule(
+                context,
+                new RamblerPostDictationByok.TranslationRule(
+                        "tr_1", Collections.singletonList("com.whatsapp"), "English", "casual", true, true));
+        RamblerPostDictationByok.writeTemplates(context, RamblerPostDictationByok.starterTemplates());
+
+        String backup = RamblerBackupManager.exportJson(context);
+        assertFalse(backup.contains("sk-test-secret"));
+        assertTrue(backup.contains("\"translationRules\""));
+        assertTrue(backup.contains("\"dynamicTemplates\""));
+
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, false);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "");
+        RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(context, false);
+        RamblerPostDictationByok.writeTranslationRules(context, Collections.emptyList());
+        RamblerPostDictationByok.writeTemplates(context, Collections.emptyList());
+
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(context, backup);
+        assertTrue(res.success);
+        assertTrue(RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+        assertEquals("French", RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context));
+        assertTrue(RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
+        assertEquals(1, RamblerPostDictationByok.readTranslationRules(context).size());
+        assertEquals(3, RamblerPostDictationByok.readTemplates(context).size());
+    }
+
+    // ---- Test fakes ----
+
+    enum FakeAction {
+        LONG_PRESS
+    }
+
+    enum FakeUiState {
+        IDLING,
+        LISTENING
+    }
+
+    static final class FakeKeyData {
+        final int code;
+        final Object data;
+
+        FakeKeyData(int code, Object data) {
+            this.code = code;
+            this.data = data;
+        }
+    }
+
+    static final class FakeEvent {
+        final FakeAction action = FakeAction.LONG_PRESS;
+        final FakeKeyData keyData;
+
+        FakeEvent(int code, Object data) {
+            this.keyData = new FakeKeyData(code, data);
+        }
+
+        FakeKeyData getKeyData() {
+            return keyData;
+        }
+    }
+
+    static final class FakeUiManager {
+        FakeUiState state = FakeUiState.IDLING;
+
+        FakeUiState getState() {
+            return state;
+        }
+    }
+
+    static final class FakeAgentic {
+        final FakeUiManager uiManager = new FakeUiManager();
+        int triggerCount;
+        int abortCount;
+
+        boolean isActive() {
+            return true;
+        }
+
+        boolean trigger() {
+            triggerCount++;
+            return true;
+        }
+
+        void abortSession() {
+            abortCount++;
+        }
+    }
+
+    static final class FakeLangPicker {
+        final Context context;
+
+        FakeLangPicker(Context context) {
+            this.context = context;
+        }
+
+        Context getContext() {
+            return context;
+        }
+    }
+}

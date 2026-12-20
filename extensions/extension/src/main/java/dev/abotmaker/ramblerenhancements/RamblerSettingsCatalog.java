@@ -455,6 +455,12 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_cat_spacebar_mode_summary),
                     "hybrid hold toggle ptt spacebar",
                     RamblerUiKit.IconType.BEHAVIOR));
+            items.add(new SettingSearchItem(
+                    "spacebar_gestures", "spacebar_long_press", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_beh_spacebar_gestures_title),
+                    RamblerText.get(context, R.string.rambler_cat_spacebar_gestures_summary),
+                    "swipe left cancel up lock dim keys spacebar gesture",
+                    RamblerUiKit.IconType.BEHAVIOR));
         }
 
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
@@ -489,6 +495,18 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_prod_sec_snippets),
                     RamblerText.get(context, R.string.rambler_cat_snippets_summary),
                     "macros templates email link calendar shortcut expansion",
+                    RamblerUiKit.IconType.PRODUCTIVITY));
+            items.add(new SettingSearchItem(
+                    "voice_translate", null, sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_pd_translate_enable_title),
+                    RamblerText.get(context, R.string.rambler_cat_translate_summary),
+                    "translate language hindi english whatsapp bilingual byok",
+                    RamblerUiKit.IconType.PRODUCTIVITY));
+            items.add(new SettingSearchItem(
+                    "dynamic_templates", null, sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_pd_templates_enable_title),
+                    RamblerText.get(context, R.string.rambler_cat_templates_summary),
+                    "template placeholder meeting summary standup bug report byok",
                     RamblerUiKit.IconType.PRODUCTIVITY));
             items.add(new SettingSearchItem(
                     "auto_learn", null, sec, secLabel,

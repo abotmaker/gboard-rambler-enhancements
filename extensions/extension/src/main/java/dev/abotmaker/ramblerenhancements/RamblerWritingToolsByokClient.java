@@ -726,6 +726,33 @@ public final class RamblerWritingToolsByokClient {
     }
 
     /**
+     * Runs a synchronous BYOK LLM call with caller-supplied system and user prompts and returns
+     * cleaned plain text (no Gboard XML wrapping). Reuses the configured provider, endpoint,
+     * encrypted API key, and timeout settings.
+     */
+    static CallResult callCustom(Config config, String systemPrompt, String userMessage) {
+        long startNs = System.nanoTime();
+        if (config == null || !config.hasCredentials()) {
+            return CallResult.fail("BYOK not configured", 0, 0L);
+        }
+        String sys = systemPrompt == null ? "" : systemPrompt.trim();
+        String user = userMessage == null ? "" : userMessage.trim();
+        if (user.isEmpty()) {
+            return CallResult.fail("Empty input", 0, 0L);
+        }
+        CallResult raw = invokeApi(config, sys, user);
+        if (!raw.success) {
+            return raw;
+        }
+        String cleaned = stripOuterCodeFence(stripThinkBlocks(raw.text)).trim();
+        if (cleaned.isEmpty()) {
+            return CallResult.fail("Empty response from model", raw.httpCode, raw.elapsedMs);
+        }
+        long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+        return CallResult.ok(cleaned, raw.httpCode, elapsedMs);
+    }
+
+    /**
      * Runs a tiny health-check prompt from the Settings UI to verify API key, endpoint, and model.
      */
     public static CallResult testConnection(Config config) {

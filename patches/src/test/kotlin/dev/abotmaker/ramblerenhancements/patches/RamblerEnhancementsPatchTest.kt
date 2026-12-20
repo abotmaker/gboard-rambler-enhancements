@@ -1436,7 +1436,7 @@ class RamblerEnhancementsPatchTest {
         applyGboardWuV450ClipboardSelectAllTouchWrapper(skvWuFirst)
         val lpClass = runRamblerSpacebarHook(skvWuFirst)
         val wuFirstBranches = serializeAndVerifyBranches(skvWuFirst)
-        assertEquals(emptyList<Pair<Int, Int>>(), wuFirstBranches["dispatchTouchEvent"])
+        assertEquals(listOf(4 to 3), wuFirstBranches["dispatchTouchEvent"])
         assertEquals(listOf(4 to 3), wuFirstBranches["morpheRamblerStockDispatchTouch"])
 
         // Order 2: Rambler Enhancements runs FIRST, GboardWu v4.5.0 runs SECOND.
@@ -1445,7 +1445,7 @@ class RamblerEnhancementsPatchTest {
         applyGboardWuV450ClipboardSelectAllTouchWrapper(skvRamblerFirst)
         val ramblerFirstBranches = serializeAndVerifyBranches(skvRamblerFirst)
         assertEquals(listOf(4 to 3), ramblerFirstBranches["dispatchTouchEvent"])
-        assertEquals(emptyList<Pair<Int, Int>>(), ramblerFirstBranches["jasondevClipboardStockTouch"])
+        assertEquals(listOf(4 to 3), ramblerFirstBranches["jasondevClipboardStockTouch"])
 
         // Also verify our hardened getInitialKeyboardState wrapper survives another patch prepending
         // a 3-unit instruction at index 0 (internal `:rambler_stock_initial_state` label shifts cleanly).
