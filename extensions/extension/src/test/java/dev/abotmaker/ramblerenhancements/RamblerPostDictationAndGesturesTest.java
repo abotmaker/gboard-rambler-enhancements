@@ -65,17 +65,21 @@ public class RamblerPostDictationAndGesturesTest {
     // ---- Spacebar directional gestures ----
 
     @Test
-    public void spacebarGesturesDefaultOffAndBackupRoundTrips() {
-        assertFalse(RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
-        assertTrue(RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, true));
+    public void spacebarGesturesDefaultOnAndBackupRoundTrips() {
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_SPACEBAR_GESTURES_ENABLED)
+                .commit();
+        assertTrue(RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
+        assertTrue(RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, false));
 
         String json = RamblerBackupManager.exportJson(context);
-        assertTrue(json.contains("\"spacebarGesturesEnabled\": true"));
+        assertTrue(json.contains("\"spacebarGesturesEnabled\": false"));
 
-        RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, false);
+        RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(context, true);
         RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(context, json);
         assertTrue(res.success);
-        assertTrue(RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
+        assertFalse(RamblerEnhancementsSettings.readSpacebarGesturesEnabled(context));
     }
 
     @Test

@@ -960,7 +960,7 @@
 
     <!-- Spacebar directional gestures -->
     <string name="rambler_beh_spacebar_gestures_title">Spacebar swipe gestures</string>
-    <string name="rambler_beh_spacebar_gestures_summary">Opt-in: dims the keys while holding Spacebar; slide left to cancel or slide up to lock hands-free (Hold-to-Talk &amp; Smart Hybrid).</string>
+    <string name="rambler_beh_spacebar_gestures_summary">Blurs and dims keys while holding Spacebar; slide left to cancel or slide up to lock hands-free (Hold-to-Talk &amp; Smart Hybrid).</string>
     <string name="rambler_spacebar_gesture_cancel">Cancel</string>
     <string name="rambler_spacebar_gesture_lock">Lock</string>
     <string name="rambler_cat_spacebar_gestures_summary">Hold Spacebar, dim keys, slide left to cancel, or slide up to lock hands-free.</string>

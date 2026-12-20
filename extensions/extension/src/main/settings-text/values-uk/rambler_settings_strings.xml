@@ -1012,7 +1012,7 @@
 
     <!-- Spacebar directional gestures -->
     <string name="rambler_beh_spacebar_gestures_title">Жести проведення по пробілу</string>
-    <string name="rambler_beh_spacebar_gestures_summary">За бажанням: затемнює клавіші під час утримання пробілу; проведіть ліворуч для скасування або вгору для закріплення режиму вільних рук («Утримання» і «Розумний гібрид»).</string>
+    <string name="rambler_beh_spacebar_gestures_summary">Розмиває та затемнює клавіші під час утримання пробілу; проведіть ліворуч для скасування або вгору для закріплення режиму вільних рук («Утримання» і «Розумний гібрид»).</string>
     <string name="rambler_spacebar_gesture_cancel">Скасувати</string>
     <string name="rambler_spacebar_gesture_lock">Закріпити</string>
     <string name="rambler_cat_spacebar_gestures_summary">Утримуйте пробіл: затемнення клавіш, проведення ліворуч для скасування або вгору для закріплення.</string>

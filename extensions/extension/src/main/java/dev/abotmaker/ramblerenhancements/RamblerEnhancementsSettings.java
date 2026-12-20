@@ -160,7 +160,7 @@ public final class RamblerEnhancementsSettings {
     public static final String SPACEBAR_MODE_HOLD = "hold";
     public static final String SPACEBAR_MODE_TOGGLE = "toggle";
     public static final String DEFAULT_SPACEBAR_LONG_PRESS_MODE = SPACEBAR_MODE_HYBRID;
-    public static final boolean DEFAULT_SPACEBAR_GESTURES_ENABLED = false;
+    public static final boolean DEFAULT_SPACEBAR_GESTURES_ENABLED = true;
     public static final boolean DEFAULT_VOICE_TRANSLATE_ENABLED = false;
     public static final String DEFAULT_VOICE_TRANSLATE_DEFAULT_LANG = "";
     public static final boolean DEFAULT_BYOK_APPLY_APP_RULES = true;

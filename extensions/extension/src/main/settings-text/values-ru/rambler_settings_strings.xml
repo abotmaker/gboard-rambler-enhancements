@@ -1012,7 +1012,7 @@
 
     <!-- Spacebar directional gestures -->
     <string name="rambler_beh_spacebar_gestures_title">Жесты свайпа по пробелу</string>
-    <string name="rambler_beh_spacebar_gestures_summary">По желанию: затемняет клавиши при удержании пробела; свайп влево отменяет запись, а свайп вверх закрепляет режим «свободные руки» («Удержание» и «Умный гибрид»).</string>
+    <string name="rambler_beh_spacebar_gestures_summary">Размывает и затемняет клавиши при удержании пробела; свайп влево отменяет запись, а свайп вверх закрепляет режим «свободные руки» («Удержание» и «Умный гибрид»).</string>
     <string name="rambler_spacebar_gesture_cancel">Отмена</string>
     <string name="rambler_spacebar_gesture_lock">Закрепить</string>
     <string name="rambler_cat_spacebar_gestures_summary">Удерживайте пробел: затемнение клавиш, свайп влево для отмены или вверх для закрепления.</string>
