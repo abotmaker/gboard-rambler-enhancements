@@ -303,6 +303,12 @@
         <item quantity="many">%1$d додатків: %2$s</item>
         <item quantity="other">%1$d додатків: %2$s</item>
     </plurals>
+    <plurals name="rambler_count_app">
+        <item quantity="one">%1$d додаток</item>
+        <item quantity="few">%1$d додатки</item>
+        <item quantity="many">%1$d додатків</item>
+        <item quantity="other">%1$d додатків</item>
+    </plurals>
 
     <!-- Productivity dialogs (Snippets, Find & Replace, History, Duration, Words, Learned Fixes) -->
     <string name="rambler_prod_snippet_title_add">Додати голосовий сніпет</string>
@@ -1003,4 +1009,112 @@
     <string name="rambler_cat_history_summary">Переглядайте, шукайте, копіюйте, виправляйте й запам\'ятовуйте або видаляйте останні 50 диктувань.</string>
     <string name="rambler_cat_backup_title">Експорт та імпорт резервної копії (.json)</string>
     <string name="rambler_cat_backup_summary">Зберігайте або відновлюйте всі налаштування, правила, сніпети та слова словника.</string>
+
+    <!-- Spacebar directional gestures -->
+    <string name="rambler_beh_spacebar_gestures_title">Жести проведення по пробілу</string>
+    <string name="rambler_beh_spacebar_gestures_summary">За бажанням: затемнює клавіші під час утримання пробілу; проведіть ліворуч для скасування або вгору для закріплення режиму вільних рук («Утримання» і «Розумний гібрид»).</string>
+    <string name="rambler_spacebar_gesture_cancel">Скасувати</string>
+    <string name="rambler_spacebar_gesture_lock">Закріпити</string>
+    <string name="rambler_cat_spacebar_gestures_summary">Утримуйте пробіл: затемнення клавіш, проведення ліворуч для скасування або вгору для закріплення.</string>
+
+    <!-- Post-dictation BYOK Voice Translation & Dynamic Templates -->
+    <string name="rambler_pd_sec_translate">Голосовий переклад (BYOK)</string>
+    <string name="rambler_pd_translate_enable_title">Увімкнути голосовий переклад</string>
+    <string name="rambler_pd_translate_enable_summary">За бажанням: перекладає завершені диктування у фоні через вашого провайдера BYOK LLM (напр., говоріть хінді, вставляється англійська).</string>
+    <string name="rambler_pd_translate_default_title">Цільова мова за замовчуванням</string>
+    <string name="rambler_pd_translate_default_empty">Немає (лише правила для додатків)</string>
+    <string name="rambler_pd_translate_default_dialog">Цільова мова за замовчуванням</string>
+    <string name="rambler_pd_translate_default_hint">напр., English, French, Spanish (залиште порожнім для правил по додатках)</string>
+    <string name="rambler_pd_translate_add_rule_title">+ Додати правило перекладу для додатка</string>
+    <string name="rambler_pd_translate_add_rule_summary">Виберіть потрібні додатки, цільову мову, тон і за бажанням двомовний вивід.</string>
+    <string name="rambler_pd_translate_row_title">%1$s</string>
+    <string name="rambler_pd_translate_bilingual_tag">Двомовно</string>
+    <string name="rambler_pd_toast_tr_saved">Правило перекладу збережено.</string>
+    <string name="rambler_pd_toast_tr_deleted">Правило перекладу видалено.</string>
+    <string name="rambler_pd_toast_tr_default_saved">Мову перекладу за замовчуванням оновлено.</string>
+    <string name="rambler_pd_byok_status_ready">Використовується %1$s (%2$s). Натисніть, щоб змінити провайдера або ключ API.</string>
+    <string name="rambler_pd_byok_status_missing">Налаштуйте провайдера BYOK LLM (Groq, Gemini, OpenRouter, OpenAI або Ollama) для перекладу й шаблонів.</string>
+    <string name="rambler_pd_style_natural">Природний</string>
+    <string name="rambler_pd_style_casual">Неформальний</string>
+    <string name="rambler_pd_style_professional">Діловий</string>
+    <string name="rambler_pd_tr_lang_label">Цільова мова</string>
+    <string name="rambler_pd_tr_lang_hint">напр., English, French, Spanish</string>
+    <string name="rambler_pd_tr_style_label">Тон / стиль</string>
+    <string name="rambler_pd_tr_pick_apps">Вибрати додатки</string>
+    <string name="rambler_pd_tr_pick_apps_title">Перекладати в цих додатках</string>
+    <string name="rambler_pd_tr_pick_apps_sub">Залиште порожнім, щоб застосовувати в усіх додатках як резервне правило.</string>
+    <string name="rambler_pd_tr_scope_all">Усі додатки (резервне)</string>
+    <string name="rambler_pd_tr_bilingual">Виводити і оригінал, і переклад (двомовно)</string>
+    <string name="rambler_pd_common_enabled">Увімкнено</string>
+    <string name="rambler_pd_tr_add_title">Додати правило перекладу</string>
+    <string name="rambler_pd_tr_edit_title">Редагувати правило перекладу</string>
+    <string name="rambler_pd_tr_err_no_lang">Спочатку введіть цільову мову.</string>
+
+    <string name="rambler_pd_sec_templates">Динамічні шаблони (BYOK)</string>
+    <string name="rambler_pd_templates_enable_title">Увімкнути динамічні шаблони</string>
+    <string name="rambler_pd_templates_enable_summary">За бажанням: почніть диктування з фрази-тригера на кшталт \"meeting summary:\", щоб заповнити {{placeholders}} через BYOK.</string>
+    <string name="rambler_pd_tpl_add_title">+ Додати динамічний шаблон</string>
+    <string name="rambler_pd_tpl_add_summary">Задайте усну фразу-тригер і текст шаблону з {{placeholders}}.</string>
+    <string name="rambler_pd_tpl_edit_title">Редагувати динамічний шаблон</string>
+    <string name="rambler_pd_tpl_starters_title">Завантажити стартові шаблони</string>
+    <string name="rambler_pd_tpl_starters_summary">Додає шаблони «Підсумки зустрічі», «Щоденний стендап» і «Звіт про помилку».</string>
+    <string name="rambler_pd_tpl_name_label">Назва шаблону</string>
+    <string name="rambler_pd_tpl_name_hint">напр., Підсумки зустрічі</string>
+    <string name="rambler_pd_tpl_trigger_label">Усний префікс-тригер</string>
+    <string name="rambler_pd_tpl_trigger_hint">напр., meeting summary</string>
+    <string name="rambler_pd_tpl_body_label">Текст шаблону (використовуйте {{placeholders}})</string>
+    <string name="rambler_pd_tpl_body_hint">Дата: {{date}}\nУчасники: {{people}}\nПідсумок: {{summary}}</string>
+    <string name="rambler_pd_tpl_keep_blank">Залишати незгадані поля порожніми</string>
+    <string name="rambler_pd_tpl_err_required">Введіть і префікс-тригер, і текст шаблону.</string>
+    <string name="rambler_pd_toast_tpl_saved">Динамічний шаблон збережено.</string>
+    <string name="rambler_pd_toast_tpl_deleted">Динамічний шаблон видалено.</string>
+    <string name="rambler_pd_toast_tpl_starters_added">Стартові шаблони додано.</string>
+    <string name="rambler_pd_byok_toast_translating">Переклад на %1$s…</string>
+    <string name="rambler_pd_byok_toast_filling_template">Заповнення «%1$s»…</string>
+    <string name="rambler_pd_byok_toast_translate_failed">Помилка перекладу (%1$s) — залишено оригінал.</string>
+    <string name="rambler_pd_byok_toast_template_failed">Помилка шаблону (%1$s) — залишено оригінал.</string>
+    <string name="rambler_pd_byok_toast_skipped_moved">Оновлення ШІ пропущено: курсор змістився.</string>
+    <string name="rambler_pd_translate_status_off">Автоматично перекладати кожне диктування (або лише вибрані додатки) відразу після вставлення тексту Rambler.</string>
+    <string name="rambler_pd_translate_status_all">Активно: кожне диктування → %1$s. Говоріть як зазвичай і не рухайте курсор (~0,5 с).</string>
+    <string name="rambler_pd_translate_status_apps_only">Активно для правил за додатками: %1$d. Інші додатки не перекладаються.</string>
+    <string name="rambler_pd_translate_status_needs_target">Виберіть мову нижче або додайте правило для додатка, щоб почати переклад.</string>
+    <string name="rambler_pd_translate_quick_title">Перекладати всі додатки на</string>
+    <string name="rambler_pd_translate_quick_desc">Натисніть «Вимк», щоб перекладати лише додатки з правилом нижче.</string>
+    <string name="rambler_pd_translate_chip_off">Вимк</string>
+    <string name="rambler_pd_translate_chip_other">Інша…</string>
+    <string name="rambler_pd_byok_footer_title">Провайдер ШІ (спільний із ШІ-перефразуванням)</string>
+    <string name="rambler_pd_byok_footer_ready">Працює через %1$s · %2$s</string>
+    <string name="rambler_pd_apply_rules_title">Застосовувати правила письма додатка</string>
+    <string name="rambler_pd_apply_rules_summary">Передає власні правила стилю активного додатка (тон, офіційність, регістр, пунктуація) разом із перекладом, не перевизначаючи цільову мову.</string>
+    <string name="rambler_pd_tpl_example_summary">Скажіть тригер на початку — напр., \"meeting summary: зустрівся з Джоном, реліз у п\'ятницю\" — щоб автоматично заповнити {{placeholders}}.</string>
+    <string name="rambler_section_post_ai">Післяобробка ШІ</string>
+    <string name="rambler_hub_post_ai_summary">Перекладайте диктування або застосовуйте власні ШІ-запити після мовлення</string>
+    <string name="rambler_hub_post_ai_summary_tr">Переклад → %1$s</string>
+    <string name="rambler_hub_post_ai_summary_cp">Активних власних запитів: %1$d</string>
+    <string name="rambler_hub_post_ai_badge_off">Вимк</string>
+    <string name="rambler_pd_sec_custom_prompts">Власні запити</string>
+    <string name="rambler_pd_cp_enable_title">Увімкнути власні запити</string>
+    <string name="rambler_pd_cp_enable_summary">Виконувати будь-яку власну інструкцію одразу після диктування — автоматично у вибраних додатках або коли починаєте з усної фрази-тригера на кшталт \"список:\".</string>
+    <string name="rambler_pd_cp_add_title">+ Додати власний запит</string>
+    <string name="rambler_pd_cp_add_summary">Переписуйте, підсумовуйте, оформлюйте списком або вдосконалюйте листи за власною інструкцією.</string>
+    <string name="rambler_pd_cp_edit_title">Редагувати власний запит</string>
+    <string name="rambler_pd_cp_starters_title">Завантажити стартові запити</string>
+    <string name="rambler_pd_cp_starters_summary">Додає запити «Список», «Ввічливий лист» і «Нотатки зустрічі», які можна будь-коли змінити.</string>
+    <string name="rambler_pd_cp_name_label">Назва</string>
+    <string name="rambler_pd_cp_name_hint">напр., Стислий список</string>
+    <string name="rambler_pd_cp_prompt_label">Що має зробити ШІ?</string>
+    <string name="rambler_pd_cp_prompt_hint">напр., Перетвори ці нотатки на стислий список, зберігши імена та дати.</string>
+    <string name="rambler_pd_cp_trigger_label">Усний префікс-тригер (необов\'язково)</string>
+    <string name="rambler_pd_cp_trigger_hint">Залиште порожнім, щоб запускати автоматично на кожному диктуванні у вибраних додатках</string>
+    <string name="rambler_pd_cp_pick_apps">Вибрати додатки</string>
+    <string name="rambler_pd_cp_pick_apps_title">Застосовувати запит у цих додатках</string>
+    <string name="rambler_pd_cp_pick_apps_sub">Залиште порожнім, щоб дозволити цей запит в усіх додатках.</string>
+    <string name="rambler_pd_cp_meta_always">Завжди</string>
+    <string name="rambler_pd_cp_meta_trigger">Скажіть «%1$s: …»</string>
+    <string name="rambler_pd_cp_err_no_prompt">Спочатку введіть, що має зробити ШІ.</string>
+    <string name="rambler_pd_toast_cp_saved">Власний запит збережено.</string>
+    <string name="rambler_pd_toast_cp_deleted">Власний запит видалено.</string>
+    <string name="rambler_pd_toast_cp_starters_added">Стартові запити додано.</string>
+    <string name="rambler_cat_translate_summary">Автопереклад продиктованого мовлення по додатках через спільного ШІ-провайдера.</string>
+    <string name="rambler_cat_templates_summary">Виконання власних ШІ-запитів (завжди для додатка або за усним тригером) після диктування.</string>
 </resources>

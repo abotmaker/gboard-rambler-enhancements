@@ -303,6 +303,12 @@
         <item quantity="many">%1$d приложений: %2$s</item>
         <item quantity="other">%1$d приложений: %2$s</item>
     </plurals>
+    <plurals name="rambler_count_app">
+        <item quantity="one">%1$d приложение</item>
+        <item quantity="few">%1$d приложения</item>
+        <item quantity="many">%1$d приложений</item>
+        <item quantity="other">%1$d приложений</item>
+    </plurals>
 
     <!-- Productivity dialogs (Snippets, Find & Replace, History, Duration, Words, Learned Fixes) -->
     <string name="rambler_prod_snippet_title_add">Добавить голосовой сниппет</string>
@@ -1003,4 +1009,112 @@
     <string name="rambler_cat_history_summary">Просмотр, поиск, копирование, «исправить и запомнить» или удаление последних 50 диктовок.</string>
     <string name="rambler_cat_backup_title">Экспорт и импорт резервной копии (.json)</string>
     <string name="rambler_cat_backup_summary">Сохранение или восстановление всех настроек, правил, сниппетов и слов словаря.</string>
+
+    <!-- Spacebar directional gestures -->
+    <string name="rambler_beh_spacebar_gestures_title">Жесты свайпа по пробелу</string>
+    <string name="rambler_beh_spacebar_gestures_summary">По желанию: затемняет клавиши при удержании пробела; свайп влево отменяет запись, а свайп вверх закрепляет режим «свободные руки» («Удержание» и «Умный гибрид»).</string>
+    <string name="rambler_spacebar_gesture_cancel">Отмена</string>
+    <string name="rambler_spacebar_gesture_lock">Закрепить</string>
+    <string name="rambler_cat_spacebar_gestures_summary">Удерживайте пробел: затемнение клавиш, свайп влево для отмены или вверх для закрепления.</string>
+
+    <!-- Post-dictation BYOK Voice Translation & Dynamic Templates -->
+    <string name="rambler_pd_sec_translate">Голосовой перевод (BYOK)</string>
+    <string name="rambler_pd_translate_enable_title">Включить голосовой перевод</string>
+    <string name="rambler_pd_translate_enable_summary">По желанию: переводит завершённые диктовки в фоне через вашего провайдера BYOK LLM (например, говорите на хинди, вставляется английский).</string>
+    <string name="rambler_pd_translate_default_title">Целевой язык по умолчанию</string>
+    <string name="rambler_pd_translate_default_empty">Нет (только правила для приложений)</string>
+    <string name="rambler_pd_translate_default_dialog">Целевой язык по умолчанию</string>
+    <string name="rambler_pd_translate_default_hint">напр., English, French, Spanish (оставьте пустым для правил по приложениям)</string>
+    <string name="rambler_pd_translate_add_rule_title">+ Добавить правило перевода для приложения</string>
+    <string name="rambler_pd_translate_add_rule_summary">Выберите нужные приложения, целевой язык, тон и при желании двуязычный вывод.</string>
+    <string name="rambler_pd_translate_row_title">%1$s</string>
+    <string name="rambler_pd_translate_bilingual_tag">Двуязычно</string>
+    <string name="rambler_pd_toast_tr_saved">Правило перевода сохранено.</string>
+    <string name="rambler_pd_toast_tr_deleted">Правило перевода удалено.</string>
+    <string name="rambler_pd_toast_tr_default_saved">Язык перевода по умолчанию обновлён.</string>
+    <string name="rambler_pd_byok_status_ready">Используется %1$s (%2$s). Нажмите, чтобы сменить провайдера или API-ключ.</string>
+    <string name="rambler_pd_byok_status_missing">Настройте провайдера BYOK LLM (Groq, Gemini, OpenRouter, OpenAI или Ollama) для перевода и шаблонов.</string>
+    <string name="rambler_pd_style_natural">Естественный</string>
+    <string name="rambler_pd_style_casual">Неформальный</string>
+    <string name="rambler_pd_style_professional">Деловой</string>
+    <string name="rambler_pd_tr_lang_label">Целевой язык</string>
+    <string name="rambler_pd_tr_lang_hint">напр., English, French, Spanish</string>
+    <string name="rambler_pd_tr_style_label">Тон / стиль</string>
+    <string name="rambler_pd_tr_pick_apps">Выбрать приложения</string>
+    <string name="rambler_pd_tr_pick_apps_title">Переводить в этих приложениях</string>
+    <string name="rambler_pd_tr_pick_apps_sub">Оставьте пустым, чтобы применять во всех приложениях как запасное правило.</string>
+    <string name="rambler_pd_tr_scope_all">Все приложения (запасное)</string>
+    <string name="rambler_pd_tr_bilingual">Выводить и оригинал, и перевод (двуязычно)</string>
+    <string name="rambler_pd_common_enabled">Включено</string>
+    <string name="rambler_pd_tr_add_title">Добавить правило перевода</string>
+    <string name="rambler_pd_tr_edit_title">Изменить правило перевода</string>
+    <string name="rambler_pd_tr_err_no_lang">Сначала введите целевой язык.</string>
+
+    <string name="rambler_pd_sec_templates">Динамические шаблоны (BYOK)</string>
+    <string name="rambler_pd_templates_enable_title">Включить динамические шаблоны</string>
+    <string name="rambler_pd_templates_enable_summary">По желанию: начните диктовку с фразы-триггера вроде \"meeting summary:\", чтобы заполнить {{placeholders}} через BYOK.</string>
+    <string name="rambler_pd_tpl_add_title">+ Добавить динамический шаблон</string>
+    <string name="rambler_pd_tpl_add_summary">Укажите произносимую фразу-триггер и текст шаблона с {{placeholders}}.</string>
+    <string name="rambler_pd_tpl_edit_title">Изменить динамический шаблон</string>
+    <string name="rambler_pd_tpl_starters_title">Загрузить стартовые шаблоны</string>
+    <string name="rambler_pd_tpl_starters_summary">Добавляет шаблоны «Итоги встречи», «Ежедневный стендап» и «Баг-репорт».</string>
+    <string name="rambler_pd_tpl_name_label">Название шаблона</string>
+    <string name="rambler_pd_tpl_name_hint">напр., Итоги встречи</string>
+    <string name="rambler_pd_tpl_trigger_label">Произносимый префикс-триггер</string>
+    <string name="rambler_pd_tpl_trigger_hint">напр., meeting summary</string>
+    <string name="rambler_pd_tpl_body_label">Текст шаблона (используйте {{placeholders}})</string>
+    <string name="rambler_pd_tpl_body_hint">Дата: {{date}}\nУчастники: {{people}}\nИтоги: {{summary}}</string>
+    <string name="rambler_pd_tpl_keep_blank">Оставлять неупомянутые поля пустыми</string>
+    <string name="rambler_pd_tpl_err_required">Введите и префикс-триггер, и текст шаблона.</string>
+    <string name="rambler_pd_toast_tpl_saved">Динамический шаблон сохранён.</string>
+    <string name="rambler_pd_toast_tpl_deleted">Динамический шаблон удалён.</string>
+    <string name="rambler_pd_toast_tpl_starters_added">Стартовые шаблоны добавлены.</string>
+    <string name="rambler_pd_byok_toast_translating">Перевод на %1$s…</string>
+    <string name="rambler_pd_byok_toast_filling_template">Заполнение «%1$s»…</string>
+    <string name="rambler_pd_byok_toast_translate_failed">Ошибка перевода (%1$s) — оставлен оригинал.</string>
+    <string name="rambler_pd_byok_toast_template_failed">Ошибка шаблона (%1$s) — оставлен оригинал.</string>
+    <string name="rambler_pd_byok_toast_skipped_moved">Обновление ИИ пропущено: курсор сдвинулся.</string>
+    <string name="rambler_pd_translate_status_off">Автоматически переводить каждую диктовку (или только выбранные приложения) сразу после вставки текста Rambler.</string>
+    <string name="rambler_pd_translate_status_all">Активно: каждая диктовка → %1$s. Говорите как обычно и не двигайте курсор (~0,5 с).</string>
+    <string name="rambler_pd_translate_status_apps_only">Активно для правил по приложениям: %1$d. Остальные приложения не переводятся.</string>
+    <string name="rambler_pd_translate_status_needs_target">Выберите язык ниже или добавьте правило для приложения, чтобы начать перевод.</string>
+    <string name="rambler_pd_translate_quick_title">Переводить все приложения на</string>
+    <string name="rambler_pd_translate_quick_desc">Нажмите «Выкл», чтобы переводить только приложения с правилом ниже.</string>
+    <string name="rambler_pd_translate_chip_off">Выкл</string>
+    <string name="rambler_pd_translate_chip_other">Другой…</string>
+    <string name="rambler_pd_byok_footer_title">Провайдер ИИ (общий с ИИ-перезаписью)</string>
+    <string name="rambler_pd_byok_footer_ready">Работает через %1$s · %2$s</string>
+    <string name="rambler_pd_apply_rules_title">Применять правила письма приложения</string>
+    <string name="rambler_pd_apply_rules_summary">Передаёт пользовательские правила стиля активного приложения (тон, формальность, регистр, пунктуация) вместе с переводом, не переопределяя целевой язык.</string>
+    <string name="rambler_pd_tpl_example_summary">Произнесите триггер в начале — напр., \"meeting summary: встретился с Джоном, релиз в пятницу\" — чтобы автоматически заполнить {{placeholders}}.</string>
+    <string name="rambler_section_post_ai">Постобработка ИИ</string>
+    <string name="rambler_hub_post_ai_summary">Перевод диктовок или свои ИИ-промпты после речи</string>
+    <string name="rambler_hub_post_ai_summary_tr">Перевод → %1$s</string>
+    <string name="rambler_hub_post_ai_summary_cp">Активно своих промптов: %1$d</string>
+    <string name="rambler_hub_post_ai_badge_off">Выкл</string>
+    <string name="rambler_pd_sec_custom_prompts">Свои промпты</string>
+    <string name="rambler_pd_cp_enable_title">Включить свои промпты</string>
+    <string name="rambler_pd_cp_enable_summary">Выполнять любую вашу инструкцию сразу после диктовки — автоматически в выбранных приложениях или при начале фразы с триггера вроде \"список:\".</string>
+    <string name="rambler_pd_cp_add_title">+ Добавить свой промпт</string>
+    <string name="rambler_pd_cp_add_summary">Перепишите, сократите, оформите списком или отполируйте письмо по своей инструкции.</string>
+    <string name="rambler_pd_cp_edit_title">Изменить свой промпт</string>
+    <string name="rambler_pd_cp_starters_title">Загрузить стартовые промпты</string>
+    <string name="rambler_pd_cp_starters_summary">Добавляет промпты «Список», «Вежливое письмо» и «Заметки со встречи» (их можно изменить).</string>
+    <string name="rambler_pd_cp_name_label">Название</string>
+    <string name="rambler_pd_cp_name_hint">напр., Краткий список</string>
+    <string name="rambler_pd_cp_prompt_label">Что должен сделать ИИ?</string>
+    <string name="rambler_pd_cp_prompt_hint">напр., Преврати эти заметки в краткий список, сохранив имена и даты.</string>
+    <string name="rambler_pd_cp_trigger_label">Произносимый префикс-триггер (необязательно)</string>
+    <string name="rambler_pd_cp_trigger_hint">Оставьте пустым для автозапуска на каждой диктовке в выбранных приложениях</string>
+    <string name="rambler_pd_cp_pick_apps">Выбрать приложения</string>
+    <string name="rambler_pd_cp_pick_apps_title">Применять промпт в этих приложениях</string>
+    <string name="rambler_pd_cp_pick_apps_sub">Оставьте пустым, чтобы разрешить промпт во всех приложениях.</string>
+    <string name="rambler_pd_cp_meta_always">Всегда</string>
+    <string name="rambler_pd_cp_meta_trigger">Скажите «%1$s: …»</string>
+    <string name="rambler_pd_cp_err_no_prompt">Сначала укажите, что должен сделать ИИ.</string>
+    <string name="rambler_pd_toast_cp_saved">Свой промпт сохранён.</string>
+    <string name="rambler_pd_toast_cp_deleted">Свой промпт удалён.</string>
+    <string name="rambler_pd_toast_cp_starters_added">Стартовые промпты добавлены.</string>
+    <string name="rambler_cat_translate_summary">Автоматический перевод диктовки по приложениям через общего провайдера ИИ.</string>
+    <string name="rambler_cat_templates_summary">Выполнение своих ИИ-промптов (всегда для приложения или по фразе-триггеру) после диктовки.</string>
 </resources>
