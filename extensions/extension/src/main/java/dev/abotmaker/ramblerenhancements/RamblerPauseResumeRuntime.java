@@ -532,7 +532,7 @@ final class RamblerPauseResumeRuntime {
             Object serverRetryType = retryTypeField.get(null);
 
             Class<?> errEnumCls = Class.forName(RamblerDynamicConfig.PAUSE_ERROR_ENUM_CLASS, false, cl);
-            Field noneField = errEnumCls.getDeclaredField("NONE");
+            Field noneField = errEnumCls.getDeclaredField(RamblerDynamicConfig.PAUSE_ERROR_ENUM_FIELD);
             noneField.setAccessible(true);
             Object noneError = noneField.get(null);
 
@@ -545,8 +545,8 @@ final class RamblerPauseResumeRuntime {
 
             Method exec = planCls.getDeclaredMethod(
                     RamblerDynamicConfig.PAUSE_RETRY_PLAN_EXEC_METHOD,
-                    handler.getClass(),
-                    uiManager.getClass());
+                    handlerField.getType(),
+                    uiField.getType());
             exec.setAccessible(true);
 
             MAIN.post(() -> {

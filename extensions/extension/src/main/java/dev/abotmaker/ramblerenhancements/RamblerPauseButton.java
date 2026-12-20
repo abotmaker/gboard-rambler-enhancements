@@ -77,11 +77,18 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             } catch (Throwable ignored) {
             }
+            Context clickCtx = getContext();
+            FrameLayout overlayHost = findOverlayFrame(root);
+            boolean dark = isDarkTheme(root);
+            float d = clickCtx.getResources().getDisplayMetrics().density;
+            int barTop = overlayHost != null
+                    ? computeBarTop(overlayHost, root, d)
+                    : Math.round(6f * d);
             lastAnchorRootRef = new WeakReference<View>(root);
             lastAnchorViewRef = new WeakReference<View>(rightAnchor);
             clear(root);
-            if (RamblerPauseResumeRuntime.pauseFromLiveSession(getContext())) {
-                showPausedBar(getContext());
+            if (RamblerPauseResumeRuntime.pauseFromLiveSession(clickCtx)) {
+                showPausedBar(clickCtx, overlayHost, dark, barTop);
             }
         });
     }
@@ -252,19 +259,23 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
 
     // ---- Floating Paused / Local Recording Bar ----
 
-    private static void showPausedBar(Context context) {
-        MAIN.post(() -> showPausedBarOnMain(context));
+    private static void showPausedBar(
+            Context context, FrameLayout preHost, boolean preDark, int preTopMargin) {
+        MAIN.post(() -> showPausedBarOnMain(context, preHost, preDark, preTopMargin));
     }
 
-    private static void showPausedBarOnMain(Context context) {
+    private static void showPausedBarOnMain(
+            Context context, FrameLayout preHost, boolean preDark, int preTopMargin) {
         dismissPausedBarOnMain();
 
         View anchorRoot = lastAnchorRootRef != null ? lastAnchorRootRef.get() : null;
-        if (anchorRoot == null || !anchorRoot.isAttachedToWindow()) {
-            return;
-        }
-        FrameLayout host = findOverlayFrame(anchorRoot);
+        FrameLayout host = (preHost != null && preHost.isAttachedToWindow())
+                ? preHost
+                : (anchorRoot != null && anchorRoot.isAttachedToWindow()
+                        ? findOverlayFrame(anchorRoot)
+                        : null);
         if (host == null) {
+            Log.w("RamblerPauseButton", "Unable to show paused bar: no attached overlay host");
             return;
         }
         View stale = host.findViewWithTag(BAR_TAG);
@@ -274,7 +285,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
 
         final Context uiCtx = host.getContext() != null ? host.getContext() : context;
         final float d = uiCtx.getResources().getDisplayMetrics().density;
-        final boolean dark = isDarkTheme(anchorRoot);
+        final boolean dark = preHost != null ? preDark : isDarkTheme(anchorRoot);
 
         final int bg = dark ? 0xF0181C24 : 0xF7FFFFFF;
         final int stroke = dark ? 0x33FFFFFF : 0x22000000;
@@ -358,7 +369,10 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         updateBarContent(uiCtx, RamblerPauseResumeRuntime.getState(),
                 RamblerPauseResumeRuntime.currentElapsedSpeakingMs());
 
-        int topMargin = computeBarTop(host, anchorRoot, d);
+        int pad = Math.round(6f * d);
+        int topMargin = host.getHeight() > 0
+                ? Math.max(pad, Math.min(preTopMargin, Math.max(pad, host.getHeight() - Math.round(56f * d))))
+                : Math.max(pad, preTopMargin);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,

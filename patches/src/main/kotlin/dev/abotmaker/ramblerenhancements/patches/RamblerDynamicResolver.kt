@@ -167,6 +167,7 @@ internal data class PauseResumeTargets(
     val retryTypeEnumClass: String,
     val retryTypeEnumField: String,
     val errorEnumClass: String,
+    val errorEnumField: String,
     val opusFactoryClass: String,
     val opusFactoryMethod: String,
     val opusProcessMethod: String,
@@ -2885,6 +2886,16 @@ internal object RamblerDynamicResolver {
     fun resolvePauseResumeTargets(
         context: BytecodePatchContext,
         agenticClass: ClassDef,
+    ): PauseResumeTargets? = resolvePauseResumeTargets(
+        forEachClass = { consumer -> context.classDefForEach(consumer) },
+        classLookup = { type -> context.classDefByOrNull(type) },
+        agenticClass = agenticClass,
+    )
+
+    internal fun resolvePauseResumeTargets(
+        forEachClass: ((ClassDef) -> Unit) -> Unit,
+        classLookup: (String) -> ClassDef?,
+        agenticClass: ClassDef,
     ): PauseResumeTargets? {
         var handlerClass: ClassDef? = null
         var retryPlanClass: ClassDef? = null
@@ -2892,8 +2903,8 @@ internal object RamblerDynamicResolver {
 
         val opusClassType = "Lcom/google/audio/hearing/common/OggOpusEncoder;"
 
-        context.classDefForEach { cls ->
-            if (cls.type.startsWith("Ldev/")) return@classDefForEach
+        forEachClass { cls ->
+            if (cls.type.startsWith("Ldev/")) return@forEachClass
             if (handlerClass == null && cls.methods.any {
                     it.containsString("getCachedData() [Lite] type: %s")
                 }
@@ -2901,7 +2912,7 @@ internal object RamblerDynamicResolver {
                 handlerClass = cls
             }
             if (retryPlanClass == null && cls.methods.any {
-                    it.containsString("Forcing offline fallback: networkConnected=%b")
+                    it.containsStringSubstring("Forcing offline fallback: networkConnected=%b")
                 }
             ) {
                 retryPlanClass = cls
@@ -2934,15 +2945,14 @@ internal object RamblerDynamicResolver {
                 m.containsString("getCachedData() [Lite] type: %s")
         } ?: return null
         val pcmEnumType = getDataMethod.parameterTypes[0].toString()
-        val pcmEnumClass = context.classDefByOrNull(pcmEnumType) ?: return null
-        // sme.b is the "PCM" enum constant (index 1, after "DEFAULT").
-        val pcmField = pcmEnumClass.staticFields
-            .firstOrNull { it.type == pcmEnumType && it.name == "b" }?.name
+        val pcmEnumClass = classLookup(pcmEnumType) ?: return null
+        val pcmField = resolveEnumFieldByName(pcmEnumClass, "PCM")
+            ?: pcmEnumClass.staticFields.firstOrNull { it.type == pcmEnumType && it.name == "b" }?.name
             ?: pcmEnumClass.staticFields.filter { it.type == pcmEnumType }.getOrNull(1)?.name
             ?: return null
 
         val handlerInnerFieldObj = hCls.instanceFields.firstOrNull { field ->
-            val fCls = context.classDefByOrNull(field.type) ?: return@firstOrNull false
+            val fCls = classLookup(field.type) ?: return@firstOrNull false
             fCls.instanceFields.any { it.type == EDITOR_INFO_TYPE } &&
                 fCls.methods.any {
                     it.containsString("com/google/android/apps/inputmethod/libs/voiceime/VoiceInputHandler")
@@ -2956,7 +2966,7 @@ internal object RamblerDynamicResolver {
                 m.returnType == "V" &&
                 m.hasInstruction { insn ->
                     insn.opcode == Opcode.NEW_INSTANCE &&
-                        (insn as? ReferenceInstruction)?.reference?.toString() == vhType
+                        ((insn as? ReferenceInstruction)?.reference as? TypeReference)?.type == vhType
                 }
         }?.name ?: return null
 
@@ -2969,15 +2979,13 @@ internal object RamblerDynamicResolver {
         } ?: return null
         val retryTypeEnumType = planCtor.parameterTypes[2].toString()
         val errorEnumType = planCtor.parameterTypes[3].toString()
-        val retryTypeClass = context.classDefByOrNull(retryTypeEnumType) ?: return null
-        val retryTypeField = retryTypeClass.staticFields
-            .firstOrNull { it.type == retryTypeEnumType && it.name == "a" }?.name
+        val retryTypeClass = classLookup(retryTypeEnumType) ?: return null
+        val retryTypeField = resolveEnumFieldByName(retryTypeClass, "SERVER")
+            ?: retryTypeClass.staticFields.firstOrNull { it.type == retryTypeEnumType && it.name == "a" }?.name
             ?: retryTypeClass.staticFields.firstOrNull { it.type == retryTypeEnumType }?.name
             ?: return null
-        val errorEnumClass = context.classDefByOrNull(errorEnumType) ?: return null
-        if (errorEnumClass.staticFields.none { it.name == "NONE" && it.type == errorEnumType }) {
-            return null
-        }
+        val errorEnumClass = classLookup(errorEnumType) ?: return null
+        val errorEnumField = resolveEnumFieldByName(errorEnumClass, "NONE") ?: return null
 
         val planExecMethod = pCls.methods.firstOrNull { m ->
             m.parameterTypes.size == 2 &&
@@ -2985,7 +2993,7 @@ internal object RamblerDynamicResolver {
                 m.returnType == "V"
         }?.name ?: return null
 
-        val opusClass = context.classDefByOrNull(opusClassType) ?: return null
+        val opusClass = classLookup(opusClassType) ?: return null
         val opusFactoryMethod = oCls.methods.firstOrNull { m ->
             AccessFlags.STATIC.isSet(m.accessFlags) &&
                 m.parameterTypes.map(CharSequence::toString) == listOf(CONTEXT_TYPE, "I") &&
@@ -3014,6 +3022,7 @@ internal object RamblerDynamicResolver {
             retryTypeEnumClass = descriptorToJavaName(retryTypeEnumType),
             retryTypeEnumField = retryTypeField,
             errorEnumClass = descriptorToJavaName(errorEnumType),
+            errorEnumField = errorEnumField,
             opusFactoryClass = descriptorToJavaName(oCls.type),
             opusFactoryMethod = opusFactoryMethod,
             opusProcessMethod = opusProcessMethod,
@@ -3132,6 +3141,37 @@ internal object RamblerDynamicResolver {
 
     private fun Method.containsString(needle: String): Boolean = hasInstruction { insn ->
         ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string == needle
+    }
+
+    private fun Method.containsStringSubstring(sub: String): Boolean = hasInstruction { insn ->
+        ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string?.contains(sub) == true
+    }
+
+    private fun resolveEnumFieldByName(enumClass: ClassDef, enumConstName: String): String? {
+        val insns = enumClass.methods.firstOrNull { it.name == "<clinit>" }
+            ?.implementation?.instructions?.toList()
+        if (insns != null) {
+            for (i in insns.indices) {
+                val str = ((insns[i] as? ReferenceInstruction)?.reference as? StringReference)?.string
+                if (str != enumConstName) continue
+                val end = minOf(insns.lastIndex, i + 8)
+                for (j in (i + 1)..end) {
+                    val insn = insns[j]
+                    if (insn.opcode == Opcode.NEW_INSTANCE &&
+                        ((insn as? ReferenceInstruction)?.reference as? TypeReference)?.type == enumClass.type
+                    ) {
+                        break
+                    }
+                    if (insn.opcode == Opcode.SPUT_OBJECT) {
+                        val fRef = (insn as? ReferenceInstruction)?.reference as? FieldReference
+                        if (fRef != null && fRef.definingClass == enumClass.type && fRef.type == enumClass.type) {
+                            return fRef.name
+                        }
+                    }
+                }
+            }
+        }
+        return enumClass.staticFields.firstOrNull { it.type == enumClass.type && it.name == enumConstName }?.name
     }
 
     private fun Method.containsFloatLiteral(bits: Int): Boolean = hasInstruction { insn ->

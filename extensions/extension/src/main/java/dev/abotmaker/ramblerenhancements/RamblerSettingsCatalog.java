@@ -447,6 +447,14 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_cat_spacebar_gestures_summary),
                     "swipe left cancel up lock dim keys spacebar gesture",
                     RamblerUiKit.IconType.BEHAVIOR));
+            if (RamblerDynamicConfig.FEATURE_PAUSE_RESUME) {
+                items.add(new SettingSearchItem(
+                        "pause_resume_dictation", null, sec, secLabel,
+                        RamblerText.get(context, R.string.rambler_beh_pause_resume_title),
+                        RamblerText.get(context, R.string.rambler_beh_pause_resume_summary),
+                        "pause resume dictation experimental opus",
+                        RamblerUiKit.IconType.BEHAVIOR));
+            }
         }
 
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {

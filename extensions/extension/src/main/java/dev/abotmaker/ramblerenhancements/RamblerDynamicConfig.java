@@ -174,6 +174,7 @@ public final class RamblerDynamicConfig {
     public static String PAUSE_RETRY_TYPE_ENUM_CLASS = "fib";
     public static String PAUSE_RETRY_TYPE_ENUM_FIELD = "a";
     public static String PAUSE_ERROR_ENUM_CLASS = "kts";
+    public static String PAUSE_ERROR_ENUM_FIELD = "a";
     public static String PAUSE_OPUS_FACTORY_CLASS = "snb";
     public static String PAUSE_OPUS_FACTORY_METHOD = "b";
     public static String PAUSE_OPUS_PROCESS_METHOD = "b";

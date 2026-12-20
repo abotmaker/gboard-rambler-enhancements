@@ -1211,6 +1211,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
         putStr("PAUSE_RETRY_TYPE_ENUM_CLASS", pr.retryTypeEnumClass)
         putStr("PAUSE_RETRY_TYPE_ENUM_FIELD", pr.retryTypeEnumField)
         putStr("PAUSE_ERROR_ENUM_CLASS", pr.errorEnumClass)
+        putStr("PAUSE_ERROR_ENUM_FIELD", pr.errorEnumField)
         putStr("PAUSE_OPUS_FACTORY_CLASS", pr.opusFactoryClass)
         putStr("PAUSE_OPUS_FACTORY_METHOD", pr.opusFactoryMethod)
         putStr("PAUSE_OPUS_PROCESS_METHOD", pr.opusProcessMethod)
