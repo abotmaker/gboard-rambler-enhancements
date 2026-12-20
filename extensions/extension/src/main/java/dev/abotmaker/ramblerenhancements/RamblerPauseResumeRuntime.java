@@ -416,6 +416,41 @@ final class RamblerPauseResumeRuntime {
         return true;
     }
 
+    /**
+     * Marks a {@link State#PAUSED} session as resuming before an external trigger (Spacebar hold
+     * or mic tap) launches a new live Rambler session, keeping buffered segments intact.
+     */
+    static boolean prepareResumeForExternalTrigger() {
+        synchronized (LOCK) {
+            if (state != State.PAUSED) {
+                return false;
+            }
+            state = State.RESUMED_LISTENING;
+            segmentStartElapsedMs = clock.elapsedRealtime();
+            finishAfterCapture = false;
+            resumeAfterCapture = false;
+        }
+        RamblerPauseButton.dismissPausedBar();
+        logInfo("resuming paused session via external/spacebar trigger");
+        return true;
+    }
+
+    /** Reverts {@link #prepareResumeForExternalTrigger()} if the trigger did not start listening. */
+    static void revertFailedExternalResume() {
+        long elapsed;
+        synchronized (LOCK) {
+            if (state != State.RESUMED_LISTENING || TEXT_SEGMENTS.isEmpty()) {
+                return;
+            }
+            state = State.PAUSED;
+            segmentStartElapsedMs = 0L;
+            elapsed = accumulatedMs;
+        }
+        logInfo("external resume failed; returning to PAUSED");
+        RamblerPauseButton.reshowPausedBar(elapsed);
+        notifyListener(State.PAUSED, elapsed, false);
+    }
+
     /** Commits all buffered segments immediately (or as soon as the finalizing segment arrives). */
     static void finishAndCommit(Context context) {
         long elapsed;

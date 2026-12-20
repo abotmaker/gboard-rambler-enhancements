@@ -96,6 +96,11 @@ public final class RamblerCloseButton extends View implements ViewTreeObserver.O
         }
     }
 
+    static Integer getRenderedIconColor(ViewGroup root) {
+        RamblerCloseButton button = find(root);
+        return button != null ? Integer.valueOf(button.icon.getColor()) : null;
+    }
+
     private static RamblerCloseButton find(ViewGroup root) {
         if (root != null) {
             for (int i = root.getChildCount() - 1; i >= 0; i--) {

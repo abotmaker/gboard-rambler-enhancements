@@ -712,6 +712,115 @@ public class RamblerPostDictationAndGesturesTest {
         assertFalse(RamblerPauseResumeRuntime.hasPendingJoinSegments());
     }
 
+    @Test
+    public void spacebarResumeAfterPausePreservesBufferedSegment() {
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerPauseResumeRuntime.setClockForTesting(() -> nowElapsedMs);
+
+        FakeAgentic fakeAgentic = new FakeAgentic();
+        FakeLangPicker picker = new FakeLangPicker(context);
+        String prevGetKey = RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD;
+        String prevAction = RamblerDynamicConfig.SPACEBAR_LP_EVENT_ACTION_FIELD;
+        String prevCode = RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD;
+        String prevData = RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_DATA_FIELD;
+        String prevExtCtx = RamblerDynamicConfig.SPACEBAR_LP_EXT_GET_CONTEXT_METHOD;
+        String prevClass = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS;
+        String prevActive = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD;
+        String prevTrigger = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD;
+        String prevUiField = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD;
+        String prevUiState = RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD;
+        boolean prevFeature = RamblerDynamicConfig.FEATURE_PAUSE_RESUME;
+
+        RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = "getKeyData";
+        RamblerDynamicConfig.SPACEBAR_LP_EVENT_ACTION_FIELD = "action";
+        RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD = "code";
+        RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_DATA_FIELD = "data";
+        RamblerDynamicConfig.SPACEBAR_LP_EXT_GET_CONTEXT_METHOD = "getContext";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = FakeAgentic.class.getName();
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = "isActive";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = "trigger";
+        RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = "uiManager";
+        RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = "getState";
+        RamblerDynamicConfig.FEATURE_PAUSE_RESUME = true;
+        RamblerEnhancementsSettings.writePauseResumeEnabled(context, true);
+
+        RamblerRotationRuntime.Host host = new RamblerRotationRuntime.Host() {
+            @Override
+            public Enum<?> ramblerRotationUiState() {
+                return FakeUiState.LISTENING;
+            }
+
+            @Override
+            public boolean ramblerRotationStop() {
+                return true;
+            }
+
+            @Override
+            public void ramblerRotationFinish(boolean delayed) {
+            }
+
+            @Override
+            public String ramblerRotationText(Object result) {
+                return result == null ? null : result.toString();
+            }
+
+            @Override
+            public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+            }
+        };
+
+        try {
+            RamblerSpacebarTrigger.onAgenticExtensionCreated(fakeAgentic);
+
+            // 1. Pause Segment 1 -> resume via Spacebar hold -> join preserves Segment 1.
+            RamblerPauseResumeRuntime.onListeningStarted();
+            assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+            assertTrue(RamblerRotationRuntime.onVoiceText(host, "First part about.", null, null));
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+            assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(picker, new FakeEvent(-10022, "space")));
+            assertEquals(1, fakeAgentic.triggerCount);
+            assertEquals(RamblerPauseResumeRuntime.State.RESUMED_LISTENING, RamblerPauseResumeRuntime.getState());
+            assertTrue(RamblerPauseResumeRuntime.hasPendingJoinSegments());
+            assertEquals(
+                    "First part about the second part.",
+                    RamblerPauseResumeRuntime.consumeAndJoinWithFinal("The second part.", null));
+            assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+
+            // 2. While PAUSING_SEGMENT, Spacebar hold queues resume without aborting Segment 1.
+            RamblerPauseResumeRuntime.onListeningStarted();
+            assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSING_SEGMENT, RamblerPauseResumeRuntime.getState());
+            assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(picker, new FakeEvent(-10022, "space")));
+            assertTrue(RamblerRotationRuntime.onVoiceText(host, "Queued part.", null, null));
+            assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+            // 3. RamblerPauseButton.update on LISTENING preserves buffered segment instead of discarding.
+            FrameLayout root = new FrameLayout(context);
+            android.view.View rightAnchor = new android.view.View(context);
+            rightAnchor.setId(0x7f0b1234);
+            root.addView(rightAnchor);
+            RamblerPauseButton.update(root, null, 0, 0x7f0b1234, FakeUiState.LISTENING);
+            assertEquals(RamblerPauseResumeRuntime.State.RESUMED_LISTENING, RamblerPauseResumeRuntime.getState());
+            assertTrue(RamblerPauseResumeRuntime.hasPendingJoinSegments());
+            assertEquals(
+                    "Queued part. Final part.",
+                    RamblerPauseResumeRuntime.consumeAndJoinWithFinal("Final part.", null));
+        } finally {
+            RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = prevGetKey;
+            RamblerDynamicConfig.SPACEBAR_LP_EVENT_ACTION_FIELD = prevAction;
+            RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD = prevCode;
+            RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_DATA_FIELD = prevData;
+            RamblerDynamicConfig.SPACEBAR_LP_EXT_GET_CONTEXT_METHOD = prevExtCtx;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS = prevClass;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD = prevActive;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_TRIGGER_METHOD = prevTrigger;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = prevUiField;
+            RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = prevUiState;
+            RamblerDynamicConfig.FEATURE_PAUSE_RESUME = prevFeature;
+        }
+    }
+
     static final class FakeKeyData {
         final int code;
         final Object data;

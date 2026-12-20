@@ -262,8 +262,19 @@ public final class RamblerSpacebarTrigger {
                 return false;
             }
 
+            RamblerPauseResumeRuntime.State pauseState = RamblerPauseResumeRuntime.getState();
+            if (pauseState == RamblerPauseResumeRuntime.State.PAUSING_SEGMENT) {
+                // Segment 1 is still finalizing; queue automatic resume instead of aborting it.
+                RamblerPauseResumeRuntime.resumeLiveSession(ctx);
+                return true;
+            }
+            boolean resumingPaused = pauseState == RamblerPauseResumeRuntime.State.PAUSED
+                    && RamblerPauseResumeRuntime.prepareResumeForExternalTrigger();
             String stateBefore = readAgenticUiStateName(agentic);
             boolean handled = invokeTrigger(agentic);
+            if (!handled && resumingPaused) {
+                RamblerPauseResumeRuntime.revertFailedExternalResume();
+            }
             if (handled) {
                 boolean startedNewSession = !isActivelyListeningState(stateBefore);
                 String mode = RamblerEnhancementsSettings.readSpacebarLongPressMode(ctx);

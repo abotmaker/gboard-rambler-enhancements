@@ -763,7 +763,7 @@ private fun installRamblerCloseButtonHooks(targets: RamblerCloseButtonTargets) {
             invoke-static {v0, v1, v2, v3, v4}, $CLOSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;Ljava/lang/Runnable;)V
             invoke-virtual {p0}, ${targets.rightAnchorIdGetter}
             move-result v5
-            invoke-static {v0, v1, v5, v3}, $PAUSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;ILjava/lang/Enum;)V
+            invoke-static {v0, v1, v2, v5, v3}, $PAUSE_BUTTON_TYPE->update(Landroid/view/ViewGroup;Landroid/view/View;IILjava/lang/Enum;)V
             return-void
         """)
     } else {

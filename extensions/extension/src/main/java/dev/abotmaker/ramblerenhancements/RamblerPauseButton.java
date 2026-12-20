@@ -39,6 +39,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static WeakReference<ViewGroup> lastAnchorRootRef;
+    private static WeakReference<View> lastLeftAnchorRef;
     private static WeakReference<View> lastAnchorViewRef;
     private static WeakReference<View> lastWaveformViewRef;
     private static BarGeometry lastGeometry;
@@ -124,14 +125,15 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         }
     }
 
-    private RamblerPauseButton(FrameLayout root, View rightAnchor, View waveform) {
+    private RamblerPauseButton(
+            FrameLayout root, View leftAnchor, View rightAnchor, View waveform) {
         super(root.getContext());
         this.root = root;
         this.rightAnchor = rightAnchor;
         this.waveform = waveform;
         float d = getResources().getDisplayMetrics().density;
         touchSize = Math.round(44 * d);
-        icon.setColor(RamblerWidgetThemeHelper.resolveHeaderIconColor(root));
+        icon.setColor(resolveMatchedIconColor(root, leftAnchor));
         icon.setStrokeWidth(2.0f * d);
         icon.setStrokeCap(Paint.Cap.ROUND);
 
@@ -162,6 +164,11 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
     }
 
     public static void update(ViewGroup root, View waveform, int rightAnchorId, Enum<?> state) {
+        update(root, waveform, 0, rightAnchorId, state);
+    }
+
+    public static void update(
+            ViewGroup root, View waveform, int leftAnchorId, int rightAnchorId, Enum<?> state) {
         if (!(root instanceof FrameLayout frame)) {
             return;
         }
@@ -173,9 +180,12 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                 return;
             }
             boolean waitingOrListening = isWaitingOrListening(state);
+            View leftAnchor = (waitingOrListening && leftAnchorId != 0)
+                    ? frame.findViewById(leftAnchorId) : null;
             View rightAnchor = waitingOrListening ? frame.findViewById(rightAnchorId) : null;
             if (waitingOrListening && rightAnchor != null) {
                 lastAnchorRootRef = new WeakReference<ViewGroup>(frame);
+                lastLeftAnchorRef = new WeakReference<View>(leftAnchor);
                 lastAnchorViewRef = new WeakReference<View>(rightAnchor);
                 lastWaveformViewRef = new WeakReference<View>(waveform);
             }
@@ -185,9 +195,8 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             }
             RamblerPauseResumeRuntime.State rtState = RamblerPauseResumeRuntime.getState();
             if (rtState == RamblerPauseResumeRuntime.State.PAUSED) {
-                // User started a fresh dictation directly via mic/spacebar instead of ▶.
-                dismissPausedBar();
-                RamblerPauseResumeRuntime.cancelAndDiscard();
+                // Resuming via Spacebar or mic tap preserves buffered segments.
+                RamblerPauseResumeRuntime.prepareResumeForExternalTrigger();
             } else if (rtState == RamblerPauseResumeRuntime.State.RESUMED_LISTENING) {
                 dismissPausedBar();
             }
@@ -198,13 +207,24 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             }
             clear(frame);
             if (rightAnchor != null) {
-                RamblerPauseButton button = new RamblerPauseButton(frame, rightAnchor, waveform);
+                RamblerPauseButton button = new RamblerPauseButton(frame, leftAnchor, rightAnchor, waveform);
                 frame.addView(button, new FrameLayout.LayoutParams(
                         button.touchSize, button.touchSize, Gravity.TOP | Gravity.LEFT));
             }
         } catch (RuntimeException exception) {
             Log.w("RamblerPauseButton", "Unable to update pause dictation button", exception);
         }
+    }
+
+    static int resolveMatchedIconColor(FrameLayout root, View leftAnchor) {
+        Integer closeColor = RamblerCloseButton.getRenderedIconColor(root);
+        if (closeColor != null) {
+            return closeColor.intValue();
+        }
+        if (leftAnchor != null) {
+            return RamblerWidgetThemeHelper.resolveControlColor(leftAnchor);
+        }
+        return RamblerWidgetThemeHelper.resolveHeaderIconColor(root);
     }
 
     /** Triggered by Spacebar swipe-right gesture while actively listening. */
@@ -319,7 +339,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         float d = getResources().getDisplayMetrics().density;
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
-        float halfH = 6.0f * d;
+        float halfH = 5.5f * d;
         float offset = 3.0f * d;
         canvas.drawLine(cx - offset, cy - halfH, cx - offset, cy + halfH, icon);
         canvas.drawLine(cx + offset, cy - halfH, cx + offset, cy + halfH, icon);
@@ -439,7 +459,8 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             }
         }
 
-        int neutralFg = RamblerWidgetThemeHelper.resolveHeaderIconColor(root);
+        View leftAnchor = lastLeftAnchorRef != null ? lastLeftAnchorRef.get() : null;
+        int neutralFg = resolveMatchedIconColor(root, leftAnchor);
         boolean dark = relativeLuminance(neutralFg) >= 0.45;
         int outerBg = RamblerWidgetThemeHelper.resolveHeaderBackgroundColor(root, dark);
         int pillBg = RamblerWidgetThemeHelper.resolveHeaderPillColor(root, dark);
