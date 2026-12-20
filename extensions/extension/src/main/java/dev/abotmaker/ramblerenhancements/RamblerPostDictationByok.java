@@ -256,10 +256,40 @@ public final class RamblerPostDictationByok {
         });
     };
 
+    private static final class SwapRecord {
+        final int gen;
+        final Object pcn;
+        final String expectedPkg;
+        final int expectedFieldId;
+        final int expectedInputType;
+        final String originalText;
+        final String swappedText;
+        boolean showingOriginal;
+
+        SwapRecord(
+                int gen,
+                Object pcn,
+                String expectedPkg,
+                int expectedFieldId,
+                int expectedInputType,
+                String originalText,
+                String swappedText) {
+            this.gen = gen;
+            this.pcn = pcn;
+            this.expectedPkg = expectedPkg;
+            this.expectedFieldId = expectedFieldId;
+            this.expectedInputType = expectedInputType;
+            this.originalText = originalText;
+            this.swappedText = swappedText;
+            this.showingOriginal = false;
+        }
+    }
+
     private static volatile Runner runnerOverrideForTesting;
     private static volatile EditorBridge editorBridgeOverrideForTesting;
     private static volatile ToastNotifier toastOverrideForTesting;
     private static volatile boolean runInlineForTesting;
+    private static volatile SwapRecord lastSwap;
 
     private static volatile Class<?> cachedPcnClass;
     private static volatile Method cachedSurroundingMethod;
@@ -277,6 +307,8 @@ public final class RamblerPostDictationByok {
         editorBridgeOverrideForTesting = null;
         toastOverrideForTesting = null;
         runInlineForTesting = false;
+        lastSwap = null;
+        RamblerPostDictationUndoChip.clearForTesting();
         cachedPcnClass = null;
         cachedSurroundingMethod = null;
         cachedBeforeCursorMethod = null;
@@ -353,6 +385,7 @@ public final class RamblerPostDictationByok {
         }
 
         final int gen = GENERATION.incrementAndGet();
+        clearLastSwap();
         final String expectedPkg = editorInfo == null ? packageName : editorInfo.packageName;
         final int expectedFieldId = editorInfo == null ? 0 : editorInfo.fieldId;
         final int expectedInputType = editorInfo == null ? 0 : editorInfo.inputType;
@@ -401,6 +434,7 @@ public final class RamblerPostDictationByok {
 
     static void onFieldChanged() {
         GENERATION.incrementAndGet();
+        clearLastSwap();
     }
 
     static void onFieldChanged(EditorInfo editorInfo) {
@@ -418,6 +452,57 @@ public final class RamblerPostDictationByok {
         activeFieldId = fieldId;
         activeInputType = inputType;
         GENERATION.incrementAndGet();
+        clearLastSwap();
+    }
+
+    private static void clearLastSwap() {
+        lastSwap = null;
+        if (!runInlineForTesting) {
+            RamblerPostDictationUndoChip.dismiss();
+        }
+    }
+
+    static boolean toggleLastSwap(Context context) {
+        SwapRecord rec = lastSwap;
+        if (rec == null || rec.gen != GENERATION.get()) {
+            return false;
+        }
+        EditorInfo currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
+        if (currentEditor != null && rec.expectedPkg != null && !rec.expectedPkg.isEmpty()) {
+            if (!Objects.equals(rec.expectedPkg, currentEditor.packageName)
+                    || (rec.expectedFieldId != 0 && currentEditor.fieldId != rec.expectedFieldId)
+                    || (rec.expectedInputType != 0 && currentEditor.inputType != rec.expectedInputType)) {
+                logInfo("undo skip: field changed");
+                lastSwap = null;
+                return false;
+            }
+        }
+        String currentlyShown = rec.showingOriginal ? rec.originalText : rec.swappedText;
+        String targetText = rec.showingOriginal ? rec.swappedText : rec.originalText;
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        int lookback = Math.min(4096, currentlyShown.length() + 32);
+        String before = bridge.readTextBeforeCursor(rec.pcn, lookback);
+        int deleteLen = matchTailDeleteLength(before, currentlyShown);
+        if (deleteLen <= 0) {
+            logInfo("undo skip: cursor moved or edited");
+            lastSwap = null;
+            return false;
+        }
+        if (!bridge.replaceBeforeCursor(rec.pcn, deleteLen, targetText)) {
+            logInfo("undo fail: replaceBeforeCursor returned false");
+            lastSwap = null;
+            return false;
+        }
+        rec.showingOriginal = !rec.showingOriginal;
+        logInfo("undo ok: showingOriginal=" + rec.showingOriginal + " gen=" + rec.gen);
+        return true;
+    }
+
+    static boolean hasPendingUndo() {
+        SwapRecord rec = lastSwap;
+        return rec != null && rec.gen == GENERATION.get();
     }
 
     private static void logInfo(String message) {
@@ -493,6 +578,9 @@ public final class RamblerPostDictationByok {
             finalText = RamblerTextPipeline.stripTrailingPeriod(finalText);
         }
         if (!finalText.equals(committedText)) {
+            String exactOriginal = before != null && deleteLen <= before.length()
+                    ? before.substring(before.length() - deleteLen)
+                    : committedText;
             if (!bridge.replaceBeforeCursor(pcn, deleteLen, finalText)) {
                 logInfo("fail: replaceBeforeCursor returned false deleteLen=" + deleteLen);
                 toast.show(
@@ -502,6 +590,23 @@ public final class RamblerPostDictationByok {
             }
             logInfo("ok: replaced gen=" + gen + " deleteLen=" + deleteLen
                     + " newLen=" + finalText.length() + " ms=" + result.elapsedMs);
+            if (deferredImeAction == 0) {
+                SwapRecord rec = new SwapRecord(
+                        gen, pcn, expectedPkg, expectedFieldId, expectedInputType,
+                        exactOriginal, finalText);
+                lastSwap = rec;
+                if (!runInlineForTesting) {
+                    RamblerPostDictationUndoChip.show(
+                            context,
+                            false,
+                            () -> toggleLastSwap(context),
+                            () -> {
+                                if (lastSwap == rec) {
+                                    lastSwap = null;
+                                }
+                            });
+                }
+            }
         } else {
             logInfo("ok: unchanged text gen=" + gen + " ms=" + result.elapsedMs);
         }

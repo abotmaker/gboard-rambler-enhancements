@@ -1074,6 +1074,9 @@
     <string name="rambler_pd_byok_toast_translate_failed">Ошибка перевода (%1$s) — оставлен оригинал.</string>
     <string name="rambler_pd_byok_toast_template_failed">Ошибка шаблона (%1$s) — оставлен оригинал.</string>
     <string name="rambler_pd_byok_toast_skipped_moved">Обновление ИИ пропущено: курсор сдвинулся.</string>
+    <string name="rambler_pd_undo_chip_original">Оригинал</string>
+    <string name="rambler_pd_undo_chip_ai">ИИ-текст</string>
+    <string name="rambler_pd_undo_chip_dismiss">Скрыть</string>
     <string name="rambler_pd_translate_status_off">Автоматически переводить каждую диктовку (или только выбранные приложения) сразу после вставки текста Rambler.</string>
     <string name="rambler_pd_translate_status_all">Активно: каждая диктовка → %1$s. Говорите как обычно и не двигайте курсор (~0,5 с).</string>
     <string name="rambler_pd_translate_status_apps_only">Активно для правил по приложениям: %1$d. Остальные приложения не переводятся.</string>

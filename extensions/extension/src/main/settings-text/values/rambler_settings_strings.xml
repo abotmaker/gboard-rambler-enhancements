@@ -1022,6 +1022,9 @@
     <string name="rambler_pd_byok_toast_translate_failed">Translation failed (%1$s) — kept original.</string>
     <string name="rambler_pd_byok_toast_template_failed">Template failed (%1$s) — kept original.</string>
     <string name="rambler_pd_byok_toast_skipped_moved">Skipped AI update because cursor moved.</string>
+    <string name="rambler_pd_undo_chip_original">Original</string>
+    <string name="rambler_pd_undo_chip_ai">AI result</string>
+    <string name="rambler_pd_undo_chip_dismiss">Dismiss</string>
     <string name="rambler_pd_translate_status_off">Automatically translate every dictation (or chosen apps only) right after Rambler inserts your text.</string>
     <string name="rambler_pd_translate_status_all">Active: every dictation → %1$s. Speak normally and keep the cursor still (~0.5s).</string>
     <string name="rambler_pd_translate_status_apps_only">Active for %1$d per-app rule(s). Other apps stay untranslated.</string>

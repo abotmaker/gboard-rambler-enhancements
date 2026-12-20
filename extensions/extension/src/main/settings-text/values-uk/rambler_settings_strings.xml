@@ -1074,6 +1074,9 @@
     <string name="rambler_pd_byok_toast_translate_failed">Помилка перекладу (%1$s) — залишено оригінал.</string>
     <string name="rambler_pd_byok_toast_template_failed">Помилка шаблону (%1$s) — залишено оригінал.</string>
     <string name="rambler_pd_byok_toast_skipped_moved">Оновлення ШІ пропущено: курсор змістився.</string>
+    <string name="rambler_pd_undo_chip_original">Оригінал</string>
+    <string name="rambler_pd_undo_chip_ai">ШІ-текст</string>
+    <string name="rambler_pd_undo_chip_dismiss">Сховати</string>
     <string name="rambler_pd_translate_status_off">Автоматично перекладати кожне диктування (або лише вибрані додатки) відразу після вставлення тексту Rambler.</string>
     <string name="rambler_pd_translate_status_all">Активно: кожне диктування → %1$s. Говоріть як зазвичай і не рухайте курсор (~0,5 с).</string>
     <string name="rambler_pd_translate_status_apps_only">Активно для правил за додатками: %1$d. Інші додатки не перекладаються.</string>

@@ -464,6 +464,90 @@ public class RamblerPostDictationAndGesturesTest {
         LISTENING
     }
 
+    @Test
+    public void postDictationUndoPingPongAndGuardsWork() {
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "English");
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 42;
+        editor.inputType = EditorInfo.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> buffer = new AtomicReference<>("Hi, kal milte hain ");
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return buffer.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                String cur = buffer.get();
+                if (deleteCount <= 0 || deleteCount > cur.length()) {
+                    return false;
+                }
+                buffer.set(cur.substring(0, cur.length() - deleteCount) + replacement);
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> RamblerWritingToolsByokClient.CallResult.ok("Let's meet tomorrow", 120, 90),
+                bridge,
+                (ctx, msg) -> {
+                },
+                true);
+
+        // 1. Voice Send (deferredImeAction != 0) must not arm undo.
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", EditorInfo.IME_ACTION_SEND));
+        assertFalse(RamblerPostDictationByok.hasPendingUndo());
+
+        // 2. Normal dictation arms undo and ping-pongs exact original <-> AI text.
+        buffer.set("Hi, kal milte hain ");
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", 0));
+        assertEquals("Hi, Let's meet tomorrow", buffer.get());
+        assertTrue(RamblerPostDictationByok.hasPendingUndo());
+
+        assertTrue(RamblerPostDictationByok.toggleLastSwap(context));
+        assertEquals("Hi, kal milte hain ", buffer.get());
+        assertTrue(RamblerPostDictationByok.hasPendingUndo());
+
+        assertTrue(RamblerPostDictationByok.toggleLastSwap(context));
+        assertEquals("Hi, Let's meet tomorrow", buffer.get());
+        assertTrue(RamblerPostDictationByok.hasPendingUndo());
+
+        // 3. User edits text -> undo refuses to overwrite and clears itself.
+        buffer.set("Hi, Let's meet tomorrow afternoon");
+        assertFalse(RamblerPostDictationByok.toggleLastSwap(context));
+        assertEquals("Hi, Let's meet tomorrow afternoon", buffer.get());
+        assertFalse(RamblerPostDictationByok.hasPendingUndo());
+
+        // 4. Switching to a different editor field clears pending undo.
+        buffer.set("kal milte hain");
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "kal milte hain", 0));
+        assertTrue(RamblerPostDictationByok.hasPendingUndo());
+        EditorInfo other = new EditorInfo();
+        other.packageName = "org.telegram.messenger";
+        other.fieldId = 99;
+        RamblerPostDictationByok.onFieldChanged(other);
+        assertFalse(RamblerPostDictationByok.hasPendingUndo());
+    }
+
     static final class FakeKeyData {
         final int code;
         final Object data;

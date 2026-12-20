@@ -277,6 +277,10 @@ public final class RamblerSpacebarTrigger {
      * left to cancel or up to lock never triggers cursor glide or stray key presses).
      */
     public static boolean onKeyboardTouchEvent(ViewGroup keyboardView, MotionEvent event) {
+        if (keyboardView != null && event != null
+                && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            RamblerPostDictationUndoChip.rememberKeyboardView(keyboardView);
+        }
         if (event == null || !pendingHoldRelease) {
             if (activeOverlay != null) {
                 clearGestureState(true);

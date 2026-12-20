@@ -55,6 +55,7 @@ public final class RamblerCloseButton extends View implements ViewTreeObserver.O
         if (!(root instanceof FrameLayout frame)) {
             return;
         }
+        RamblerPostDictationUndoChip.rememberFallbackHost(frame);
         try {
             if (!RamblerFlagRuntime.isMinimizeKeyboardButtonEnabled() || !canCancel(state)
                     || cancel == null) {
