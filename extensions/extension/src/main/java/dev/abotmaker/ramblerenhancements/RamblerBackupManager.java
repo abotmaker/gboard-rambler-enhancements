@@ -125,8 +125,6 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
             behavior.put("dynamicTemplatesEnabled",
                     RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
-            behavior.put("preferNativeIndicScript",
-                    RamblerEnhancementsSettings.readPreferNativeIndicScript(context));
             behavior.put("dictationHapticsEnabled",
                     RamblerEnhancementsSettings.readDictationHapticsEnabled(context));
             behavior.put("dictationSoundsEnabled",
@@ -455,10 +453,6 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "dynamicTemplatesEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_DYNAMIC_TEMPLATES_ENABLED));
-                }
-                if (behavior.has("preferNativeIndicScript")) {
-                    RamblerEnhancementsSettings.writePreferNativeIndicScript(
-                            context, behavior.optBoolean("preferNativeIndicScript", false));
                 }
                 if (behavior.has("dictationHapticsEnabled")) {
                     RamblerEnhancementsSettings.writeDictationHapticsEnabled(

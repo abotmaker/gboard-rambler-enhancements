@@ -682,11 +682,7 @@
         <item quantity="many">Застосовано власну інструкцію до %1$d додатків.</item>
         <item quantity="other">Застосовано власну інструкцію до %1$d додатків.</item>
     </plurals>
-    <string name="rambler_ci_sec_script">Писемність виводу Rambler</string>
-    <string name="rambler_ci_row_indic_title">Надавати перевагу рідній індійській писемності</string>
     <string name="rambler_ci_badge_experimental">ЕКСПЕРИМЕНТАЛЬНО</string>
-    <string name="rambler_ci_row_indic_summary">Дуже нестабільно. Вивід рідною писемністю не гарантується. Запитує писемності на кшталт Деванагарі для індійського мовлення та латиницю для англійської.</string>
-    <string name="rambler_ci_toast_script_err">Не вдалося зберегти налаштування писемності виводу.</string>
     <string name="rambler_ci_sec_app_rules">Правила додатків і перевизначення поведінки</string>
     <string name="rambler_ci_overrides_only">(Лише перевизначення поведінки)</string>
     <string name="rambler_ci_mode_plus_default"> · +За замовчуванням</string>
@@ -960,8 +956,6 @@
     <string name="rambler_cat_listening_summary">Виберіть Hex Dot Scope, Hex Android Wave або стандартну Gboard.</string>
     <string name="rambler_cat_processing_summary">Виберіть Потік, Пульс або Промінь під час розпізнавання тексту Rambler.</string>
     <string name="rambler_cat_default_instr_summary">Резервний власний запит для додатків без відповідного правила.</string>
-    <string name="rambler_cat_indic_title">Надавати перевагу рідній індійській писемності (Експериментально)</string>
-    <string name="rambler_cat_indic_summary">Дуже нестабільно. Вивід рідною писемністю не гарантується.</string>
     <string name="rambler_cat_app_rules_summary">Іменовані власні інструкції та перевизначення поведінки для вибраних додатків.</string>
     <string name="rambler_cat_locale_rules_title">Мовні правила</string>
     <string name="rambler_cat_locale_rules_summary">Автоматичні інструкції тону або правопису за локаллю клавіатури (en-gb, es, de, ja).</string>

@@ -650,11 +650,7 @@
         <item quantity="one">Applied custom instruction to %1$d app.</item>
         <item quantity="other">Applied custom instruction to %1$d apps.</item>
     </plurals>
-    <string name="rambler_ci_sec_script">Rambler output script</string>
-    <string name="rambler_ci_row_indic_title">Prefer native Indic script</string>
     <string name="rambler_ci_badge_experimental">EXPERIMENTAL</string>
-    <string name="rambler_ci_row_indic_summary">Very unstable. Native-script output is not guaranteed. Requests scripts like Devanagari for Indic speech and Latin script for English.</string>
-    <string name="rambler_ci_toast_script_err">Couldn\'t save the output script preference.</string>
     <string name="rambler_ci_sec_app_rules">Per-app rules &amp; behavior overrides</string>
     <string name="rambler_ci_overrides_only">(Behavior overrides only)</string>
     <string name="rambler_ci_mode_plus_default"> · +Default</string>
@@ -914,8 +910,6 @@
     <string name="rambler_cat_listening_summary">Choose Hex Dot Scope, Hex Android Wave, or Gboard Default.</string>
     <string name="rambler_cat_processing_summary">Choose Flow, Pulse, or Sweep while Rambler transcribes.</string>
     <string name="rambler_cat_default_instr_summary">Fallback custom prompt applied in apps without a matching rule.</string>
-    <string name="rambler_cat_indic_title">Prefer native Indic script (Experimental)</string>
-    <string name="rambler_cat_indic_summary">Very unstable. Native-script output is not guaranteed.</string>
     <string name="rambler_cat_app_rules_summary">Named custom instructions and behavior overrides for chosen apps.</string>
     <string name="rambler_cat_locale_rules_title">Per-language rules</string>
     <string name="rambler_cat_locale_rules_summary">Automatic tone or spelling instructions by keyboard locale (en-gb, es, de, ja).</string>

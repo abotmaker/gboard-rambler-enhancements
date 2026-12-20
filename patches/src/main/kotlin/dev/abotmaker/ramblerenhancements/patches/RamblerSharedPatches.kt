@@ -62,8 +62,6 @@ internal const val PREF_LAUNCHER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerPreferenceLauncher;"
 internal const val CUSTOM_INSTR_RULES_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerCustomInstructionRules;"
-internal const val SCRIPT_OUTPUT_TYPE =
-    "Ldev/abotmaker/ramblerenhancements/RamblerScriptOutput;"
 internal const val TEXT_PIPELINE_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerTextPipeline;"
 internal const val DICTATION_STATS_TYPE =
@@ -107,7 +105,6 @@ internal class RamblerPatchRunState {
     var prefsTargets: PrefsTargets? = null
     var prefLaunchTargets: PreferenceLaunchTargets? = null
     var sessionBundleTargets: SessionBundleTargets? = null
-    var scriptOutputHooked: Boolean = false
     var minimizeKeyboardButtonHooked: Boolean = false
     var rotationGraceHooked: Boolean = false
     var collapsedWidgetThemeTargets: CollapsedWidgetThemeTargets? = null
@@ -210,13 +207,6 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             val sessionBundle = RamblerDynamicResolver.resolveSessionBundleTargets(agentic.extensionClass)
             state.sessionBundleTargets = sessionBundle
             installPerAppCustomInstructionHook(sessionBundle)
-            val scriptOutput = RamblerDynamicResolver.resolveScriptOutputTarget(this)
-            if (scriptOutput != null) {
-                installScriptOutputHook(scriptOutput)
-                state.scriptOutputHooked = true
-                RamblerDynamicResolver.resolveScriptSpeechLocaleTarget(this)
-                    ?.let(::installScriptSpeechLocaleHook)
-            }
         }
 
         val needsActivateHook =
@@ -311,61 +301,6 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
 
         rewriteDynamicConfigClinit(state)
     }
-}
-
-internal fun installScriptOutputHook(target: ScriptOutputTarget) {
-    val register = "v${target.templateRegister}"
-    target.method.addInstructions(
-        target.insertIndex,
-        """
-        invoke-static/range {$register .. $register}, $SCRIPT_OUTPUT_TYPE->applyPreference(Ljava/lang/String;)Ljava/lang/String;
-        move-result-object $register
-        """.trimIndent(),
-    )
-}
-
-private fun installScriptSpeechLocaleHook(target: ScriptSpeechLocaleTarget) {
-    val helper = "morpheRamblerSelectSpeechLocale"
-    val parameters = target.stockLookup.parameterTypes.map(CharSequence::toString) + "Z"
-    val returnType = target.stockLookup.returnType
-    target.owner.addHelperMethodIfMissing(
-        helper,
-        parameters,
-        returnType,
-        AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
-        4,
-        """
-        if-eqz p2, :stock
-        invoke-static {p0}, $SCRIPT_OUTPUT_TYPE->isNativeScriptPreferred(Landroid/content/Context;)Z
-        move-result v0
-        if-eqz v0, :stock
-        invoke-static {p0}, ${target.keyboardLookup}
-        move-result-object v0
-        if-eqz v0, :stock
-        invoke-virtual {v0}, ${target.toLocale}
-        move-result-object v0
-        invoke-static {v0}, $SCRIPT_OUTPUT_TYPE->nativeHindiSpeechLocale(Ljava/util/Locale;)Ljava/util/Locale;
-        move-result-object v0
-        if-eqz v0, :stock
-        invoke-static {v0}, ${target.fromLocale}
-        move-result-object v0
-        invoke-virtual {p1, v0}, ${target.acceptsSpeechLocale}
-        move-result p2
-        if-eqz p2, :stock
-        return-object v0
-
-        :stock
-        invoke-static {p0, p1}, ${target.stockLookup}
-        move-result-object v0
-        return-object v0
-        """,
-    )
-    val registers = target.argumentRegisters.joinToString { "v$it" }
-    val descriptor = parameters.joinToString("")
-    target.sessionMethod.replaceInstruction(
-        target.lookupIndex,
-        "invoke-static {$registers}, ${target.owner.type}->$helper($descriptor)$returnType",
-    )
 }
 
 internal fun installExtensionActivateHook(targets: ActivateHookTargets) {
@@ -1113,7 +1048,6 @@ internal fun rewriteDynamicConfigClinitOnClass(
     // Selected feature gates
     putBool("FEATURE_WAVEFORM", RamblerFeature.WAVEFORM in state.selectedFeatures)
     putBool("FEATURE_CUSTOM_INSTRUCTIONS", RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures)
-    putBool("FEATURE_SCRIPT_OUTPUT", state.scriptOutputHooked)
     putBool("FEATURE_PERSONAL_DICTIONARY", RamblerFeature.PERSONAL_DICTIONARY in state.selectedFeatures)
     putBool("FEATURE_CONTACT_NAMES", RamblerFeature.CONTACT_NAMES in state.selectedFeatures)
     putBool("FEATURE_CURSOR_EDITING", RamblerFeature.CURSOR_EDITING in state.selectedFeatures)

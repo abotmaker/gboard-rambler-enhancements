@@ -254,14 +254,6 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_cat_default_instr_summary),
                     "prompt style tone grammar system instruction template",
                     RamblerUiKit.IconType.INSTRUCTIONS));
-            if (RamblerDynamicConfig.FEATURE_SCRIPT_OUTPUT) {
-                items.add(new SettingSearchItem(
-                        "output_script", null, sec, secLabel,
-                        RamblerText.get(context, R.string.rambler_cat_indic_title),
-                        RamblerText.get(context, R.string.rambler_cat_indic_summary),
-                        "language Devanagari Hindi Bengali Hinglish romanization transliteration",
-                        RamblerUiKit.IconType.INSTRUCTIONS));
-            }
             items.add(new SettingSearchItem(
                     "app_rules", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_ci_sec_app_rules),

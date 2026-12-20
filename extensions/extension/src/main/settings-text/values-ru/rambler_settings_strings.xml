@@ -682,11 +682,7 @@
         <item quantity="many">Своя инструкция применена к %1$d приложениям.</item>
         <item quantity="other">Своя инструкция применена к %1$d приложениям.</item>
     </plurals>
-    <string name="rambler_ci_sec_script">Письменность вывода Rambler</string>
-    <string name="rambler_ci_row_indic_title">Предпочитать родную индийскую письменность</string>
     <string name="rambler_ci_badge_experimental">ЭКСПЕРИМЕНТ</string>
-    <string name="rambler_ci_row_indic_summary">Очень нестабильно. Вывод в родной письменности не гарантирован. Запрашивает письменности вроде деванагари для индийской речи и латиницу для английского.</string>
-    <string name="rambler_ci_toast_script_err">Не удалось сохранить настройку письменности вывода.</string>
     <string name="rambler_ci_sec_app_rules">Правила и переопределения поведения для приложений</string>
     <string name="rambler_ci_overrides_only">(Только переопределения поведения)</string>
     <string name="rambler_ci_mode_plus_default"> · +По умолчанию</string>
@@ -960,8 +956,6 @@
     <string name="rambler_cat_listening_summary">Выберите Hex Dot Scope, Hex Android Wave или стандартную Gboard.</string>
     <string name="rambler_cat_processing_summary">Выберите Поток, Пульсацию или Сканирование во время расшифровки Rambler.</string>
     <string name="rambler_cat_default_instr_summary">Запасной свой промпт для приложений без подходящего правила.</string>
-    <string name="rambler_cat_indic_title">Предпочитать родную индийскую письменность (эксперимент)</string>
-    <string name="rambler_cat_indic_summary">Очень нестабильно. Вывод в родной письменности не гарантирован.</string>
     <string name="rambler_cat_app_rules_summary">Именованные свои инструкции и переопределения поведения для выбранных приложений.</string>
     <string name="rambler_cat_locale_rules_title">Языковые правила</string>
     <string name="rambler_cat_locale_rules_summary">Автоматические инструкции по тону и орфографии по локали клавиатуры (en-gb, es, de, ja).</string>

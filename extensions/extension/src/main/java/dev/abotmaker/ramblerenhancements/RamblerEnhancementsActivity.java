@@ -2224,25 +2224,6 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         addGroupToParent(contentContainer, defGroup);
 
-        if (RamblerDynamicConfig.FEATURE_SCRIPT_OUTPUT) {
-            addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_ci_sec_script));
-            LinearLayout scriptGroup = RamblerUiKit.createCardGroup(this, false);
-            addGroupToggleRow(
-                    scriptGroup,
-                    "output_script",
-                    RamblerText.get(this, R.string.rambler_ci_row_indic_title),
-                    RamblerText.get(this, R.string.rambler_ci_badge_experimental),
-                    RamblerText.get(this, R.string.rambler_ci_row_indic_summary),
-                    RamblerEnhancementsSettings.readPreferNativeIndicScript(this),
-                    checked -> {
-                        if (!RamblerEnhancementsSettings.writePreferNativeIndicScript(this, checked)) {
-                            showToast(RamblerText.get(this, R.string.rambler_ci_toast_script_err));
-                            refreshUiPreservingScroll();
-                        }
-                    });
-            addGroupToParent(contentContainer, scriptGroup);
-        }
-
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_ci_sec_app_rules));
         LinearLayout appRulesGroup = RamblerUiKit.createCardGroup(this, false);
         for (RamblerCustomInstructionRules.Rule rule : rules) {
