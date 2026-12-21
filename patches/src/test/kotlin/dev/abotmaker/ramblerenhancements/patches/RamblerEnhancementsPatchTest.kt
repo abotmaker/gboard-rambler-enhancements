@@ -2446,6 +2446,181 @@ class RamblerEnhancementsPatchTest {
         assertEquals("g", resolved.expandMethodName)
     }
 
+    @Test
+    fun installImeLifecycleHooksUsesRangeInvokeAndHandlesOptionalFinish() {
+        val pub = com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value
+        val serviceType = "Ltest/FakeGoogleIms;"
+        val startImpl = com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(20)
+        startImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x(
+                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+            ),
+        )
+        val finishImpl = com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(2)
+        finishImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x(
+                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+            ),
+        )
+        val onStart = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                serviceType,
+                "onStartInputView",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                        "Landroid/view/inputmethod/EditorInfo;", emptySet(), null,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                        "Z", emptySet(), null,
+                    ),
+                ),
+                "V",
+                pub,
+                emptySet(),
+                emptySet(),
+                startImpl,
+            ),
+        )
+        val onFinish = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                serviceType,
+                "onFinishInputView",
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                        "Z", emptySet(), null,
+                    ),
+                ),
+                "V",
+                pub,
+                emptySet(),
+                emptySet(),
+                finishImpl,
+            ),
+        )
+        val mutableService = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+            com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                serviceType,
+                pub,
+                "Landroid/inputmethodservice/InputMethodService;",
+                emptyList(),
+                null,
+                emptySet(),
+                emptyList(),
+                emptyList(),
+            ),
+        )
+        installImeLifecycleHooks(ImeLifecycleTargets(mutableService, onStart, onFinish))
+
+        val startFirst = onStart.implementation!!.instructions.first()
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, startFirst.opcode)
+        val startRef = (startFirst as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            .reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals(POST_DICTATION_BYOK_TYPE, startRef.definingClass)
+        assertEquals("onImeStartInputView", startRef.name)
+
+        val finishFirst = onFinish.implementation!!.instructions.first()
+        assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC, finishFirst.opcode)
+        val finishRef = (finishFirst as com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+            .reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals(POST_DICTATION_BYOK_TYPE, finishRef.definingClass)
+        assertEquals("onImeFinishInputView", finishRef.name)
+    }
+
+    @Test
+    fun resolveInputConnectionProviderBindingFindsPublicSetterViaUpdateString() {
+        val pub = com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value
+        val priv = com.android.tools.smali.dexlib2.AccessFlags.PRIVATE.value
+        val serviceType = "Ltest/FakeGoogleIms;"
+        val providerType = "Lpfs;"
+
+        val updateRef = com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+            serviceType,
+            "aJ",
+            listOf(providerType, "Z", "Z"),
+            "V",
+        )
+        val updateImpl = com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(4)
+        updateImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c(
+                com.android.tools.smali.dexlib2.Opcode.CONST_STRING,
+                0,
+                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
+                    "updateInputConnectionProvider(), reset=%s",
+                ),
+            ),
+        )
+        updateImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x(
+                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+            ),
+        )
+        val updateMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            serviceType,
+            "aJ",
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(providerType, emptySet(), null),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Z", emptySet(), null),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter("Z", emptySet(), null),
+            ),
+            "V",
+            priv,
+            emptySet(),
+            emptySet(),
+            updateImpl,
+        )
+
+        val setterImpl = com.android.tools.smali.dexlib2.builder.MutableMethodImplementation(4)
+        setterImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n(
+                com.android.tools.smali.dexlib2.Opcode.CONST_4,
+                0,
+                0,
+            ),
+        )
+        setterImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c(
+                com.android.tools.smali.dexlib2.Opcode.INVOKE_DIRECT,
+                4,
+                2,
+                3,
+                0,
+                0,
+                0,
+                updateRef,
+            ),
+        )
+        setterImpl.addInstruction(
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x(
+                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+            ),
+        )
+        val setterMethod = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            serviceType,
+            "dY",
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(providerType, emptySet(), null),
+            ),
+            "V",
+            pub,
+            emptySet(),
+            emptySet(),
+            setterImpl,
+        )
+
+        val cls = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            serviceType,
+            pub,
+            "Landroid/inputmethodservice/InputMethodService;",
+            emptyList(),
+            null,
+            emptySet(),
+            emptyList(),
+            listOf(updateMethod, setterMethod),
+        )
+
+        assertEquals("pfs" to "dY", RamblerDynamicResolver.resolveInputConnectionProviderBinding(cls))
+    }
+
     private fun parseXml(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
     }.newDocumentBuilder().parse(InputSource(StringReader(xml)))

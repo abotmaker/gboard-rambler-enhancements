@@ -188,6 +188,9 @@ public final class RamblerTextPipeline {
      */
     public static void onExtensionActivate(Object agenticExtension, EditorInfo editorInfo) {
         try {
+            if (RamblerPostDictationByok.isCustomPromptInputActive()) {
+                return;
+            }
             activeEditorInfo = editorInfo;
             Context ctx = extractContext(agenticExtension);
             if (ctx == null) {
@@ -222,6 +225,9 @@ public final class RamblerTextPipeline {
                         RamblerLearnedFixesTracker.readAnchorsBeforeCommit(pcn);
                 String beforeCursor = joinAnchors == null ? null : joinAnchors.before;
                 rawText = RamblerPauseResumeRuntime.consumeAndJoinWithFinal(rawText, beforeCursor);
+            }
+            if (RamblerPostDictationByok.isCustomPromptInputActive()) {
+                return rawText;
             }
             EditorInfo editorInfo = resolveEditorInfo(pcn);
             String packageName = editorInfo != null
@@ -1048,6 +1054,12 @@ public final class RamblerTextPipeline {
         return activeEditorInfo;
     }
 
+    static void rememberActiveEditorInfo(EditorInfo editorInfo) {
+        if (editorInfo != null) {
+            activeEditorInfo = editorInfo;
+        }
+    }
+
     private static EditorInfo resolveEditorInfo(Object pcn) {
         if (pcn != null) {
             try {
@@ -1056,7 +1068,9 @@ public final class RamblerTextPipeline {
                 if (getter != null) {
                     Object res = getter.invoke(pcn);
                     if (res instanceof EditorInfo) {
-                        activeEditorInfo = (EditorInfo) res;
+                        if (!RamblerPostDictationByok.isCustomPromptInputActive()) {
+                            activeEditorInfo = (EditorInfo) res;
+                        }
                         return (EditorInfo) res;
                     }
                 }

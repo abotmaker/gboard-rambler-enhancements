@@ -330,6 +330,8 @@ public final class RamblerSpacebarTrigger {
                 && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             RamblerPostDictationUndoChip.rememberKeyboardView(keyboardView);
             RamblerPostDictationUndoChip.onKeyboardKeyTouchDown(keyboardView, event);
+        } else if (event != null && event.getActionMasked() == MotionEvent.ACTION_UP) {
+            RamblerPostDictationByok.onKeyboardKeyTouchUp();
         }
         if (event == null || !pendingHoldRelease) {
             if (activeOverlay != null) {

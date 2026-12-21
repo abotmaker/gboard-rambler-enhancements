@@ -624,6 +624,7 @@ public final class RamblerLearnedFixesTracker {
             return;
         }
         try {
+            RamblerPostDictationByok.onEditorTextPotentiallyChanged();
             synchronized (TRACKER_LOCK) {
                 if (liveTracker == null || !liveTracker.isTracking()) {
                     return;

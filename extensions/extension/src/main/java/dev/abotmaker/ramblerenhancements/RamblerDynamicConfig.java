@@ -133,6 +133,10 @@ public final class RamblerDynamicConfig {
     public static String ACCESSORY_MODE_MINIMIZE_METHOD = "";
     public static String ACCESSORY_MODE_EXPAND_METHOD = "";
 
+    // Gboard GoogleInputMethodService InputConnectionProvider switch (EditTextOnKeyboard routing)
+    public static String IME_INPUT_CONNECTION_PROVIDER_CLASS = "";
+    public static String IME_SET_INPUT_CONNECTION_PROVIDER_METHOD = "";
+
     // Writing Tools V2 ("AI Write") panel controller & main-panel bindings (18.8.3 defaults)
     public static String WRITING_TOOLS_SUBMIT_PROMPT_METHOD = "m";
     public static String WRITING_TOOLS_IMMUTABLE_LIST_COPY_METHOD = "n";

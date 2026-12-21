@@ -509,7 +509,7 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_section_post_ai),
                     RamblerText.get(context, R.string.rambler_pd_chips_enable_title),
                     RamblerText.get(context, R.string.rambler_cat_chips_summary),
-                    "quick action chips post dictation translate polish shorten undo pill bar",
+                    "quick action chips toolbar button on demand sticky post dictation translate polish shorten undo pill bar",
                     RamblerUiKit.IconType.AI_REWRITE));
             items.add(new SettingSearchItem(
                     "auto_learn", null, sec, secLabel,

@@ -44,6 +44,7 @@ public class RamblerPostDictationAndGesturesTest {
         RamblerSpacebarTrigger.resetForTesting();
         RamblerSpacebarTrigger.setClockForTesting(() -> nowElapsedMs);
         RamblerPostDictationByok.clearForTesting();
+        RamblerTextPipeline.clearForTesting();
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
         RamblerEnhancementsSettings.writeSpacebarLongPressRamblerEnabled(context, true);
         RamblerEnhancementsSettings.writeSpacebarLongPressMode(
@@ -55,6 +56,8 @@ public class RamblerPostDictationAndGesturesTest {
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
         RamblerEnhancementsSettings.preferencesOrNull(context)
                 .edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_MODE)
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC)
                 .remove(RamblerPostDictationByok.PREF_KEY_POST_ACTION_CHIPS_JSON)
                 .commit();
         RamblerPostDictationByok.writeTranslationRules(context, Collections.emptyList());
@@ -69,6 +72,7 @@ public class RamblerPostDictationAndGesturesTest {
         RamblerDictationHaptics.setObserverForTesting(null);
         RamblerDictationStats.clearForTesting();
         RamblerPostDictationByok.clearForTesting();
+        RamblerTextPipeline.clearForTesting();
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
     }
 
@@ -454,6 +458,8 @@ public class RamblerPostDictationAndGesturesTest {
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
         RamblerEnhancementsSettings.preferencesOrNull(context)
                 .edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_MODE)
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC)
                 .remove(RamblerPostDictationByok.PREF_KEY_POST_ACTION_CHIPS_JSON)
                 .commit();
         RamblerPostDictationByok.writeTranslationRules(context, Collections.emptyList());
@@ -486,6 +492,8 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
                         true));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO);
         RamblerPostDictationByok.writeActionChips(
                 context,
                 Arrays.asList(
@@ -623,6 +631,1351 @@ public class RamblerPostDictationAndGesturesTest {
         assertTrue(RamblerPostDictationByok.hasActiveActionBar());
         RamblerPostDictationByok.onNewDictationStarted();
         assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+    }
+
+    @Test
+    public void defaultToolbarOnlyModeTimeoutSettingAndBackupRoundTripWork() {
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_ENABLED)
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_MODE)
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC)
+                .commit();
+
+        assertEquals(
+                RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR,
+                RamblerEnhancementsSettings.readPostActionChipsMode(context));
+        assertEquals(7, RamblerEnhancementsSettings.readPostActionChipsAutoTimeoutSeconds(context));
+        assertEquals(7000L, RamblerEnhancementsSettings.readPostActionChipsAutoTimeoutMs(context));
+        assertEquals(7, RamblerEnhancementsSettings.normalizePostActionChipsAutoTimeoutSeconds(0));
+        assertEquals(3, RamblerEnhancementsSettings.normalizePostActionChipsAutoTimeoutSeconds(1));
+        assertEquals(60, RamblerEnhancementsSettings.normalizePostActionChipsAutoTimeoutSeconds(120));
+
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        assertFalse(RamblerEnhancementsSettings.isPostActionChipsAutoAfterDictation(context));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 101;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> RamblerWritingToolsByokClient.CallResult.ok("Hello world", 200, 40),
+                new RamblerPostDictationByok.EditorBridge() {
+                    @Override
+                    public String readTextBeforeCursor(Object pcn, int length) {
+                        return "namaste duniya";
+                    }
+
+                    @Override
+                    public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                        return true;
+                    }
+
+                    @Override
+                    public void dispatchAction(Object pcn, int imeAction) {
+                    }
+                },
+                (ctx, msg) -> {
+                },
+                true);
+
+        // Toolbar-only default does NOT auto-pop chips after dictation.
+        assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "namaste duniya", 0));
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+
+        // Auto-translate still arms Original undo even while mode is toolbar-only.
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "English");
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "namaste duniya", 0));
+        assertTrue(RamblerPostDictationByok.hasPendingUndo());
+
+        // Backup round-trips mode & custom Auto timeout seconds.
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO);
+        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(context, 15);
+        String backup = RamblerBackupManager.exportJson(context);
+        assertTrue(backup.contains("\"postActionChipsMode\": \"auto\""));
+        assertTrue(backup.contains("\"postActionChipsAutoTimeoutSeconds\": 15"));
+
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
+        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(context, 5);
+        assertTrue(RamblerBackupManager.importJson(context, backup).success);
+        assertEquals(
+                RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO,
+                RamblerEnhancementsSettings.readPostActionChipsMode(context));
+        assertEquals(15, RamblerEnhancementsSettings.readPostActionChipsAutoTimeoutSeconds(context));
+    }
+
+    @Test
+    public void toolbarToggleWorksOnTypedSelectedLiveEditsAndDismissesWhenEmpty() {
+        RamblerWritingToolsByokClient.Config readyCfg = new RamblerWritingToolsByokClient.Config(
+                true,
+                RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                "sk-test-secret",
+                RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                true);
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
+        RamblerPostDictationByok.writeActionChips(
+                context,
+                Arrays.asList(
+                        new RamblerPostDictationByok.ActionChip(
+                                "tr_french",
+                                RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                "French",
+                                "French"),
+                        new RamblerPostDictationByok.ActionChip(
+                                RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN,
+                                RamblerPostDictationByok.ActionChip.KIND_INLINE_PROMPT,
+                                "Shorten",
+                                "Make this shorter.")));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 202;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> before = new AtomicReference<>("Hello team");
+        AtomicReference<String> after = new AtomicReference<>("");
+        AtomicReference<String> selected = new AtomicReference<>("");
+        AtomicReference<String> lastToast = new AtomicReference<>();
+        List<String> sent = new ArrayList<>();
+        Object fakeEditor = new Object();
+
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readSelectedText(Object pcn) {
+                return selected.get();
+            }
+
+            @Override
+            public boolean replaceSelection(Object pcn, String replacement) {
+                String sel = selected.get();
+                if (sel == null || sel.isEmpty()) {
+                    return false;
+                }
+                before.set(before.get() + replacement);
+                selected.set("");
+                return true;
+            }
+
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return before.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                String b = before.get();
+                if (deleteCount <= 0 || deleteCount > b.length()) {
+                    return false;
+                }
+                before.set(b.substring(0, b.length() - deleteCount) + replacement);
+                return true;
+            }
+
+            @Override
+            public RamblerPostDictationByok.FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
+                return new RamblerPostDictationByok.FullSurrounding(before.get(), after.get());
+            }
+
+            @Override
+            public boolean replaceSurrounding(
+                    Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+                String b = before.get();
+                String a = after.get();
+                if (deleteBefore < 0 || deleteBefore > b.length()
+                        || deleteAfter < 0 || deleteAfter > a.length()) {
+                    return false;
+                }
+                before.set(b.substring(0, b.length() - deleteBefore) + replacement);
+                after.set(a.substring(deleteAfter));
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    sent.add(task.userMessage);
+                    if ("French".equals(task.label)) {
+                        return RamblerWritingToolsByokClient.CallResult.ok(
+                                "Bonjour [" + task.userMessage + "]", 200, 40);
+                    }
+                    return RamblerWritingToolsByokClient.CallResult.ok(
+                            "Short [" + task.userMessage + "]", 200, 35);
+                },
+                bridge,
+                (ctx, msg) -> lastToast.set(msg),
+                true);
+        RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, editor);
+
+        // 1. Guards: unconfigured BYOK, password field, empty box, too long.
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        false, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "", "", "", false));
+        assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertEquals("Set up an AI provider in Rambler settings first.", lastToast.get());
+
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(readyCfg);
+        EditorInfo pw = new EditorInfo();
+        pw.packageName = "com.whatsapp";
+        pw.fieldId = 203;
+        pw.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, pw);
+        assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertEquals("Quick actions are disabled in password fields.", lastToast.get());
+
+        RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, editor);
+        before.set("   ");
+        assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertEquals("Type or select some text first.", lastToast.get());
+
+        before.set("x".repeat(2600));
+        assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertEquals("Text is too long (select up to 2,500 characters).", lastToast.get());
+
+        // 2. Typed text whole-box transform + Original revert.
+        before.set("Hello team");
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("Bonjour [Hello team]", before.get());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Hello team", before.get());
+
+        // 3. Live edit while sticky bar stays open -> next chip tap reads fresh text.
+        before.set("Hello team tomorrow");
+        assertTrue(RamblerPostDictationByok.triggerActionChip(
+                context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
+        assertEquals("Hello team tomorrow", sent.get(sent.size() - 1));
+        assertEquals("Short [Hello team tomorrow]", before.get());
+
+        // 4. Text box cleared (simulates Send) -> sticky check auto-dismisses.
+        before.set("");
+        assertTrue(RamblerPostDictationByok.checkStickySessionEmptyForTesting());
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+
+        // 5. Highlighted selection replaces only selection, reverts cleanly, then second tap toggles OFF.
+        before.set("Keep ");
+        selected.set("this part");
+        after.set(" untouched.");
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("Keep Bonjour [this part]", before.get());
+        assertEquals(" untouched.", after.get());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(
+                context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
+        assertEquals("this part", sent.get(sent.size() - 1));
+        assertEquals("Keep Short [this part]", before.get());
+        assertEquals(" untouched.", after.get());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Keep this part", before.get());
+        assertEquals(" untouched.", after.get());
+
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+    }
+
+    @Test
+    public void stickyToolbarReapplyingSameChipAfterTypingPreservesBothSentences() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
+        RamblerPostDictationByok.writeActionChips(
+                context,
+                Collections.singletonList(
+                        new RamblerPostDictationByok.ActionChip(
+                                "tr_french",
+                                RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                "French",
+                                "French")));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 210;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> before = new AtomicReference<>("Hello");
+        AtomicReference<String> after = new AtomicReference<>("");
+        List<String> sent = new ArrayList<>();
+        Object fakeEditor = new Object();
+
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return before.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                return replaceSurrounding(pcn, deleteCount, 0, replacement);
+            }
+
+            @Override
+            public RamblerPostDictationByok.FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
+                return new RamblerPostDictationByok.FullSurrounding(before.get(), after.get());
+            }
+
+            @Override
+            public boolean replaceSurrounding(
+                    Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+                String b = before.get();
+                String a = after.get();
+                if (deleteBefore < 0 || deleteBefore > b.length()
+                        || deleteAfter < 0 || deleteAfter > a.length()) {
+                    return false;
+                }
+                before.set(b.substring(0, b.length() - deleteBefore) + replacement);
+                after.set(a.substring(deleteAfter));
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    sent.add(task.userMessage);
+                    return RamblerWritingToolsByokClient.CallResult.ok(
+                            "Bonjour [" + task.userMessage + "]", 200, 30);
+                },
+                bridge,
+                (ctx, msg) -> {
+                },
+                true);
+        RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, editor);
+
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("Bonjour [Hello]", before.get());
+        assertEquals("tr_french", RamblerPostDictationByok.activeChipIdForTesting());
+
+        // Type another English sentence and immediately re-tap French without waiting for poll.
+        before.set("Bonjour [Hello]. How are you?");
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("Bonjour [Hello]. How are you?", sent.get(1));
+        assertEquals("Bonjour [Bonjour [Hello]. How are you?]", before.get());
+
+        // Original restores both sentences intact.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Bonjour [Hello]. How are you?", before.get());
+
+        // Re-apply French (cache hit -> active), append a third sentence, and trigger sticky check.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("tr_french", RamblerPostDictationByok.activeChipIdForTesting());
+        before.set("Bonjour [Bonjour [Hello]. How are you?] Third sentence.");
+        assertFalse(RamblerPostDictationByok.checkStickySessionEmptyForTesting());
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+        assertEquals(null, RamblerPostDictationByok.activeChipIdForTesting());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals(
+                "Bonjour [Bonjour [Hello]. How are you?] Third sentence.",
+                sent.get(2));
+
+        // Empty box must close the sticky bar (never false-match 0 == 0).
+        before.set("");
+        assertTrue(RamblerPostDictationByok.checkStickySessionEmptyForTesting());
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+
+        // Non-bilingual translate prompt guides mixed-language preservation.
+        RamblerPostDictationByok.TranslationRule rule = new RamblerPostDictationByok.TranslationRule(
+                "r1",
+                Collections.emptyList(),
+                "French",
+                RamblerPostDictationByok.STYLE_NATURAL,
+                false,
+                true);
+        String prompt = RamblerPostDictationByok.buildTranslateSystemPrompt(rule);
+        assertTrue(prompt.contains("already in French and other parts are in another language"));
+        assertTrue(prompt.contains("keep the French parts and translate the rest"));
+    }
+
+    @Test
+    public void reflectiveEditorBridgeFinishesComposingAndFallsBackViaExtractedText() {
+        RamblerPostDictationByok.EditorBridge bridge =
+                RamblerPostDictationByok.defaultEditorBridgeForTesting();
+
+        class RecordingInputConnection extends android.view.inputmethod.InputConnectionWrapper {
+            final List<String> calls = new ArrayList<>();
+            boolean deleteResult = true;
+            android.view.inputmethod.ExtractedText extractedToReturn;
+            boolean setSelectionResult = true;
+
+            RecordingInputConnection() {
+                super(null, false);
+            }
+
+            @Override
+            public boolean beginBatchEdit() {
+                calls.add("beginBatchEdit");
+                return true;
+            }
+
+            @Override
+            public boolean endBatchEdit() {
+                calls.add("endBatchEdit");
+                return true;
+            }
+
+            @Override
+            public boolean finishComposingText() {
+                calls.add("finishComposingText");
+                return true;
+            }
+
+            @Override
+            public boolean deleteSurroundingText(int beforeLength, int afterLength) {
+                calls.add("deleteSurroundingText:" + beforeLength + ":" + afterLength);
+                return deleteResult;
+            }
+
+            @Override
+            public android.view.inputmethod.ExtractedText getExtractedText(
+                    android.view.inputmethod.ExtractedTextRequest request, int flags) {
+                calls.add("getExtractedText");
+                return extractedToReturn;
+            }
+
+            @Override
+            public boolean setSelection(int start, int end) {
+                calls.add("setSelection:" + start + ":" + end);
+                return setSelectionResult;
+            }
+
+            @Override
+            public boolean commitText(CharSequence text, int newCursorPosition) {
+                calls.add("commitText:" + text);
+                return true;
+            }
+        }
+
+        // Case A: finishComposingText runs before deleteSurroundingText and commitText.
+        RecordingInputConnection icA = new RecordingInputConnection();
+        assertTrue(bridge.replaceSurrounding(icA, 5, 2, "Bonjour"));
+        assertEquals(
+                Arrays.asList(
+                        "beginBatchEdit",
+                        "finishComposingText",
+                        "deleteSurroundingText:5:2",
+                        "commitText:Bonjour",
+                        "endBatchEdit"),
+                icA.calls);
+
+        // Case B: deleteSurroundingText fails, ExtractedText exact-length fallback succeeds.
+        RecordingInputConnection icB = new RecordingInputConnection();
+        icB.deleteResult = false;
+        android.view.inputmethod.ExtractedText et = new android.view.inputmethod.ExtractedText();
+        et.text = "abcdefg";
+        icB.extractedToReturn = et;
+        assertTrue(bridge.replaceSurrounding(icB, 5, 2, "Bonjour"));
+        assertEquals(
+                Arrays.asList(
+                        "beginBatchEdit",
+                        "finishComposingText",
+                        "deleteSurroundingText:5:2",
+                        "getExtractedText",
+                        "setSelection:0:7",
+                        "commitText:Bonjour",
+                        "endBatchEdit"),
+                icB.calls);
+
+        // Case C: deleteSurroundingText fails and ExtractedText is null -> returns false, no commitText.
+        RecordingInputConnection icC = new RecordingInputConnection();
+        icC.deleteResult = false;
+        icC.extractedToReturn = null;
+        assertFalse(bridge.replaceSurrounding(icC, 5, 2, "Bonjour"));
+        assertFalse(icC.calls.contains("commitText:Bonjour"));
+
+        // Case D: deleteSurroundingText fails and ExtractedText length mismatches -> returns false, no commitText.
+        RecordingInputConnection icD = new RecordingInputConnection();
+        icD.deleteResult = false;
+        android.view.inputmethod.ExtractedText wrongEt = new android.view.inputmethod.ExtractedText();
+        wrongEt.text = "abc";
+        icD.extractedToReturn = wrongEt;
+        assertFalse(bridge.replaceSurrounding(icD, 5, 2, "Bonjour"));
+        assertFalse(icD.calls.contains("commitText:Bonjour"));
+    }
+
+    @Test
+    public void appliedActionChipReleasesHighlightBackToIdleColor() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        String prevBgMethod = RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD;
+        String prevFgMethod = RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD;
+        RamblerWidgetThemeHelper.clearForTesting();
+
+        try {
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = "bg";
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = "fg";
+
+            RamblerEnhancementsTest.FakeStyledLayoutInflater inflater =
+                    new RamblerEnhancementsTest.FakeStyledLayoutInflater();
+            inflater.fgColors.put(".icon.for-header-icon", 0xFFE3E3E3);
+            inflater.bgColors.put(".keyboard-header-area", 0xFF121212);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0xFF2B2C2F);
+            inflater.bgColors.put(".bg-chip-item-suggestion:selected", 0xFFD2E3FC);
+            inflater.fgColors.put(".chip-item-suggestion-text:selected", 0xFF181B22);
+
+            Context themedContext = new android.content.ContextWrapper(activity) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return inflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+
+            android.widget.LinearLayout holder = new android.widget.LinearLayout(themedContext);
+            holder.setOrientation(android.widget.LinearLayout.VERTICAL);
+            FrameLayout header = new FrameLayout(themedContext);
+            holder.addView(header, new android.widget.LinearLayout.LayoutParams(400, 50));
+            FrameLayout body = new FrameLayout(themedContext);
+            holder.addView(body, new android.widget.LinearLayout.LayoutParams(400, 300));
+            activity.setContentView(holder);
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(350, exact));
+            holder.layout(0, 0, 400, 350);
+
+            RamblerPostDictationUndoChip.rememberKeyboardView(header);
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Collections.singletonList(
+                            new RamblerPostDictationUndoChip.ChipItem("cp_genz", "genz")),
+                    "cp_genz",
+                    null,
+                    true,
+                    null,
+                    id -> {
+                    },
+                    null,
+                    false);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            android.widget.LinearLayout wrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            android.widget.LinearLayout capsule =
+                    wrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            android.widget.HorizontalScrollView scroll =
+                    (android.widget.HorizontalScrollView) capsule.getChildAt(1);
+            android.widget.LinearLayout row = (android.widget.LinearLayout) scroll.getChildAt(0);
+            android.widget.TextView genzBtn = (android.widget.TextView) row.getChildAt(1);
+
+            assertEquals(0xFFD2E3FC, rippleFillColor(genzBtn));
+            assertEquals(0xFF181B22, genzBtn.getCurrentTextColor());
+            assertTrue(RamblerPostDictationUndoChip.isAppliedHighlightPendingForTesting());
+
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(
+                            RamblerPostDictationUndoChip.APPLIED_HIGHLIGHT_MS));
+            assertEquals(0xFF2B2C2F, rippleFillColor(genzBtn));
+            assertEquals(0xFFE3E3E3, genzBtn.getCurrentTextColor());
+            assertFalse(RamblerPostDictationUndoChip.isAppliedHighlightPendingForTesting());
+        } finally {
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
+        }
+    }
+
+    @Test
+    public void inlineCustomPromptTransformsCurrentTextChainsWithChipsAndGuardsDictation() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
+        RamblerPostDictationByok.writeActionChips(
+                context,
+                Collections.singletonList(
+                        new RamblerPostDictationByok.ActionChip(
+                                "tr_french",
+                                RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                "French",
+                                "French")));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 310;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> before = new AtomicReference<>("Hello team");
+        AtomicReference<String> after = new AtomicReference<>("");
+        List<String> sentUsers = new ArrayList<>();
+        List<String> sentSystems = new ArrayList<>();
+        Object fakeEditor = new Object();
+
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return before.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                return replaceSurrounding(pcn, deleteCount, 0, replacement);
+            }
+
+            @Override
+            public RamblerPostDictationByok.FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
+                return new RamblerPostDictationByok.FullSurrounding(before.get(), after.get());
+            }
+
+            @Override
+            public boolean replaceSurrounding(
+                    Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+                String b = before.get();
+                String a = after.get();
+                if (deleteBefore < 0 || deleteBefore > b.length()
+                        || deleteAfter < 0 || deleteAfter > a.length()) {
+                    return false;
+                }
+                before.set(b.substring(0, b.length() - deleteBefore) + replacement);
+                after.set(a.substring(deleteAfter));
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    sentUsers.add(task.userMessage);
+                    sentSystems.add(task.systemPrompt);
+                    return RamblerWritingToolsByokClient.CallResult.ok(
+                            "[" + task.label + ":" + task.userMessage + "]", 200, 30);
+                },
+                bridge,
+                (ctx, msg) -> {
+                },
+                true);
+        RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, editor);
+
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.openCustomPromptInput(context));
+
+        // Internal EditTextOnKeyboard activation fired by Gboard's setInputConnectionProvider must
+        // NOT dismiss the prompt box or clobber activeEditorInfo.
+        EditorInfo internalEditor = new EditorInfo();
+        internalEditor.packageName = "dev.jason.com.google.android.inputmethod.latin";
+        internalEditor.fieldId = 999;
+        internalEditor.inputType = InputType.TYPE_CLASS_TEXT;
+        RamblerTextPipeline.onExtensionActivate(null, internalEditor);
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+        assertTrue(RamblerPostDictationByok.isCustomPromptInputActive());
+        assertEquals("com.whatsapp", RamblerTextPipeline.activeEditorInfoOrNull().packageName);
+
+        // Voice dictation invoked to speak the prompt must NOT dismiss or run BYOK on the prompt.
+        RamblerPostDictationByok.onNewDictationStarted();
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+        assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                context, fakeEditor, editor, "com.whatsapp", "make it formal", 0));
+        assertTrue(sentUsers.isEmpty());
+
+        // First custom prompt transforms current box text.
+        assertTrue(RamblerPostDictationByok.triggerCustomPrompt(context, "make it formal"));
+        assertEquals("Hello team", sentUsers.get(0));
+        assertTrue(sentSystems.get(0).contains("make it formal"));
+        assertEquals("[Custom:Hello team]", before.get());
+        assertEquals(
+                RamblerPostDictationByok.CUSTOM_PROMPT_CHIP_ID,
+                RamblerPostDictationByok.activeChipIdForTesting());
+
+        // Second custom prompt chains against the updated text, while Original still reverts to initial text.
+        assertTrue(RamblerPostDictationByok.triggerCustomPrompt(context, "shorten to 2 words"));
+        assertEquals("[Custom:Hello team]", sentUsers.get(1));
+        assertTrue(sentSystems.get(1).contains("shorten to 2 words"));
+        assertEquals("[Custom:[Custom:Hello team]]", before.get());
+
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Hello team", before.get());
+
+        // Opening and cancelling leaves the session open and active.
+        assertTrue(RamblerPostDictationByok.openCustomPromptInput(context));
+        RamblerPostDictationByok.cancelCustomPromptInput(context);
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+
+        // A real app/field switch from InputMethodService.onStartInputView closes and detaches.
+        assertTrue(RamblerPostDictationByok.openCustomPromptInput(context));
+        EditorInfo otherAppEditor = new EditorInfo();
+        otherAppEditor.packageName = "com.google.android.gm";
+        otherAppEditor.fieldId = 555;
+        otherAppEditor.inputType = InputType.TYPE_CLASS_TEXT;
+        RamblerPostDictationByok.onImeStartInputView(null, otherAppEditor);
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+        assertFalse(RamblerPostDictationByok.isCustomPromptInputActive());
+    }
+
+    @Test
+    public void customPromptUpdatesWorkingBaseForPresetChipsWhileOriginalRevertsAllAndPromptOverridesAppRules() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
+        RamblerPostDictationByok.writeActionChips(
+                context,
+                Arrays.asList(
+                        new RamblerPostDictationByok.ActionChip(
+                                "tr_french",
+                                RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                "French",
+                                "French"),
+                        new RamblerPostDictationByok.ActionChip(
+                                RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN,
+                                RamblerPostDictationByok.ActionChip.KIND_INLINE_PROMPT,
+                                "Shorten",
+                                "Shorten it.")));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 320;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> before = new AtomicReference<>("Hello team");
+        AtomicReference<String> after = new AtomicReference<>("");
+        List<String> sentUsers = new ArrayList<>();
+        Object fakeEditor = new Object();
+
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return before.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                return replaceSurrounding(pcn, deleteCount, 0, replacement);
+            }
+
+            @Override
+            public RamblerPostDictationByok.FullSurrounding readFullSurrounding(
+                    Object pcn, int maxLength) {
+                return new RamblerPostDictationByok.FullSurrounding(before.get(), after.get());
+            }
+
+            @Override
+            public boolean replaceSurrounding(
+                    Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+                String b = before.get();
+                String a = after.get();
+                if (deleteBefore < 0 || deleteBefore > b.length()
+                        || deleteAfter < 0 || deleteAfter > a.length()) {
+                    return false;
+                }
+                before.set(b.substring(0, b.length() - deleteBefore) + replacement);
+                after.set(a.substring(deleteAfter));
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    sentUsers.add(task.userMessage);
+                    return RamblerWritingToolsByokClient.CallResult.ok(
+                            "[" + task.label + ":" + task.userMessage + "]", 200, 20);
+                },
+                bridge,
+                (ctx, msg) -> {
+                },
+                true);
+        RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, editor);
+
+        // 1. Preset -> Preset -> Preset shares originalText and uses 0 ms cache hit.
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("[French:Hello team]", before.get());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(
+                context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
+        assertEquals("[Shorten:Hello team]", before.get());
+        assertEquals(2, sentUsers.size());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("[French:Hello team]", before.get());
+        assertEquals(2, sentUsers.size());
+
+        // 2. [✎] updates working chipBaseText and clears preset cache, while Original keeps initial text.
+        assertTrue(RamblerPostDictationByok.triggerCustomPrompt(context, "add I'll be late"));
+        assertEquals("[Custom:[French:Hello team]]", before.get());
+        assertEquals(3, sentUsers.size());
+        String customResult = before.get();
+
+        // Preset after [✎] runs fresh on customResult instead of reverting to Hello team or stale cache.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals(4, sentUsers.size());
+        assertEquals(customResult, sentUsers.get(3));
+        assertEquals("[French:" + customResult + "]", before.get());
+
+        // Second preset also runs against customResult (not French output), and re-tapping French hits cache.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(
+                context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
+        assertEquals(5, sentUsers.size());
+        assertEquals(customResult, sentUsers.get(4));
+        assertEquals("[Shorten:" + customResult + "]", before.get());
+
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals(5, sentUsers.size());
+        assertEquals("[French:" + customResult + "]", before.get());
+
+        // 3. Original restores very first starting text and resets chipBaseText + cache.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Hello team", before.get());
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals(6, sentUsers.size());
+        assertEquals("Hello team", sentUsers.get(5));
+        assertEquals("[French:Hello team]", before.get());
+
+        // 4. Custom prompt system prompt explicitly prioritizes user instruction over app style rules.
+        RamblerPostDictationByok.CustomPrompt adHoc = new RamblerPostDictationByok.CustomPrompt(
+                RamblerPostDictationByok.CUSTOM_PROMPT_CHIP_ID,
+                "Custom",
+                "Translate to Hindi",
+                "",
+                Collections.emptyList(),
+                true);
+        String sysPrompt = RamblerPostDictationByok.buildCustomPromptSystemPrompt(
+                adHoc, null, "Always write in casual English.");
+        assertTrue(sysPrompt.contains("unless the instruction asks to change them"));
+        assertTrue(sysPrompt.contains("User instruction (highest priority):"));
+        assertTrue(sysPrompt.contains("only when they do not conflict with the user instruction above"));
+    }
+
+    @Test
+    public void customPromptPencilButtonOpensFreshInputRoutesProviderAndReleasesPulse() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        String prevBgMethod = RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD;
+        String prevFgMethod = RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD;
+        RamblerWidgetThemeHelper.clearForTesting();
+
+        try {
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = "bg";
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = "fg";
+
+            RamblerEnhancementsTest.FakeStyledLayoutInflater inflater =
+                    new RamblerEnhancementsTest.FakeStyledLayoutInflater();
+            inflater.fgColors.put(".icon.for-header-icon", 0xFFE3E3E3);
+            inflater.bgColors.put(".keyboard-header-area", 0xFF121212);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0xFF2B2C2F);
+            inflater.bgColors.put(".bg-chip-item-suggestion:selected", 0xFFD2E3FC);
+            inflater.fgColors.put(".chip-item-suggestion-text:selected", 0xFF181B22);
+
+            Context themedContext = new android.content.ContextWrapper(activity) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return inflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+
+            android.widget.LinearLayout holder = new android.widget.LinearLayout(themedContext);
+            holder.setOrientation(android.widget.LinearLayout.VERTICAL);
+            FrameLayout header = new FrameLayout(themedContext);
+            holder.addView(header, new android.widget.LinearLayout.LayoutParams(400, 50));
+            FrameLayout body = new FrameLayout(themedContext);
+            holder.addView(body, new android.widget.LinearLayout.LayoutParams(400, 300));
+            activity.setContentView(holder);
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(350, exact));
+            holder.layout(0, 0, 400, 350);
+
+            int[] attachCalls = new int[] {0};
+            int[] detachCalls = new int[] {0};
+            int[] cancelCalls = new int[] {0};
+            List<Boolean> promptActiveDuringDetach = new ArrayList<>();
+            List<String> submitted = new ArrayList<>();
+            RamblerPostDictationUndoChip.InputProviderRouter router =
+                    new RamblerPostDictationUndoChip.InputProviderRouter() {
+                        @Override
+                        public boolean attach(
+                                android.inputmethodservice.InputMethodService service,
+                                android.view.View providerView) {
+                            attachCalls[0]++;
+                            return true;
+                        }
+
+                        @Override
+                        public void detach(android.inputmethodservice.InputMethodService service) {
+                            promptActiveDuringDetach.add(
+                                    RamblerPostDictationUndoChip.isPromptInputActive());
+                            detachCalls[0]++;
+                        }
+                    };
+            RamblerPostDictationUndoChip.PromptActionCallback promptCb =
+                    new RamblerPostDictationUndoChip.PromptActionCallback() {
+                        @Override
+                        public boolean onOpenPrompt() {
+                            return true;
+                        }
+
+                        @Override
+                        public void onSubmitPrompt(String promptText) {
+                            submitted.add(promptText);
+                        }
+
+                        @Override
+                        public void onCancelPrompt() {
+                            cancelCalls[0]++;
+                        }
+                    };
+
+            RamblerPostDictationUndoChip.setInputProviderRouterOverrideForTesting(router);
+            RamblerPostDictationUndoChip.rememberKeyboardView(header);
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Collections.singletonList(
+                            new RamblerPostDictationUndoChip.ChipItem("tr_fr", "French")),
+                    null,
+                    null,
+                    false,
+                    null,
+                    id -> {
+                    },
+                    null,
+                    true,
+                    promptCb);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(350, exact));
+            holder.layout(0, 0, 400, 350);
+
+            android.widget.LinearLayout wrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            android.widget.LinearLayout capsule =
+                    wrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            assertEquals(3, capsule.getChildCount());
+            android.view.View closeBtn = capsule.getChildAt(0);
+            android.widget.HorizontalScrollView scroll =
+                    (android.widget.HorizontalScrollView) capsule.getChildAt(1);
+            android.widget.LinearLayout row = (android.widget.LinearLayout) scroll.getChildAt(0);
+            android.view.View pencilBtn = capsule.getChildAt(2);
+            assertEquals(RamblerPostDictationUndoChip.CUSTOM_PROMPT_BTN_TAG, pencilBtn.getTag());
+            assertEquals(closeBtn.getLayoutParams().width, pencilBtn.getLayoutParams().width);
+            assertEquals(closeBtn.getLayoutParams().height, pencilBtn.getLayoutParams().height);
+            assertEquals(0, row.getPaddingRight());
+            assertEquals(0xFF2B2C2F, rippleFillColor(pencilBtn));
+            assertEquals(0, detachCalls[0]);
+
+            // Tap pencil -> opens fresh empty prompt input, routes provider, ignores body touch & timer.
+            assertTrue(pencilBtn.performClick());
+            assertTrue(RamblerPostDictationUndoChip.isPromptInputActive());
+            assertFalse(RamblerPostDictationUndoChip.isAutoDismissScheduledForTesting());
+            assertEquals(1, attachCalls[0]);
+
+            android.widget.EditText input =
+                    capsule.findViewWithTag(RamblerPostDictationUndoChip.PROMPT_INPUT_TAG);
+            android.view.View sendBtn =
+                    capsule.findViewWithTag(RamblerPostDictationUndoChip.PROMPT_SEND_TAG);
+            assertNotNull(input);
+            assertNotNull(sendBtn);
+            assertEquals("", input.getText().toString());
+            assertFalse(sendBtn.isEnabled());
+
+            android.view.MotionEvent down = android.view.MotionEvent.obtain(
+                    0L, 0L, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0);
+            try {
+                RamblerPostDictationUndoChip.onKeyboardKeyTouchDown(body, down);
+            } finally {
+                down.recycle();
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+            assertTrue(RamblerPostDictationUndoChip.isPromptInputActive());
+
+            input.setText("make it concise");
+            assertTrue(sendBtn.isEnabled());
+            assertEquals(0xFF2B2C2F, rippleFillColor(sendBtn));
+            int detachesBeforeSubmit = detachCalls[0];
+            assertTrue(sendBtn.performClick());
+            assertFalse(RamblerPostDictationUndoChip.isPromptInputActive());
+            assertEquals(detachesBeforeSubmit + 1, detachCalls[0]);
+            assertEquals(Boolean.TRUE, promptActiveDuringDetach.get(promptActiveDuringDetach.size() - 1));
+            assertEquals(Collections.singletonList("make it concise"), submitted);
+
+            // Busy state shows Custom spinner pill and disables pencil button without spurious detach.
+            int detachesBeforeBusy = detachCalls[0];
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Collections.singletonList(
+                            new RamblerPostDictationUndoChip.ChipItem("tr_fr", "French")),
+                    null,
+                    RamblerPostDictationByok.CUSTOM_PROMPT_CHIP_ID,
+                    false,
+                    null,
+                    id -> {
+                    },
+                    null,
+                    false,
+                    promptCb);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(detachesBeforeBusy, detachCalls[0]);
+            wrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            capsule = wrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            scroll = (android.widget.HorizontalScrollView) capsule.getChildAt(1);
+            row = (android.widget.LinearLayout) scroll.getChildAt(0);
+            pencilBtn = capsule.getChildAt(2);
+            assertEquals(2, row.getChildCount());
+            assertFalse(pencilBtn.isEnabled());
+            assertTrue(pencilBtn.getAlpha() < 1f);
+
+            // Applied state pulses pencil button accent color then releases back to idle.
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Collections.singletonList(
+                            new RamblerPostDictationUndoChip.ChipItem("tr_fr", "French")),
+                    RamblerPostDictationByok.CUSTOM_PROMPT_CHIP_ID,
+                    null,
+                    true,
+                    null,
+                    id -> {
+                    },
+                    null,
+                    false,
+                    promptCb);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            wrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            capsule = wrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            pencilBtn = capsule.getChildAt(2);
+            assertEquals(0xFFD2E3FC, rippleFillColor(pencilBtn));
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(
+                            RamblerPostDictationUndoChip.APPLIED_HIGHLIGHT_MS));
+            assertEquals(0xFF2B2C2F, rippleFillColor(pencilBtn));
+
+            // Reopening starts completely fresh (empty), and Back detaches provider and notifies cancel.
+            assertTrue(pencilBtn.performClick());
+            input = capsule.findViewWithTag(RamblerPostDictationUndoChip.PROMPT_INPUT_TAG);
+            android.view.View backBtn =
+                    capsule.findViewWithTag(RamblerPostDictationUndoChip.PROMPT_BACK_TAG);
+            assertEquals("", input.getText().toString());
+            int detachesBeforeBack = detachCalls[0];
+            assertTrue(backBtn.performClick());
+            assertEquals(detachesBeforeBack + 1, detachCalls[0]);
+            assertEquals(1, cancelCalls[0]);
+            assertFalse(RamblerPostDictationUndoChip.isPromptInputActive());
+
+            int detachesBeforeDismiss = detachCalls[0];
+            RamblerPostDictationUndoChip.dismiss();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(detachesBeforeDismiss, detachCalls[0]);
+        } finally {
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
+        }
+    }
+
+    @Test
+    public void dictatingCustomPromptPreservesHostEditorInfoSkipsSideEffectsAndApplies() {
+        boolean prevCustomInstr = RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS;
+        boolean prevProdTools = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
+        String prevCtxField = RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD;
+        String prevEditorField = RamblerDynamicConfig.AGENTIC_EDITOR_INFO_FIELD;
+        String prevPcnGetter = RamblerDynamicConfig.PCN_GET_EDITOR_INFO_METHOD;
+        String prevPcnPerform = RamblerDynamicConfig.PCN_PERFORM_ACTION_METHOD;
+        boolean prevHistory = RamblerEnhancementsSettings.readHistoryEnabled(context);
+        boolean prevStrip = RamblerEnhancementsSettings.readStripTrailingPeriod(context);
+        boolean prevVoiceSend = RamblerEnhancementsSettings.readVoiceSendEnabled(context);
+        String prevVoiceSendTriggers = RamblerEnhancementsSettings.readVoiceSendTriggers(context);
+
+        try {
+            RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = true;
+            RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+            RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD = "ctx";
+            RamblerDynamicConfig.AGENTIC_EDITOR_INFO_FIELD = "editorInfo";
+            RamblerDynamicConfig.PCN_GET_EDITOR_INFO_METHOD = "getEditorInfo";
+            RamblerDynamicConfig.PCN_PERFORM_ACTION_METHOD = "performEditorAction";
+
+            RamblerEnhancementsSettings.writeHistoryEnabled(context, true);
+            RamblerEnhancementsSettings.writeStripTrailingPeriod(context, true);
+            RamblerEnhancementsSettings.writeVoiceSendEnabled(context, true);
+            RamblerEnhancementsSettings.writeVoiceSendTriggers(context, "hit send");
+            RamblerTextPipeline.clearHistory(context);
+
+            RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                    new RamblerWritingToolsByokClient.Config(
+                            true,
+                            RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                            "sk-test-secret",
+                            RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                            RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                            true));
+            RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+            RamblerEnhancementsSettings.writePostActionChipsMode(
+                    context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
+            RamblerPostDictationByok.writeActionChips(
+                    context,
+                    Collections.singletonList(
+                            new RamblerPostDictationByok.ActionChip(
+                                    "tr_french",
+                                    RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                    "French",
+                                    "French")));
+
+            EditorInfo hostEditor = new EditorInfo();
+            hostEditor.packageName = "com.whatsapp";
+            hostEditor.fieldId = 310;
+            hostEditor.inputType = InputType.TYPE_CLASS_TEXT;
+
+            EditorInfo internalEditor = new EditorInfo();
+            internalEditor.packageName = "dev.jason.com.google.android.inputmethod.latin";
+            internalEditor.fieldId = 999;
+            internalEditor.inputType = InputType.TYPE_CLASS_TEXT;
+            internalEditor.imeOptions = EditorInfo.IME_ACTION_SEND;
+
+            RamblerFlagRuntime.seedApplicationContext(context);
+            RamblerFlagRuntime.onActivePackageChanged(context, "com.whatsapp");
+
+            AtomicReference<String> before = new AtomicReference<>("Hello team");
+            AtomicReference<String> after = new AtomicReference<>("");
+            List<String> sentUsers = new ArrayList<>();
+            List<String> sentSystems = new ArrayList<>();
+            List<Integer> dispatchedActions = new ArrayList<>();
+            Object fakeEditor = new Object();
+
+            RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+                @Override
+                public String readTextBeforeCursor(Object pcn, int length) {
+                    return before.get();
+                }
+
+                @Override
+                public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                    return replaceSurrounding(pcn, deleteCount, 0, replacement);
+                }
+
+                @Override
+                public RamblerPostDictationByok.FullSurrounding readFullSurrounding(
+                        Object pcn, int maxLength) {
+                    return new RamblerPostDictationByok.FullSurrounding(before.get(), after.get());
+                }
+
+                @Override
+                public boolean replaceSurrounding(
+                        Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+                    String b = before.get();
+                    String a = after.get();
+                    if (deleteBefore < 0 || deleteBefore > b.length()
+                            || deleteAfter < 0 || deleteAfter > a.length()) {
+                        return false;
+                    }
+                    before.set(b.substring(0, b.length() - deleteBefore) + replacement);
+                    after.set(a.substring(deleteAfter));
+                    return true;
+                }
+
+                @Override
+                public void dispatchAction(Object pcn, int imeAction) {
+                    dispatchedActions.add(imeAction);
+                }
+            };
+
+            RamblerPostDictationByok.setOverridesForTesting(
+                    (cfg, task) -> {
+                        sentUsers.add(task.userMessage);
+                        sentSystems.add(task.systemPrompt);
+                        return RamblerWritingToolsByokClient.CallResult.ok(
+                                "[" + task.label + ":" + task.userMessage + "]", 200, 30);
+                    },
+                    bridge,
+                    (ctx, msg) -> {
+                    },
+                    true);
+            RamblerPostDictationByok.setToolbarOverridesForTesting(fakeEditor, hostEditor);
+            RamblerTextPipeline.setActionDispatcherForTesting(
+                    (pcn, action) -> dispatchedActions.add(action));
+
+            assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+            assertTrue(RamblerPostDictationByok.openCustomPromptInput(context));
+
+            // 1. Dictating into EditTextOnKeyboard strips <custom_instruction> and preserves
+            //    RamblerFlagRuntime's active host package.
+            Object fakeExt = new Object() {
+                final Context ctx = context;
+                final EditorInfo editorInfo = internalEditor;
+            };
+            RamblerCustomInstructionRules.setDefaultInstructionOverrideForTesting(
+                    "Always reply in French");
+            android.os.Bundle bundle = new android.os.Bundle();
+            ArrayList<String> prefs = new ArrayList<>();
+            prefs.add("<app_context>com.whatsapp</app_context>");
+            prefs.add(RamblerCustomInstructionRules.wrapCustomInstruction("Always reply in French"));
+            bundle.putStringArrayList(
+                    RamblerCustomInstructionRules.BUNDLE_USER_PREFERENCES_KEY, prefs);
+
+            RamblerCustomInstructionRules.captureSessionContext(fakeExt);
+            RamblerCustomInstructionRules.applyPerAppCustomInstruction(bundle);
+            ArrayList<String> afterPrefs = bundle.getStringArrayList(
+                    RamblerCustomInstructionRules.BUNDLE_USER_PREFERENCES_KEY);
+            assertNotNull(afterPrefs);
+            assertEquals(Collections.singletonList("<app_context>com.whatsapp</app_context>"),
+                    afterPrefs);
+            assertEquals("com.whatsapp", RamblerFlagRuntime.getActivePackageName());
+
+            // 2. Committing dictated prompt via processCommitText must preserve host EditorInfo
+            //    and skip trailing-period stripping, voice-send, and history recording.
+            Object fakePcn = new Object() {
+                public EditorInfo getEditorInfo() {
+                    return internalEditor;
+                }
+
+                public void performEditorAction(int action) {
+                    dispatchedActions.add(action);
+                }
+            };
+            String committed = RamblerTextPipeline.processCommitText(
+                    fakePcn, "make it formal hit send.");
+            assertEquals("make it formal hit send.", committed);
+            assertTrue(dispatchedActions.isEmpty());
+            assertTrue(RamblerTextPipeline.readHistory(context).isEmpty());
+            assertEquals("com.whatsapp", RamblerTextPipeline.activeEditorInfoOrNull().packageName);
+
+            // 3. Submitting the dictated custom prompt immediately succeeds instead of skipping.
+            assertTrue(RamblerPostDictationByok.triggerCustomPrompt(context, "make it formal."));
+            assertEquals(Collections.singletonList("Hello team"), sentUsers);
+            assertTrue(sentSystems.get(0).contains("make it formal."));
+            assertEquals("[Custom:Hello team]", before.get());
+        } finally {
+            RamblerCustomInstructionRules.clearForTesting();
+            RamblerFlagRuntime.clearForTesting();
+            RamblerTextPipeline.clearHistory(context);
+            RamblerEnhancementsSettings.writeHistoryEnabled(context, prevHistory);
+            RamblerEnhancementsSettings.writeStripTrailingPeriod(context, prevStrip);
+            RamblerEnhancementsSettings.writeVoiceSendEnabled(context, prevVoiceSend);
+            RamblerEnhancementsSettings.writeVoiceSendTriggers(context, prevVoiceSendTriggers);
+            RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = prevCustomInstr;
+            RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = prevProdTools;
+            RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD = prevCtxField;
+            RamblerDynamicConfig.AGENTIC_EDITOR_INFO_FIELD = prevEditorField;
+            RamblerDynamicConfig.PCN_GET_EDITOR_INFO_METHOD = prevPcnGetter;
+            RamblerDynamicConfig.PCN_PERFORM_ACTION_METHOD = prevPcnPerform;
+        }
+    }
+
+    @Test
+    public void stickyModeHasNoTimeoutAndIgnoresTouchesWhileAutoUsesConfiguredTimer() {
+        org.robolectric.android.controller.ActivityController<android.app.Activity> ctrl =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup();
+        android.app.Activity activity = ctrl.get();
+        android.widget.LinearLayout root = new android.widget.LinearLayout(activity);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.view.View header = new android.view.View(activity);
+        header.setLayoutParams(new android.widget.LinearLayout.LayoutParams(400, 50));
+        android.view.View body = new android.view.View(activity);
+        body.setLayoutParams(new android.widget.LinearLayout.LayoutParams(400, 260));
+        root.addView(header);
+        root.addView(body);
+        activity.setContentView(root);
+        int exact = android.view.View.MeasureSpec.EXACTLY;
+        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                android.view.View.MeasureSpec.makeMeasureSpec(310, exact));
+        root.layout(0, 0, 400, 310);
+
+        RamblerPostDictationUndoChip.rememberKeyboardView(header);
+        RamblerPostDictationUndoChip.rememberKeyboardView(body);
+
+        // Sticky mode: NO timer, ignores both header and body ACTION_DOWN.
+        RamblerPostDictationUndoChip.showActionBar(
+                activity,
+                Collections.singletonList(new RamblerPostDictationUndoChip.ChipItem("tr_fr", "French")),
+                null,
+                null,
+                false,
+                null,
+                id -> {
+                },
+                null,
+                false);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(RamblerPostDictationUndoChip.isShowing());
+        assertTrue(RamblerPostDictationUndoChip.isStickyModeForTesting());
+        assertFalse(RamblerPostDictationUndoChip.isAutoDismissScheduledForTesting());
+
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(
+                0L, 0L, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0);
+        try {
+            RamblerPostDictationUndoChip.onKeyboardKeyTouchDown(header, down);
+            RamblerPostDictationUndoChip.onKeyboardKeyTouchDown(body, down);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+
+            // Auto mode: timer IS scheduled, header touch ignored, body touch dismisses.
+            RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(context, 12);
+            RamblerPostDictationUndoChip.showActionBar(
+                    activity,
+                    Collections.singletonList(new RamblerPostDictationUndoChip.ChipItem("tr_fr", "French")),
+                    null,
+                    null,
+                    false,
+                    null,
+                    id -> {
+                    },
+                    null,
+                    true);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+            assertFalse(RamblerPostDictationUndoChip.isStickyModeForTesting());
+            assertTrue(RamblerPostDictationUndoChip.isAutoDismissScheduledForTesting());
+
+            RamblerPostDictationUndoChip.onKeyboardKeyTouchDown(header, down);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertTrue(RamblerPostDictationUndoChip.isShowing());
+
+            RamblerPostDictationUndoChip.onKeyboardKeyTouchDown(body, down);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertFalse(RamblerPostDictationUndoChip.isShowing());
+        } finally {
+            down.recycle();
+            RamblerPostDictationUndoChip.clearForTesting();
+        }
     }
 
     @Test
@@ -1132,6 +2485,8 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
                         true));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerEnhancementsSettings.writePostActionChipsMode(
+                context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO);
         RamblerPostDictationByok.writeActionChips(
                 context,
                 Collections.singletonList(
@@ -1664,6 +3019,7 @@ public class RamblerPostDictationAndGesturesTest {
     public void pauseResumeHapticsAreDeduplicatedAndSuppressFalseError() {
         RamblerPauseResumeRuntime.resetForTesting();
         RamblerDictationStats.clearForTesting();
+        RamblerFlagRuntime.seedApplicationContext(context);
         RamblerEnhancementsSettings.writeDictationHapticsEnabled(context, true);
 
         List<RamblerDictationHaptics.Cue> cues = new ArrayList<>();

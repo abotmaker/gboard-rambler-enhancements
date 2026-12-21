@@ -111,6 +111,14 @@ internal data class PreferenceLaunchTargets(
     val setVisibleMethod: String = "W",
 )
 
+internal data class ImeLifecycleTargets(
+    val serviceClass: MutableClass,
+    val onStartInputViewMethod: MutableMethod,
+    val onFinishInputViewMethod: MutableMethod?,
+    val inputConnectionProviderClass: String = "",
+    val setInputConnectionProviderMethod: String = "",
+)
+
 internal data class VoiceSettingsVisibilityTargets(
     val voiceSettingsClass: MutableClass,
     val selectorUpdateMethod: MutableMethod?,
@@ -2120,6 +2128,78 @@ internal object RamblerDynamicResolver {
             }
         }
         return null
+    }
+
+    /**
+     * Locates Gboard's primary {@code InputMethodService} subclass so Quick Action Chips can
+     * read/transform any typed or selected text via {@code getCurrentInputConnection()} and clear
+     * cleanly when the keyboard closes.
+     */
+    fun resolveImeLifecycleTargets(context: BytecodePatchContext): ImeLifecycleTargets? {
+        val matches = mutableListOf<ClassDef>()
+        context.classDefForEach { cls ->
+            if (cls.superclass == "Landroid/inputmethodservice/InputMethodService;" &&
+                cls.methods.any { m ->
+                    m.name == "onStartInputView" &&
+                        m.returnType == "V" &&
+                        m.parameterTypes.map { it.toString() } ==
+                        listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
+                }
+            ) {
+                matches.add(cls)
+            }
+        }
+        if (matches.isEmpty()) {
+            return null
+        }
+        if (matches.size > 1) {
+            throw PatchException(
+                "Expected a single InputMethodService subclass with onStartInputView, found: " +
+                    matches.joinToString { it.type },
+            )
+        }
+        val serviceMutable = context.mutableClassDefBy(matches.single().type)
+        val onStart = serviceMutable.methods.singleOrNull { m ->
+            m.name == "onStartInputView" &&
+                m.returnType == "V" &&
+                m.parameterTypes.map { it.toString() } ==
+                listOf("Landroid/view/inputmethod/EditorInfo;", "Z")
+        } ?: return null
+        val onFinish = serviceMutable.methods.singleOrNull { m ->
+            m.name == "onFinishInputView" &&
+                m.returnType == "V" &&
+                m.parameterTypes.map { it.toString() } == listOf("Z")
+        }
+        val (providerClass, setProviderMethod) = resolveInputConnectionProviderBinding(serviceMutable)
+        return ImeLifecycleTargets(
+            serviceClass = serviceMutable,
+            onStartInputViewMethod = onStart,
+            onFinishInputViewMethod = onFinish,
+            inputConnectionProviderClass = providerClass,
+            setInputConnectionProviderMethod = setProviderMethod,
+        )
+    }
+
+    internal fun resolveInputConnectionProviderBinding(serviceClass: ClassDef): Pair<String, String> {
+        val updateMethod = serviceClass.methods.firstOrNull { m ->
+            m.parameterTypes.isNotEmpty() &&
+                m.parameterTypes[0].toString().startsWith("L") &&
+                m.containsString("updateInputConnectionProvider(), reset=%s")
+        } ?: return "" to ""
+        val providerType = updateMethod.parameterTypes[0].toString()
+        val setter = serviceClass.methods.firstOrNull { m ->
+            AccessFlags.PUBLIC.isSet(m.accessFlags) &&
+                !AccessFlags.STATIC.isSet(m.accessFlags) &&
+                m.returnType == "V" &&
+                m.parameterTypes.map(CharSequence::toString) == listOf(providerType) &&
+                m.hasInstruction { insn ->
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ref != null &&
+                        ref.definingClass == serviceClass.type &&
+                        ref.name == updateMethod.name
+                }
+        } ?: return "" to ""
+        return descriptorToJavaName(providerType) to setter.name
     }
 
     /**

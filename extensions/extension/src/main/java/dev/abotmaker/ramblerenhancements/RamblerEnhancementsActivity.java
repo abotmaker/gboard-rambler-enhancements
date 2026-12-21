@@ -3614,10 +3614,22 @@ public final class RamblerEnhancementsActivity extends Activity {
                         return;
                     }
                     RamblerEnhancementsSettings.writePostActionChipsEnabled(this, checked);
+                    RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
                     refreshUiPreservingScroll();
                 });
 
         if (chipsOn) {
+            boolean autoMode = RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO.equals(
+                    RamblerEnhancementsSettings.readPostActionChipsMode(this));
+            LinearLayout chipsTimeoutCard = buildPostActionChipsTimeoutCard(pal);
+            chipsTimeoutCard.setVisibility(autoMode ? View.VISIBLE : View.GONE);
+            registerRowKey("post_action_chips_timeout", chipsTimeoutCard);
+
+            LinearLayout chipsModeCard = buildPostActionChipsModeCard(pal, chipsGroup, chipsTimeoutCard);
+            registerRowKey("post_action_chips_mode", chipsModeCard);
+            chipsGroup.addView(chipsModeCard, matchWrap());
+            chipsGroup.addView(chipsTimeoutCard, matchWrap());
+
             List<RamblerPostDictationByok.ActionChip> pinned =
                     RamblerPostDictationByok.resolveEffectiveActionChips(this);
             String pinnedSummary;
@@ -3641,6 +3653,127 @@ public final class RamblerEnhancementsActivity extends Activity {
                             this, pinned, this::refreshUiPreservingScroll));
         }
         addGroupToParent(contentContainer, chipsGroup);
+    }
+
+    private LinearLayout buildPostActionChipsModeCard(
+            RamblerWaveformDialogs.Palette pal,
+            LinearLayout chipsGroup,
+            LinearLayout chipsTimeoutCard) {
+        String currentMode = RamblerEnhancementsSettings.readPostActionChipsMode(this);
+        String[] modeValues = {
+                RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR,
+                RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO
+        };
+        String[] modeLabels = {
+                RamblerText.get(this, R.string.rambler_pd_chips_mode_toolbar),
+                RamblerText.get(this, R.string.rambler_pd_chips_mode_auto)
+        };
+        LinearLayout card = new LinearLayout(this);
+        card.setTag("post_action_chips_mode_card");
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(13), dp(16), dp(14));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(RamblerText.get(this, R.string.rambler_pd_chips_mode_title));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(pal.primary);
+        card.addView(titleView, matchWrap());
+
+        TextView descView = new TextView(this);
+        descView.setText(describePostActionChipsMode(currentMode));
+        descView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        descView.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams descLp = matchWrap();
+        descLp.topMargin = dp(3);
+        descLp.bottomMargin = dp(10);
+        card.addView(descView, descLp);
+
+        RamblerUiKit.InlineChipGroup chips = RamblerUiKit.createInlineChoiceChips(
+                this,
+                modeValues,
+                modeLabels,
+                null,
+                currentMode,
+                chosen -> {
+                    RamblerEnhancementsSettings.writePostActionChipsMode(this, chosen);
+                    descView.setText(describePostActionChipsMode(chosen));
+                    boolean showTimer = RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO
+                            .equals(RamblerEnhancementsSettings.normalizePostActionChipsMode(chosen));
+                    chipsTimeoutCard.setVisibility(showTimer ? View.VISIBLE : View.GONE);
+                    RamblerUiKit.updateGroupCorners(this, chipsGroup);
+                });
+        chips.view.setTag("post_action_chips_mode_chips");
+        card.addView(chips.view, matchWrap());
+        return card;
+    }
+
+    private LinearLayout buildPostActionChipsTimeoutCard(RamblerWaveformDialogs.Palette pal) {
+        int currentSeconds =
+                RamblerEnhancementsSettings.readPostActionChipsAutoTimeoutSeconds(this);
+        String[] values = {"5", "7", "10", "15", "30"};
+        String[] labels = {"5s", "7s", "10s", "15s", "30s"};
+        String selected = String.valueOf(currentSeconds);
+        boolean matched = false;
+        for (String v : values) {
+            if (v.equals(selected)) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            selected = String.valueOf(
+                    RamblerEnhancementsSettings.DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC);
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setTag("post_action_chips_timeout_card");
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(13), dp(16), dp(14));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(RamblerText.get(this, R.string.rambler_pd_chips_timeout_title));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(pal.primary);
+        card.addView(titleView, matchWrap());
+
+        TextView descView = new TextView(this);
+        descView.setText(RamblerText.get(this, R.string.rambler_pd_chips_timeout_desc));
+        descView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        descView.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams descLp = matchWrap();
+        descLp.topMargin = dp(3);
+        descLp.bottomMargin = dp(10);
+        card.addView(descView, descLp);
+
+        RamblerUiKit.InlineChipGroup chips = RamblerUiKit.createInlineChoiceChips(
+                this,
+                values,
+                labels,
+                null,
+                selected,
+                chosen -> {
+                    try {
+                        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(
+                                this, Integer.parseInt(chosen));
+                    } catch (NumberFormatException ignored) {
+                        RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(
+                                this,
+                                RamblerEnhancementsSettings.DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC);
+                    }
+                });
+        chips.view.setTag("post_action_chips_timeout_chips");
+        card.addView(chips.view, matchWrap());
+        return card;
+    }
+
+    private String describePostActionChipsMode(String mode) {
+        if (RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO.equals(
+                RamblerEnhancementsSettings.normalizePostActionChipsMode(mode))) {
+            return RamblerText.get(this, R.string.rambler_pd_chips_mode_auto_desc);
+        }
+        return RamblerText.get(this, R.string.rambler_pd_chips_mode_toolbar_desc);
     }
 
     private LinearLayout buildDefaultTranslateLanguageCard(

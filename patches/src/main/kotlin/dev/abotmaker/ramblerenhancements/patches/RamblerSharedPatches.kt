@@ -82,6 +82,8 @@ internal const val CLOSE_BUTTON_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerCloseButton;"
 internal const val PAUSE_BUTTON_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerPauseButton;"
+internal const val POST_DICTATION_BYOK_TYPE =
+    "Ldev/abotmaker/ramblerenhancements/RamblerPostDictationByok;"
 internal const val GITHUB_ISSUES_URL =
     "https://github.com/abotmaker/gboard-rambler-enhancements/issues"
 internal const val X_PROFILE_URL = "https://x.com/akhileshutup"
@@ -118,6 +120,7 @@ internal class RamblerPatchRunState {
     var spacebarTriggerTargets: SpacebarTriggerTargets? = null
     var pauseResumeHooked: Boolean = false
     var accessoryModeTargets: AccessoryModeTargets? = null
+    var imeLifecycleTargets: ImeLifecycleTargets? = null
     var voiceSettingsVisibilityTargets: VoiceSettingsVisibilityTargets? = null
     var appStartupTargets: AppStartupTargets? = null
     var writingToolsTargets: WritingToolsTargets? = null
@@ -259,6 +262,13 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             }
         }
 
+        if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures) {
+            RamblerDynamicResolver.resolveImeLifecycleTargets(this)?.let { ime ->
+                state.imeLifecycleTargets = ime
+                installImeLifecycleHooks(ime)
+            }
+        }
+
         if (RamblerFeature.WRITING_TOOLS in state.selectedFeatures) {
             state.writingToolsTargets = installWritingToolsHooks(this)
         }
@@ -310,6 +320,21 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         }
 
         rewriteDynamicConfigClinit(state)
+    }
+}
+
+internal fun installImeLifecycleHooks(targets: ImeLifecycleTargets) {
+    // Use invoke-static/range because GoogleInputMethodService.onStartInputView exceeds 16 regs.
+    targets.onStartInputViewMethod.addInstructions(
+        0,
+        "invoke-static/range {p0 .. p1}, $POST_DICTATION_BYOK_TYPE->onImeStartInputView(Landroid/inputmethodservice/InputMethodService;Landroid/view/inputmethod/EditorInfo;)V",
+    )
+    val onFinish = targets.onFinishInputViewMethod
+    if (onFinish?.implementation != null) {
+        onFinish.addInstructions(
+            0,
+            "invoke-static {}, $POST_DICTATION_BYOK_TYPE->onImeFinishInputView()V",
+        )
     }
 }
 
@@ -1204,6 +1229,10 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("ACCESSORY_MODE_CLASS", accMode?.modeClassName ?: "")
     putStr("ACCESSORY_MODE_MINIMIZE_METHOD", accMode?.minimizeMethodName ?: "")
     putStr("ACCESSORY_MODE_EXPAND_METHOD", accMode?.expandMethodName ?: "")
+
+    val ime = state.imeLifecycleTargets
+    putStr("IME_INPUT_CONNECTION_PROVIDER_CLASS", ime?.inputConnectionProviderClass ?: "")
+    putStr("IME_SET_INPUT_CONNECTION_PROVIDER_METHOD", ime?.setInputConnectionProviderMethod ?: "")
 
     // StyledLayoutInflater CSS color lookup methods (resolved or 18.5.4 / 18.8.3 defaults)
     val wt = state.collapsedWidgetThemeTargets

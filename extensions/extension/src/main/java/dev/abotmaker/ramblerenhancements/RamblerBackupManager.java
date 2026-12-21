@@ -125,6 +125,10 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
             behavior.put("postActionChipsEnabled",
                     RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
+            behavior.put("postActionChipsMode",
+                    RamblerEnhancementsSettings.readPostActionChipsMode(context));
+            behavior.put("postActionChipsAutoTimeoutSeconds",
+                    RamblerEnhancementsSettings.readPostActionChipsAutoTimeoutSeconds(context));
             behavior.put("dynamicTemplatesEnabled",
                     RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
             behavior.put("dictationHapticsEnabled",
@@ -458,6 +462,20 @@ public final class RamblerBackupManager {
                             behavior.optBoolean(
                                     "postActionChipsEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_POST_ACTION_CHIPS_ENABLED));
+                }
+                if (behavior.has("postActionChipsMode")) {
+                    RamblerEnhancementsSettings.writePostActionChipsMode(
+                            context,
+                            behavior.optString(
+                                    "postActionChipsMode",
+                                    RamblerEnhancementsSettings.DEFAULT_POST_ACTION_CHIPS_MODE));
+                }
+                if (behavior.has("postActionChipsAutoTimeoutSeconds")) {
+                    RamblerEnhancementsSettings.writePostActionChipsAutoTimeoutSeconds(
+                            context,
+                            behavior.optInt(
+                                    "postActionChipsAutoTimeoutSeconds",
+                                    RamblerEnhancementsSettings.DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC));
                 }
                 if (behavior.has("dynamicTemplatesEnabled")) {
                     RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(

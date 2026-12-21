@@ -371,6 +371,10 @@ public final class RamblerCustomInstructionRules {
             PENDING_SESSION.remove();
             return;
         }
+        if (RamblerPostDictationByok.isCustomPromptInputActive()) {
+            PENDING_SESSION.remove();
+            return;
+        }
         try {
             ensureExtensionFields(agenticExtension.getClass());
             Context ctx = null;
@@ -408,7 +412,18 @@ public final class RamblerCustomInstructionRules {
     public static void applyPerAppCustomInstruction(Bundle bundle) {
         SessionSnapshot snapshot = PENDING_SESSION.get();
         PENDING_SESSION.remove();
-        if (!RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS || bundle == null || snapshot == null) {
+        if (!RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS || bundle == null) {
+            return;
+        }
+        if (RamblerPostDictationByok.isCustomPromptInputActive()) {
+            try {
+                rewriteBundleCustomInstruction(bundle, null);
+            } catch (Throwable throwable) {
+                logWarningSafely("Failed to clear custom instruction for prompt dictation", throwable);
+            }
+            return;
+        }
+        if (snapshot == null) {
             return;
         }
         try {

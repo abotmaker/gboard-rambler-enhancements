@@ -1477,6 +1477,24 @@ public final class RamblerEnhancementsTest {
         RamblerEnhancementsSettings.writeToolbarButtonEnabled(context, true);
         assertTrue(RamblerBackupManager.importJson(context, backup).success);
         assertFalse(RamblerEnhancementsSettings.readToolbarButtonEnabled(context));
+
+        // Quick Actions toolbar access point token & icon helpers.
+        List<String> withQuick = RamblerToolbarAccessPoint.appendToken(
+                Arrays.asList("clipboard", "translate"),
+                RamblerToolbarAccessPoint.QUICK_ACTIONS_TOKEN);
+        assertEquals(
+                Arrays.asList("clipboard", "translate", RamblerToolbarAccessPoint.QUICK_ACTIONS_TOKEN),
+                withQuick);
+        assertEquals(
+                withQuick,
+                RamblerToolbarAccessPoint.appendToken(
+                        withQuick, RamblerToolbarAccessPoint.QUICK_ACTIONS_TOKEN));
+        assertEquals(
+                Arrays.asList("clipboard", "translate"),
+                RamblerToolbarAccessPoint.removeToken(
+                        withQuick, RamblerToolbarAccessPoint.QUICK_ACTIONS_TOKEN));
+        org.junit.Assert.assertNotNull(
+                RamblerToolbarAccessPoint.createQuickActionsToolbarIcon(context));
     }
 
     @Test

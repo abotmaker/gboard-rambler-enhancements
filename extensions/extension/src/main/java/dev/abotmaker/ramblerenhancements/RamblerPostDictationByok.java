@@ -2,10 +2,14 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
+import android.view.inputmethod.InputConnection;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -57,6 +61,10 @@ public final class RamblerPostDictationByok {
     static final int FULL_BOX_READ_CAP = 3000;
     static final int FULL_BOX_MAX_CHARS = 2500;
     static final String AUTO_CHIP_ID = "__auto__";
+    static final String CUSTOM_PROMPT_CHIP_ID = "__custom__";
+    private static final long STICKY_EMPTY_POLL_MS = 500L;
+    private static final long STICKY_KEY_UP_CHECK_DELAY_MS = 180L;
+    private static final int STICKY_MAX_CONSECUTIVE_NULLS = 3;
 
     public static final String CHIP_BUILTIN_POLISH = "builtin_polish";
     public static final String CHIP_BUILTIN_SHORTEN = "builtin_shorten";
@@ -276,6 +284,14 @@ public final class RamblerPostDictationByok {
 
         boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement);
 
+        default String readSelectedText(Object pcn) {
+            return null;
+        }
+
+        default boolean replaceSelection(Object pcn, String replacement) {
+            return false;
+        }
+
         default FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
             String before = readTextBeforeCursor(pcn, maxLength);
             return before == null ? null : new FullSurrounding(before, "");
@@ -339,6 +355,7 @@ public final class RamblerPostDictationByok {
         final int expectedFieldId;
         final int expectedInputType;
         String originalText;
+        String chipBaseText;
         boolean exactOriginalCaptured;
         String currentText;
         final List<ActionChip> chips;
@@ -349,6 +366,10 @@ public final class RamblerPostDictationByok {
         String autoLabel;
         boolean fullBoxMode;
         boolean scopeResolved;
+        boolean manualSticky;
+        boolean selectionMode;
+        boolean selectionApplied;
+        boolean promptInputActive;
 
         DictationSession(
                 int gen,
@@ -367,6 +388,7 @@ public final class RamblerPostDictationByok {
             this.expectedFieldId = expectedFieldId;
             this.expectedInputType = expectedInputType;
             this.originalText = originalText;
+            this.chipBaseText = originalText;
             this.exactOriginalCaptured = exactOriginalCaptured;
             this.currentText = currentText;
             this.chips = chips == null
@@ -381,6 +403,11 @@ public final class RamblerPostDictationByok {
     private static volatile ToastNotifier toastOverrideForTesting;
     private static volatile boolean runInlineForTesting;
     private static volatile DictationSession activeSession;
+    private static volatile WeakReference<InputMethodService> activeImeServiceRef;
+    private static volatile Object toolbarEditorOverrideForTesting;
+    private static volatile EditorInfo toolbarEditorInfoOverrideForTesting;
+    private static Runnable stickyEmptyCheckRunnable;
+    private static int stickyConsecutiveNullReads;
 
     private static volatile Class<?> cachedPcnClass;
     private static volatile Method cachedSurroundingMethod;
@@ -400,6 +427,11 @@ public final class RamblerPostDictationByok {
         toastOverrideForTesting = null;
         runInlineForTesting = false;
         activeSession = null;
+        activeImeServiceRef = null;
+        toolbarEditorOverrideForTesting = null;
+        toolbarEditorInfoOverrideForTesting = null;
+        cancelStickyEmptyCheck();
+        stickyConsecutiveNullReads = 0;
         RamblerPostDictationUndoChip.clearForTesting();
         cachedPcnClass = null;
         cachedSurroundingMethod = null;
@@ -417,6 +449,386 @@ public final class RamblerPostDictationByok {
         editorBridgeOverrideForTesting = editorBridge;
         toastOverrideForTesting = toast;
         runInlineForTesting = inline;
+    }
+
+    static void setToolbarOverridesForTesting(Object editor, EditorInfo editorInfo) {
+        toolbarEditorOverrideForTesting = editor;
+        toolbarEditorInfoOverrideForTesting = editorInfo;
+    }
+
+    public static void onImeStartInputView(InputMethodService service, EditorInfo editorInfo) {
+        if (service != null) {
+            activeImeServiceRef = new WeakReference<InputMethodService>(service);
+        }
+        if (editorInfo != null) {
+            RamblerTextPipeline.rememberActiveEditorInfo(editorInfo);
+        }
+        onFieldChangedFromIme(editorInfo);
+    }
+
+    public static void onImeFinishInputView() {
+        GENERATION.incrementAndGet();
+        clearActiveSession();
+    }
+
+    static void rememberImeServiceFallback(InputMethodService service) {
+        if (service == null) {
+            return;
+        }
+        WeakReference<InputMethodService> current = activeImeServiceRef;
+        if (current == null || current.get() == null) {
+            activeImeServiceRef = new WeakReference<InputMethodService>(service);
+        }
+    }
+
+    static InputMethodService activeImeServiceOrNull() {
+        WeakReference<InputMethodService> ref = activeImeServiceRef;
+        return ref == null ? null : ref.get();
+    }
+
+    static boolean isCustomPromptInputActive() {
+        DictationSession session = activeSession;
+        return (session != null && session.promptInputActive)
+                || RamblerPostDictationUndoChip.isPromptInputActive();
+    }
+
+    static void onEditorTextPotentiallyChanged() {
+        DictationSession session = activeSession;
+        if (session == null || !session.manualSticky || session.promptInputActive) {
+            return;
+        }
+        Context ctx = resolveAppContextFallback();
+        if (ctx == null) {
+            return;
+        }
+        MAIN.post(() -> checkStickySessionNotEmpty(ctx, session, false));
+    }
+
+    static void onKeyboardKeyTouchUp() {
+        DictationSession session = activeSession;
+        if (session == null || !session.manualSticky || session.promptInputActive) {
+            return;
+        }
+        Context ctx = resolveAppContextFallback();
+        if (ctx == null) {
+            return;
+        }
+        scheduleStickyEmptyCheck(ctx, session, STICKY_KEY_UP_CHECK_DELAY_MS);
+    }
+
+    static boolean checkStickySessionEmptyForTesting() {
+        DictationSession session = activeSession;
+        if (session == null || !session.manualSticky) {
+            return false;
+        }
+        return checkStickySessionNotEmpty(resolveAppContextFallback(), session, false);
+    }
+
+    static String activeChipIdForTesting() {
+        DictationSession session = activeSession;
+        return session == null ? null : session.activeChipId;
+    }
+
+    static EditorBridge defaultEditorBridgeForTesting() {
+        return DEFAULT_EDITOR_BRIDGE;
+    }
+
+    public static boolean toggleFromToolbar(Context context) {
+        if (context == null) {
+            return false;
+        }
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        ToastNotifier toast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
+
+        // Toggle OFF when the bar is already open.
+        DictationSession current = activeSession;
+        if (current != null && current.gen == GENERATION.get()
+                && (runInlineForTesting || RamblerPostDictationUndoChip.isShowing())) {
+            clearActiveSession();
+            return true;
+        }
+
+        if (!RamblerEnhancementsSettings.readPostActionChipsEnabled(appCtx)) {
+            return false;
+        }
+        final RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(appCtx);
+        if (!config.isReady()) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_setup_byok));
+            return false;
+        }
+        List<ActionChip> chips = resolveEffectiveActionChips(appCtx);
+        if (chips.isEmpty()) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_no_pinned));
+            return false;
+        }
+
+        Object editor = resolveToolbarEditor();
+        EditorInfo editorInfo = resolveToolbarEditorInfo();
+        if (editor == null) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_empty));
+            return false;
+        }
+        if (RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_sensitive));
+            return false;
+        }
+        if (editorInfo != null) {
+            RamblerTextPipeline.rememberActiveEditorInfo(editorInfo);
+        }
+
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        String selected = bridge.readSelectedText(editor);
+        boolean selectionMode = false;
+        boolean fullBoxMode = false;
+        String initialText;
+        if (selected != null && !selected.trim().isEmpty()) {
+            selectionMode = true;
+            initialText = selected;
+        } else {
+            FullSurrounding full = bridge.readFullSurrounding(editor, FULL_BOX_READ_CAP);
+            if (full == null) {
+                toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_empty));
+                return false;
+            }
+            String combined = full.before + full.after;
+            if (combined.trim().isEmpty()) {
+                toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_empty));
+                return false;
+            }
+            if (full.before.length() >= FULL_BOX_READ_CAP
+                    || full.after.length() >= FULL_BOX_READ_CAP
+                    || combined.length() > FULL_BOX_MAX_CHARS) {
+                toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_too_long));
+                return false;
+            }
+            fullBoxMode = true;
+            initialText = combined;
+        }
+
+        final int gen = GENERATION.incrementAndGet();
+        clearActiveSession();
+        String expectedPkg = editorInfo == null ? null : editorInfo.packageName;
+        int expectedFieldId = editorInfo == null ? 0 : editorInfo.fieldId;
+        int expectedInputType = editorInfo == null ? 0 : editorInfo.inputType;
+        activePkg = expectedPkg;
+        activeFieldId = expectedFieldId;
+        activeInputType = expectedInputType;
+
+        DictationSession session = new DictationSession(
+                gen, editor, expectedPkg, expectedFieldId, expectedInputType,
+                initialText, true, initialText, chips, null);
+        session.manualSticky = true;
+        session.selectionMode = selectionMode;
+        session.fullBoxMode = fullBoxMode;
+        session.scopeResolved = true;
+        activeSession = session;
+        stickyConsecutiveNullReads = 0;
+
+        showSessionBar(appCtx, session);
+        if (!runInlineForTesting) {
+            scheduleStickyEmptyCheck(appCtx, session, STICKY_EMPTY_POLL_MS);
+        }
+        logInfo("toolbar open: gen=" + gen + " selection=" + selectionMode
+                + " len=" + initialText.length() + " pkg=" + expectedPkg);
+        return true;
+    }
+
+    private static Context resolveAppContextFallback() {
+        WeakReference<InputMethodService> imsRef = activeImeServiceRef;
+        InputMethodService ims = imsRef == null ? null : imsRef.get();
+        if (ims != null) {
+            return ims.getApplicationContext() != null ? ims.getApplicationContext() : ims;
+        }
+        return RamblerFlagRuntime.resolveContext();
+    }
+
+    private static Object resolveToolbarEditor() {
+        Object override = toolbarEditorOverrideForTesting;
+        if (override != null) {
+            return override;
+        }
+        WeakReference<InputMethodService> imsRef = activeImeServiceRef;
+        InputMethodService ims = imsRef == null ? null : imsRef.get();
+        if (ims == null) {
+            return null;
+        }
+        try {
+            return ims.getCurrentInputConnection();
+        } catch (Throwable err) {
+            return null;
+        }
+    }
+
+    private static EditorInfo resolveToolbarEditorInfo() {
+        EditorInfo override = toolbarEditorInfoOverrideForTesting;
+        if (override != null) {
+            return override;
+        }
+        WeakReference<InputMethodService> imsRef = activeImeServiceRef;
+        InputMethodService ims = imsRef == null ? null : imsRef.get();
+        if (ims != null) {
+            try {
+                EditorInfo info = ims.getCurrentInputEditorInfo();
+                if (info != null) {
+                    return info;
+                }
+            } catch (Throwable ignored) {
+                // Fall back to cached EditorInfo.
+            }
+        }
+        return RamblerTextPipeline.activeEditorInfoOrNull();
+    }
+
+    private static Object resolveLiveEditorForSession(DictationSession session) {
+        if (session == null) {
+            return null;
+        }
+        if (toolbarEditorOverrideForTesting != null) {
+            return toolbarEditorOverrideForTesting;
+        }
+        if (session.pcn instanceof InputConnection) {
+            WeakReference<InputMethodService> imsRef = activeImeServiceRef;
+            InputMethodService ims = imsRef == null ? null : imsRef.get();
+            if (ims != null) {
+                try {
+                    return ims.getCurrentInputConnection();
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+        }
+        return session.pcn;
+    }
+
+    private static void scheduleStickyEmptyCheck(
+            Context context, DictationSession session, long delayMs) {
+        cancelStickyEmptyCheck();
+        if (runInlineForTesting || context == null || session == null || !session.manualSticky) {
+            return;
+        }
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        stickyEmptyCheckRunnable = () -> {
+            stickyEmptyCheckRunnable = null;
+            checkStickySessionNotEmpty(appCtx, session, true);
+        };
+        MAIN.postDelayed(stickyEmptyCheckRunnable, Math.max(50L, delayMs));
+    }
+
+    private static void cancelStickyEmptyCheck() {
+        if (stickyEmptyCheckRunnable != null) {
+            MAIN.removeCallbacks(stickyEmptyCheckRunnable);
+            stickyEmptyCheckRunnable = null;
+        }
+    }
+
+    private static boolean checkStickySessionNotEmpty(
+            Context context, DictationSession session, boolean reschedule) {
+        if (activeSession != session || session.gen != GENERATION.get() || !session.manualSticky) {
+            cancelStickyEmptyCheck();
+            return false;
+        }
+        if (session.busyChipId != null || session.promptInputActive) {
+            if (reschedule && !session.promptInputActive) {
+                scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
+            }
+            return false;
+        }
+        if (isFieldChangedForSession(session)) {
+            clearActiveSession();
+            return true;
+        }
+        Object editor = resolveLiveEditorForSession(session);
+        if (editor == null) {
+            clearActiveSession();
+            return true;
+        }
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        String sel = bridge.readSelectedText(editor);
+        if (sel != null && !sel.trim().isEmpty()) {
+            stickyConsecutiveNullReads = 0;
+            if ((session.activeChipId != null || !session.cache.isEmpty())
+                    && (!session.selectionMode || !sel.equals(session.currentText))) {
+                session.selectionMode = true;
+                session.selectionApplied = false;
+                session.fullBoxMode = false;
+                session.originalText = sel;
+                session.chipBaseText = sel;
+                session.exactOriginalCaptured = true;
+                session.currentText = sel;
+                session.activeChipId = null;
+                session.lastAppliedChipId = null;
+                session.cache.clear();
+                if (context != null) {
+                    showSessionBar(context, session);
+                }
+            }
+            if (reschedule) {
+                scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
+            }
+            return false;
+        }
+        int readCap = (session.activeChipId != null || !session.cache.isEmpty())
+                ? FULL_BOX_READ_CAP
+                : 64;
+        FullSurrounding full = bridge.readFullSurrounding(editor, readCap);
+        if (full != null) {
+            stickyConsecutiveNullReads = 0;
+            String combined = full.before + full.after;
+            if (combined.trim().isEmpty()) {
+                logInfo("toolbar auto-close: text box empty gen=" + session.gen);
+                clearActiveSession();
+                return true;
+            }
+            if (session.activeChipId != null || !session.cache.isEmpty()) {
+                boolean edited = session.selectionApplied
+                        ? (matchTailDeleteLength(full.before, session.currentText) <= 0)
+                        : !matchesFullBoxText(full, session.currentText);
+                if (edited) {
+                    session.activeChipId = null;
+                    session.lastAppliedChipId = null;
+                    session.selectionMode = false;
+                    session.selectionApplied = false;
+                    session.cache.clear();
+                    if (full.before.length() < FULL_BOX_READ_CAP
+                            && full.after.length() < FULL_BOX_READ_CAP
+                            && combined.length() <= FULL_BOX_MAX_CHARS) {
+                        session.fullBoxMode = true;
+                        session.originalText = combined;
+                        session.chipBaseText = combined;
+                        session.exactOriginalCaptured = true;
+                        session.currentText = combined;
+                    }
+                    if (context != null) {
+                        showSessionBar(context, session);
+                    }
+                }
+            }
+            if (reschedule) {
+                scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
+            }
+            return false;
+        }
+        stickyConsecutiveNullReads++;
+        if (stickyConsecutiveNullReads >= STICKY_MAX_CONSECUTIVE_NULLS) {
+            logInfo("toolbar auto-close: editor unavailable gen=" + session.gen);
+            clearActiveSession();
+            return true;
+        }
+        if (reschedule) {
+            scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
+        }
+        return false;
     }
 
     public static String normalizeStyle(String style) {
@@ -452,6 +864,11 @@ public final class RamblerPostDictationByok {
             logInfo("skip: empty input/context/pcn");
             return false;
         }
+        DictationSession cur = activeSession;
+        if (cur != null && cur.promptInputActive) {
+            logInfo("skip: custom prompt input active");
+            return false;
+        }
         // Skip password / sensitive / no-personalized-learning fields.
         if (RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
             logInfo("skip: sensitive or no-personalized-learning field pkg=" + packageName
@@ -462,7 +879,7 @@ public final class RamblerPostDictationByok {
         final Task task = planTask(context, committedText, packageName);
         if (task == null) {
             if (deferredImeAction == 0
-                    && RamblerEnhancementsSettings.readPostActionChipsEnabled(context)) {
+                    && RamblerEnhancementsSettings.isPostActionChipsAutoAfterDictation(context)) {
                 final RamblerWritingToolsByokClient.Config chipConfig =
                         RamblerWritingToolsByokClient.readConfig(context);
                 if (chipConfig.isReady()) {
@@ -559,11 +976,22 @@ public final class RamblerPostDictationByok {
     }
 
     public static void onNewDictationStarted() {
+        DictationSession session = activeSession;
+        if (session != null && session.promptInputActive) {
+            return;
+        }
         GENERATION.incrementAndGet();
         clearActiveSession();
     }
 
     static void onFieldChanged(EditorInfo editorInfo) {
+        if (isCustomPromptInputActive()) {
+            return;
+        }
+        onFieldChangedFromIme(editorInfo);
+    }
+
+    private static void onFieldChangedFromIme(EditorInfo editorInfo) {
         String pkg = editorInfo == null ? null : editorInfo.packageName;
         int fieldId = editorInfo == null ? 0 : editorInfo.fieldId;
         int inputType = editorInfo == null ? 0 : editorInfo.inputType;
@@ -582,7 +1010,13 @@ public final class RamblerPostDictationByok {
     }
 
     private static void clearActiveSession() {
+        cancelStickyEmptyCheck();
+        stickyConsecutiveNullReads = 0;
+        if (activeSession != null) {
+            activeSession.promptInputActive = false;
+        }
         activeSession = null;
+        RamblerPostDictationUndoChip.detachInputConnectionProviderImmediately();
         if (!runInlineForTesting) {
             RamblerPostDictationUndoChip.dismiss();
         }
@@ -656,12 +1090,23 @@ public final class RamblerPostDictationByok {
                 return false;
             }
             session.activeChipId = null;
+            if (!Objects.equals(session.chipBaseText, session.originalText)) {
+                session.chipBaseText = session.originalText;
+                session.cache.clear();
+            }
             toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_restored));
             showSessionBar(appCtx, session);
             return true;
         }
 
-        // 2. Tapping the currently active chip is a no-op.
+        // 2. In sticky toolbar mode, re-read live text/selection before no-op, cache, or AI.
+        if (session.manualSticky) {
+            if (!refreshManualStickySessionText(appCtx, session, toast)) {
+                return false;
+            }
+        }
+
+        // 2.5. Tapping the currently active chip (with unchanged text) is a no-op.
         if (chipId.equals(session.activeChipId)) {
             return true;
         }
@@ -698,7 +1143,10 @@ public final class RamblerPostDictationByok {
         if (!config.isReady()) {
             return false;
         }
-        final Task task = buildTaskForActionChip(appCtx, chip, session.originalText, session.expectedPkg);
+        String chipSource = (session.chipBaseText != null && !session.chipBaseText.trim().isEmpty())
+                ? session.chipBaseText
+                : session.originalText;
+        final Task task = buildTaskForActionChip(appCtx, chip, chipSource, session.expectedPkg);
         if (task == null) {
             return false;
         }
@@ -714,6 +1162,158 @@ public final class RamblerPostDictationByok {
             final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
             Runnable apply = () -> applyActionChipResultOnMain(
                     appCtx, session, sessionGen, chipId, result);
+            if (runInlineForTesting) {
+                apply.run();
+            } else {
+                MAIN.post(apply);
+            }
+        };
+
+        if (runInlineForTesting) {
+            work.run();
+        } else {
+            EXECUTOR.execute(work);
+        }
+        return true;
+    }
+
+    static boolean openCustomPromptInput(Context context) {
+        final DictationSession session = activeSession;
+        if (context == null || session == null || session.gen != GENERATION.get()
+                || session.busyChipId != null) {
+            return false;
+        }
+        if (isFieldChangedForSession(session)) {
+            logInfo("custom prompt skip: field changed");
+            clearActiveSession();
+            return false;
+        }
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        ToastNotifier toast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
+        if (session.manualSticky) {
+            if (!refreshManualStickySessionText(appCtx, session, toast)) {
+                return false;
+            }
+        }
+        final RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(appCtx);
+        if (!config.isReady()) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_setup_byok));
+            return false;
+        }
+        session.promptInputActive = true;
+        cancelStickyEmptyCheck();
+        return true;
+    }
+
+    static void cancelCustomPromptInput(Context context) {
+        final DictationSession session = activeSession;
+        if (session == null || session.gen != GENERATION.get()) {
+            return;
+        }
+        session.promptInputActive = false;
+        if (context == null) {
+            return;
+        }
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        showSessionBar(appCtx, session);
+        if (session.manualSticky && !runInlineForTesting) {
+            scheduleStickyEmptyCheck(appCtx, session, STICKY_EMPTY_POLL_MS);
+        }
+    }
+
+    static boolean triggerCustomPrompt(Context context, String promptInstruction) {
+        final DictationSession session = activeSession;
+        if (context == null || session == null || session.gen != GENERATION.get()
+                || session.busyChipId != null) {
+            return false;
+        }
+        boolean wasPromptOpen = session.promptInputActive;
+        session.promptInputActive = false;
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        String trimmedPrompt = promptInstruction == null ? "" : promptInstruction.trim();
+        if (trimmedPrompt.isEmpty()) {
+            showSessionBar(appCtx, session);
+            if (session.manualSticky && !runInlineForTesting) {
+                scheduleStickyEmptyCheck(appCtx, session, STICKY_EMPTY_POLL_MS);
+            }
+            return false;
+        }
+        if (isFieldChangedForSession(session)) {
+            logInfo("custom prompt skip: field changed");
+            clearActiveSession();
+            return false;
+        }
+        ToastNotifier toast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
+        if (session.manualSticky) {
+            if (!wasPromptOpen && !refreshManualStickySessionText(appCtx, session, toast)) {
+                return false;
+            }
+        } else {
+            resolveOnDemandScopeIfNeeded(session);
+        }
+        final RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(appCtx);
+        if (!config.isReady()) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_setup_byok));
+            showSessionBar(appCtx, session);
+            if (session.manualSticky && !runInlineForTesting) {
+                scheduleStickyEmptyCheck(appCtx, session, STICKY_EMPTY_POLL_MS);
+            }
+            return false;
+        }
+        String sourceText = (session.currentText != null && !session.currentText.trim().isEmpty())
+                ? session.currentText
+                : session.originalText;
+        if (sourceText == null || sourceText.trim().isEmpty()) {
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_empty));
+            showSessionBar(appCtx, session);
+            if (session.manualSticky && !runInlineForTesting) {
+                scheduleStickyEmptyCheck(appCtx, session, STICKY_EMPTY_POLL_MS);
+            }
+            return false;
+        }
+        String customLabel = RamblerText.get(appCtx, R.string.rambler_pd_chips_custom_label);
+        String appStyleRules = resolveAppStyleRules(appCtx, session.expectedPkg);
+        boolean hasAppRules = appStyleRules != null && !appStyleRules.isEmpty();
+        CustomPrompt adHoc = new CustomPrompt(
+                CUSTOM_PROMPT_CHIP_ID,
+                customLabel,
+                trimmedPrompt,
+                "",
+                Collections.<String>emptyList(),
+                true);
+        String sys = buildCustomPromptSystemPrompt(adHoc, null, appStyleRules);
+        final Task task = new Task(
+                Task.KIND_CUSTOM_PROMPT,
+                sys,
+                sourceText.trim(),
+                customLabel,
+                hasAppRules,
+                CUSTOM_PROMPT_CHIP_ID);
+
+        session.busyChipId = CUSTOM_PROMPT_CHIP_ID;
+        showSessionBar(appCtx, session);
+
+        logInfo("custom prompt submit: len=" + trimmedPrompt.length() + " gen=" + session.gen);
+        final int sessionGen = session.gen;
+        Runnable work = () -> {
+            Runner runner = runnerOverrideForTesting != null
+                    ? runnerOverrideForTesting
+                    : DEFAULT_RUNNER;
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            Runnable apply = () -> applyActionChipResultOnMain(
+                    appCtx, session, sessionGen, CUSTOM_PROMPT_CHIP_ID, result);
             if (runInlineForTesting) {
                 apply.run();
             } else {
@@ -748,10 +1348,14 @@ public final class RamblerPostDictationByok {
             logInfo("chip fail: id=" + chipId + " err=" + err);
             toast.show(context, RamblerText.format(context, R.string.rambler_pd_chips_failed, err));
             showSessionBar(context, session);
+            if (session.manualSticky && !runInlineForTesting) {
+                scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
+            }
             return;
         }
 
         if (isFieldChangedForSession(session)) {
+            logInfo("chip skip: field changed");
             clearActiveSession();
             return;
         }
@@ -759,20 +1363,37 @@ public final class RamblerPostDictationByok {
         EditorBridge bridge = editorBridgeOverrideForTesting != null
                 ? editorBridgeOverrideForTesting
                 : DEFAULT_EDITOR_BRIDGE;
+        Object liveEditor = resolveLiveEditorForSession(session);
+        if (liveEditor == null) {
+            logInfo("chip skip: liveEditor null");
+            clearActiveSession();
+            return;
+        }
         FullSurrounding fullNow = null;
         String before = null;
         int deleteLen = 0;
-        if (session.fullBoxMode) {
-            fullNow = bridge.readFullSurrounding(session.pcn, FULL_BOX_READ_CAP);
+        if (session.selectionMode) {
+            String selNow = bridge.readSelectedText(liveEditor);
+            if (selNow == null || !selNow.equals(session.currentText)) {
+                logInfo("chip skip: selection changed");
+                toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+                clearActiveSession();
+                return;
+            }
+        } else if (session.fullBoxMode) {
+            fullNow = bridge.readFullSurrounding(liveEditor, FULL_BOX_READ_CAP);
             if (!matchesFullBoxText(fullNow, session.currentText)) {
-                logInfo("chip skip: full box changed or cursor moved");
+                int nowLen = fullNow == null ? -1 : fullNow.before.length() + fullNow.after.length();
+                int expectedLen = session.currentText == null ? -1 : session.currentText.length();
+                logInfo("chip skip: full box changed or cursor moved nowLen=" + nowLen
+                        + " expectedLen=" + expectedLen);
                 toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
                 clearActiveSession();
                 return;
             }
         } else {
             int lookback = Math.min(4096, session.currentText.length() + 32);
-            before = bridge.readTextBeforeCursor(session.pcn, lookback);
+            before = bridge.readTextBeforeCursor(liveEditor, lookback);
             deleteLen = matchTailDeleteLength(before, session.currentText);
             if (deleteLen <= 0) {
                 logInfo("chip skip: cursor moved");
@@ -789,46 +1410,90 @@ public final class RamblerPostDictationByok {
             finalText = RamblerTextPipeline.stripTrailingPeriod(finalText);
         }
 
-        if (!session.fullBoxMode && !session.exactOriginalCaptured && session.activeChipId == null
+        if (!session.selectionMode && !session.fullBoxMode && !session.exactOriginalCaptured
+                && session.activeChipId == null
                 && before != null && deleteLen <= before.length()) {
             session.originalText = before.substring(before.length() - deleteLen);
+            session.chipBaseText = session.originalText;
             session.exactOriginalCaptured = true;
         }
 
         boolean changed = !finalText.equals(session.currentText);
         if (changed) {
-            boolean replaced = session.fullBoxMode
-                    ? bridge.replaceSurrounding(
-                            session.pcn, fullNow.before.length(), fullNow.after.length(), finalText)
-                    : bridge.replaceBeforeCursor(session.pcn, deleteLen, finalText);
+            boolean replaced;
+            if (session.selectionMode) {
+                replaced = bridge.replaceSelection(liveEditor, finalText);
+            } else if (session.fullBoxMode) {
+                replaced = bridge.replaceSurrounding(
+                        liveEditor, fullNow.before.length(), fullNow.after.length(), finalText);
+            } else {
+                replaced = bridge.replaceBeforeCursor(liveEditor, deleteLen, finalText);
+            }
             if (!replaced) {
-                logInfo("chip fail: replace returned false fullBox=" + session.fullBoxMode);
+                logInfo("chip fail: replace returned false selection=" + session.selectionMode
+                        + " fullBox=" + session.fullBoxMode);
                 toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
                 clearActiveSession();
                 return;
             }
+            if (session.selectionMode) {
+                session.selectionMode = false;
+                session.fullBoxMode = false;
+                session.selectionApplied = true;
+            }
             session.currentText = finalText;
         }
 
+        if (CUSTOM_PROMPT_CHIP_ID.equals(chipId) && changed) {
+            session.chipBaseText = finalText;
+            session.cache.clear();
+        }
         session.cache.put(chipId, finalText);
         session.activeChipId = chipId;
         session.lastAppliedChipId = chipId;
-        ActionChip appliedChip = findChipById(session.chips, chipId);
-        String appliedLabel = appliedChip != null ? appliedChip.label : chipId;
+        String appliedLabel;
+        if (CUSTOM_PROMPT_CHIP_ID.equals(chipId)) {
+            appliedLabel = RamblerText.get(context, R.string.rambler_pd_chips_custom_label);
+        } else {
+            ActionChip appliedChip = findChipById(session.chips, chipId);
+            appliedLabel = appliedChip != null ? appliedChip.label : chipId;
+        }
         toast.show(context, changed
                 ? RamblerText.format(context, R.string.rambler_pd_chips_toast_applied, appliedLabel)
                 : RamblerText.get(context, R.string.rambler_pd_chips_toast_unchanged));
         logInfo("chip ok: id=" + chipId + " changed=" + changed + " gen=" + session.gen
                 + " ms=" + result.elapsedMs);
         showSessionBar(context, session);
+        if (session.manualSticky && !runInlineForTesting) {
+            scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
+        }
     }
 
     private static boolean isFieldChangedForSession(DictationSession session) {
-        EditorInfo currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
+        EditorInfo currentEditor = null;
+        WeakReference<InputMethodService> imsRef = activeImeServiceRef;
+        InputMethodService ims = imsRef == null ? null : imsRef.get();
+        if (ims != null) {
+            try {
+                currentEditor = ims.getCurrentInputEditorInfo();
+            } catch (Throwable ignored) {
+                // Fall back to cached EditorInfo.
+            }
+        }
+        if (currentEditor == null) {
+            currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
+        }
         if (currentEditor != null && session.expectedPkg != null && !session.expectedPkg.isEmpty()) {
-            return !Objects.equals(session.expectedPkg, currentEditor.packageName)
+            boolean changed = !Objects.equals(session.expectedPkg, currentEditor.packageName)
                     || (session.expectedFieldId != 0 && currentEditor.fieldId != session.expectedFieldId)
                     || (session.expectedInputType != 0 && currentEditor.inputType != session.expectedInputType);
+            if (changed) {
+                logInfo("field changed: expected=" + session.expectedPkg
+                        + "/" + session.expectedFieldId + "/" + session.expectedInputType
+                        + " current=" + currentEditor.packageName
+                        + "/" + currentEditor.fieldId + "/" + currentEditor.inputType);
+            }
+            return changed;
         }
         return false;
     }
@@ -853,6 +1518,7 @@ public final class RamblerPostDictationByok {
         if (notTruncated && withinCap && matchesCommit) {
             session.fullBoxMode = true;
             session.originalText = combined;
+            session.chipBaseText = combined;
             session.exactOriginalCaptured = true;
             session.currentText = combined;
         }
@@ -866,25 +1532,107 @@ public final class RamblerPostDictationByok {
         if (combined.equals(expected)) {
             return true;
         }
-        return now.after.isEmpty()
-                && matchTailDeleteLength(now.before, expected) == now.before.length();
+        int matched = matchTailDeleteLength(now.before, expected);
+        return now.after.isEmpty() && matched > 0 && matched == now.before.length();
+    }
+
+    private static boolean refreshManualStickySessionText(
+            Context context, DictationSession session, ToastNotifier toast) {
+        Object liveEditor = resolveLiveEditorForSession(session);
+        if (liveEditor == null) {
+            clearActiveSession();
+            return false;
+        }
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        String selected = bridge.readSelectedText(liveEditor);
+        if (selected != null && !selected.trim().isEmpty()) {
+            if (!session.selectionMode || !selected.equals(session.currentText)) {
+                session.selectionMode = true;
+                session.selectionApplied = false;
+                session.fullBoxMode = false;
+                session.originalText = selected;
+                session.chipBaseText = selected;
+                session.exactOriginalCaptured = true;
+                session.currentText = selected;
+                session.activeChipId = null;
+                session.lastAppliedChipId = null;
+                session.cache.clear();
+            }
+            return true;
+        }
+        FullSurrounding full = bridge.readFullSurrounding(liveEditor, FULL_BOX_READ_CAP);
+        if (full == null) {
+            return session.activeChipId == null && session.cache.isEmpty();
+        }
+        String combined = full.before + full.after;
+        if (combined.trim().isEmpty()) {
+            clearActiveSession();
+            toast.show(context, RamblerText.get(context, R.string.rambler_pd_chips_toast_empty));
+            return false;
+        }
+        // Keep transforming the just-replaced selection span instead of widening to whole box.
+        if (session.selectionApplied && matchTailDeleteLength(full.before, session.currentText) > 0) {
+            return true;
+        }
+        if (full.before.length() >= FULL_BOX_READ_CAP
+                || full.after.length() >= FULL_BOX_READ_CAP
+                || combined.length() > FULL_BOX_MAX_CHARS) {
+            toast.show(context, RamblerText.get(context, R.string.rambler_pd_chips_toast_too_long));
+            return false;
+        }
+        if (session.selectionMode || session.selectionApplied
+                || !matchesFullBoxText(full, session.currentText)) {
+            session.selectionMode = false;
+            session.selectionApplied = false;
+            session.fullBoxMode = true;
+            session.originalText = combined;
+            session.chipBaseText = combined;
+            session.exactOriginalCaptured = true;
+            session.currentText = combined;
+            session.activeChipId = null;
+            session.lastAppliedChipId = null;
+            session.cache.clear();
+        }
+        return true;
     }
 
     private static boolean swapSessionText(DictationSession session, String targetText) {
         if (targetText == null) {
             return false;
         }
+        Object liveEditor = resolveLiveEditorForSession(session);
+        if (liveEditor == null) {
+            return false;
+        }
         EditorBridge bridge = editorBridgeOverrideForTesting != null
                 ? editorBridgeOverrideForTesting
                 : DEFAULT_EDITOR_BRIDGE;
+        if (session.selectionMode) {
+            String selNow = bridge.readSelectedText(liveEditor);
+            if (selNow == null || !selNow.equals(session.currentText)) {
+                logInfo("swap skip: selection changed");
+                return false;
+            }
+            if (!bridge.replaceSelection(liveEditor, targetText)) {
+                logInfo("swap fail: replaceSelection returned false");
+                return false;
+            }
+            session.selectionMode = false;
+            session.fullBoxMode = false;
+            session.selectionApplied = true;
+            session.currentText = targetText;
+            return true;
+        }
         if (session.fullBoxMode) {
-            FullSurrounding now = bridge.readFullSurrounding(session.pcn, FULL_BOX_READ_CAP);
+            FullSurrounding now = bridge.readFullSurrounding(liveEditor, FULL_BOX_READ_CAP);
             if (!matchesFullBoxText(now, session.currentText)) {
                 logInfo("swap skip: full box changed or cursor moved");
                 return false;
             }
             if (!bridge.replaceSurrounding(
-                    session.pcn, now.before.length(), now.after.length(), targetText)) {
+                    liveEditor, now.before.length(), now.after.length(), targetText)) {
                 logInfo("swap fail: replaceSurrounding returned false");
                 return false;
             }
@@ -892,13 +1640,13 @@ public final class RamblerPostDictationByok {
             return true;
         }
         int lookback = Math.min(4096, session.currentText.length() + 32);
-        String before = bridge.readTextBeforeCursor(session.pcn, lookback);
+        String before = bridge.readTextBeforeCursor(liveEditor, lookback);
         int deleteLen = matchTailDeleteLength(before, session.currentText);
         if (deleteLen <= 0) {
             logInfo("swap skip: cursor moved or edited");
             return false;
         }
-        if (!bridge.replaceBeforeCursor(session.pcn, deleteLen, targetText)) {
+        if (!bridge.replaceBeforeCursor(liveEditor, deleteLen, targetText)) {
             logInfo("swap fail: replaceBeforeCursor returned false");
             return false;
         }
@@ -929,7 +1677,25 @@ public final class RamblerPostDictationByok {
                 chipId -> triggerActionChip(context, chipId),
                 () -> {
                     if (activeSession == session) {
+                        cancelStickyEmptyCheck();
                         activeSession = null;
+                    }
+                },
+                !session.manualSticky,
+                new RamblerPostDictationUndoChip.PromptActionCallback() {
+                    @Override
+                    public boolean onOpenPrompt() {
+                        return openCustomPromptInput(context);
+                    }
+
+                    @Override
+                    public void onSubmitPrompt(String promptText) {
+                        triggerCustomPrompt(context, promptText);
+                    }
+
+                    @Override
+                    public void onCancelPrompt() {
+                        cancelCustomPromptInput(context);
                     }
                 });
     }
@@ -1020,7 +1786,7 @@ public final class RamblerPostDictationByok {
             logInfo("ok: replaced gen=" + gen + " deleteLen=" + deleteLen
                     + " newLen=" + finalText.length() + " ms=" + result.elapsedMs);
             if (deferredImeAction == 0) {
-                List<ActionChip> chips = RamblerEnhancementsSettings.readPostActionChipsEnabled(context)
+                List<ActionChip> chips = RamblerEnhancementsSettings.isPostActionChipsAutoAfterDictation(context)
                         ? resolveEffectiveActionChips(context)
                         : Collections.<ActionChip>emptyList();
                 String initialId = matchInitialChipId(chips, task);
@@ -1189,9 +1955,10 @@ public final class RamblerPostDictationByok {
     static String buildCustomPromptSystemPrompt(
             CustomPrompt cp, TranslationRule translateRule, String appStyleRules) {
         StringBuilder sb = new StringBuilder();
-        sb.append("You are a voice dictation post-processor inside a mobile keyboard. ");
-        sb.append("Apply the user's instruction to the dictated text accurately while preserving facts, names, and numbers.\n\n");
-        sb.append("User instruction:\n").append(cp.prompt).append("\n\n");
+        sb.append("You are a writing assistant inside a mobile keyboard. ");
+        sb.append("Apply the user's instruction to the provided text accurately, preserving original meaning, facts, names, and numbers unless the instruction asks to change them. ");
+        sb.append("If the instruction asks to translate or write in another language, write the entire output in that target language.\n\n");
+        sb.append("User instruction (highest priority):\n").append(cp.prompt).append("\n\n");
         String targetLang = (translateRule != null && !translateRule.targetLanguage.isEmpty())
                 ? translateRule.targetLanguage
                 : null;
@@ -1344,6 +2111,10 @@ public final class RamblerPostDictationByok {
                     + "." + styleHint
                     + " If the text is already entirely in " + rule.targetLanguage
                     + ", return it unchanged with clean punctuation. "
+                    + "If parts of the text are already in " + rule.targetLanguage
+                    + " and other parts are in another language, keep the " + rule.targetLanguage
+                    + " parts and translate the rest so the entire message reads naturally in "
+                    + rule.targetLanguage + ". "
                     + "Preserve names, numbers, dates, URLs, and line breaks. "
                     + "Return ONLY the final text with no preamble, explanation, quotes, or markdown.";
         }
@@ -1381,9 +2152,9 @@ public final class RamblerPostDictationByok {
             return basePrompt;
         }
         StringBuilder sb = new StringBuilder(basePrompt);
-        sb.append("\n\nAdditional app writing style preferences (apply tone, formality, casing, punctuation, brevity, and formatting rules");
+        sb.append("\n\nAdditional app writing style preferences (apply tone, formality, casing, punctuation, brevity, and formatting rules only when they do not conflict with the user instruction above");
         if (targetLanguage != null && !targetLanguage.isEmpty()) {
-            sb.append(", but NEVER override the target output language \"").append(targetLanguage).append("\"");
+            sb.append(", and NEVER override the target output language \"").append(targetLanguage).append("\"");
         }
         sb.append("):\n");
         sb.append(appStyleRules.trim());
@@ -2054,9 +2825,59 @@ public final class RamblerPostDictationByok {
 
     private static final class ReflectiveEditorBridge implements EditorBridge {
         @Override
+        public String readSelectedText(Object pcn) {
+            if (pcn instanceof InputConnection ic) {
+                try {
+                    CharSequence sel = ic.getSelectedText(0);
+                    return sel == null ? null : sel.toString();
+                } catch (Throwable err) {
+                    Log.w(TAG, "Failed to read selected text from InputConnection", err);
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public boolean replaceSelection(Object pcn, String replacement) {
+            if (pcn instanceof InputConnection ic && replacement != null) {
+                try {
+                    ic.beginBatchEdit();
+                    try {
+                        try {
+                            ic.finishComposingText();
+                        } catch (Throwable ignored) {
+                            // Best-effort commit of active composing span.
+                        }
+                        return ic.commitText(replacement, 1);
+                    } finally {
+                        try {
+                            ic.endBatchEdit();
+                        } catch (Throwable ignored) {
+                            // Best-effort batch close.
+                        }
+                    }
+                } catch (Throwable err) {
+                    Log.w(TAG, "Failed to replace selection via InputConnection", err);
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        @Override
         public String readTextBeforeCursor(Object pcn, int length) {
             if (pcn == null || length <= 0) {
                 return null;
+            }
+            if (pcn instanceof InputConnection ic) {
+                try {
+                    CharSequence res = ic.getTextBeforeCursor(length, 0);
+                    return res == null ? null : res.toString();
+                } catch (Throwable err) {
+                    Log.w(TAG, "Failed to read text before cursor from InputConnection", err);
+                    return null;
+                }
             }
             try {
                 ensurePcnHandles(pcn.getClass());
@@ -2081,6 +2902,21 @@ public final class RamblerPostDictationByok {
         public FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
             if (pcn == null || maxLength <= 0) {
                 return null;
+            }
+            if (pcn instanceof InputConnection ic) {
+                try {
+                    CharSequence before = ic.getTextBeforeCursor(maxLength, 0);
+                    CharSequence after = ic.getTextAfterCursor(maxLength, 0);
+                    if (before == null && after == null) {
+                        return null;
+                    }
+                    return new FullSurrounding(
+                            before == null ? "" : before.toString(),
+                            after == null ? "" : after.toString());
+                } catch (Throwable err) {
+                    Log.w(TAG, "Failed to read full surrounding text from InputConnection", err);
+                    return null;
+                }
             }
             try {
                 ensurePcnHandles(pcn.getClass());
@@ -2120,6 +2956,39 @@ public final class RamblerPostDictationByok {
                     || (deleteBefore == 0 && deleteAfter == 0) || replacement == null) {
                 return false;
             }
+            if (pcn instanceof InputConnection ic) {
+                try {
+                    ic.beginBatchEdit();
+                    try {
+                        try {
+                            ic.finishComposingText();
+                        } catch (Throwable ignored) {
+                            // Best-effort commit of active composing span before deleting.
+                        }
+                        boolean delOk = ic.deleteSurroundingText(deleteBefore, deleteAfter);
+                        if (delOk) {
+                            return ic.commitText(replacement, 1);
+                        }
+                        ExtractedTextRequest req = new ExtractedTextRequest();
+                        ExtractedText extracted = ic.getExtractedText(req, 0);
+                        if (extracted != null && extracted.text != null
+                                && extracted.text.length() == deleteBefore + deleteAfter
+                                && ic.setSelection(0, extracted.text.length())) {
+                            return ic.commitText(replacement, 1);
+                        }
+                        return false;
+                    } finally {
+                        try {
+                            ic.endBatchEdit();
+                        } catch (Throwable ignored) {
+                            // Best-effort batch close.
+                        }
+                    }
+                } catch (Throwable err) {
+                    Log.w(TAG, "Failed to replace surrounding text via InputConnection", err);
+                    return false;
+                }
+            }
             try {
                 ensurePcnHandles(pcn.getClass());
                 Method del = cachedDeleteSurroundingMethod;
@@ -2153,6 +3022,14 @@ public final class RamblerPostDictationByok {
 
         @Override
         public void dispatchAction(Object pcn, int imeAction) {
+            if (pcn instanceof InputConnection ic) {
+                try {
+                    ic.performEditorAction(imeAction);
+                } catch (Throwable ignored) {
+                    // Best-effort editor action.
+                }
+                return;
+            }
             RamblerTextPipeline.invokePerformEditorAction(pcn, imeAction);
         }
 

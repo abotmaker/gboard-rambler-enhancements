@@ -95,6 +95,10 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_custom_post_prompts_enabled";
     public static final String PREF_KEY_POST_ACTION_CHIPS_ENABLED =
             "pref_rambler_post_action_chips_enabled";
+    public static final String PREF_KEY_POST_ACTION_CHIPS_MODE =
+            "pref_rambler_post_action_chips_mode";
+    public static final String PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC =
+            "pref_rambler_post_action_chips_auto_timeout_sec";
     public static final String PREF_KEY_DICTATION_HAPTICS_ENABLED =
             "pref_rambler_dictation_haptics_enabled";
     public static final String PREF_KEY_DICTATION_SOUNDS_ENABLED =
@@ -172,6 +176,12 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_DYNAMIC_TEMPLATES_ENABLED = false;
     public static final boolean DEFAULT_CUSTOM_POST_PROMPTS_ENABLED = false;
     public static final boolean DEFAULT_POST_ACTION_CHIPS_ENABLED = false;
+    public static final String POST_ACTION_CHIPS_MODE_TOOLBAR = "toolbar";
+    public static final String POST_ACTION_CHIPS_MODE_AUTO = "auto";
+    public static final String DEFAULT_POST_ACTION_CHIPS_MODE = POST_ACTION_CHIPS_MODE_TOOLBAR;
+    public static final int DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC = 7;
+    public static final int MIN_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC = 3;
+    public static final int MAX_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC = 60;
     public static final boolean DEFAULT_DICTATION_HAPTICS_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_SOUNDS_ENABLED = false;
     public static final String SOUND_STYLE_SOFT = "soft";
@@ -595,6 +605,53 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_POST_ACTION_CHIPS_ENABLED);
     }
 
+    public static String normalizePostActionChipsMode(String mode) {
+        if (POST_ACTION_CHIPS_MODE_AUTO.equals(mode)) {
+            return POST_ACTION_CHIPS_MODE_AUTO;
+        }
+        return POST_ACTION_CHIPS_MODE_TOOLBAR;
+    }
+
+    public static String readPostActionChipsMode(Context context) {
+        return normalizePostActionChipsMode(readDedicatedString(
+                context,
+                PREF_KEY_POST_ACTION_CHIPS_MODE,
+                DEFAULT_POST_ACTION_CHIPS_MODE));
+    }
+
+    public static boolean isPostActionChipsAutoAfterDictation(Context context) {
+        return readPostActionChipsEnabled(context)
+                && POST_ACTION_CHIPS_MODE_AUTO.equals(readPostActionChipsMode(context));
+    }
+
+    public static int normalizePostActionChipsAutoTimeoutSeconds(int seconds) {
+        if (seconds <= 0) {
+            return DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC;
+        }
+        return Math.max(
+                MIN_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC,
+                Math.min(MAX_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC, seconds));
+    }
+
+    public static int readPostActionChipsAutoTimeoutSeconds(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null || !prefs.contains(PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC)) {
+            return DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC;
+        }
+        try {
+            return normalizePostActionChipsAutoTimeoutSeconds(
+                    prefs.getInt(
+                            PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC,
+                            DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC));
+        } catch (Throwable ignored) {
+            return DEFAULT_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC;
+        }
+    }
+
+    public static long readPostActionChipsAutoTimeoutMs(Context context) {
+        return readPostActionChipsAutoTimeoutSeconds(context) * 1000L;
+    }
+
     public static boolean readDictationHapticsEnabled(Context context) {
         return readDedicatedBoolean(
                 context, PREF_KEY_DICTATION_HAPTICS_ENABLED, DEFAULT_DICTATION_HAPTICS_ENABLED);
@@ -946,6 +1003,28 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writePostActionChipsEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_POST_ACTION_CHIPS_ENABLED, enabled);
+    }
+
+    public static boolean writePostActionChipsMode(Context context, String mode) {
+        return writeDedicatedString(
+                context,
+                PREF_KEY_POST_ACTION_CHIPS_MODE,
+                normalizePostActionChipsMode(mode));
+    }
+
+    public static boolean writePostActionChipsAutoTimeoutSeconds(Context context, int seconds) {
+        try {
+            SharedPreferences prefs = preferencesOrNull(context);
+            return prefs != null
+                    && prefs.edit()
+                    .putInt(
+                            PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC,
+                            normalizePostActionChipsAutoTimeoutSeconds(seconds))
+                    .commit();
+        } catch (Throwable err) {
+            logWarningSafely("Failed to persist post-action chips timeout", err);
+            return false;
+        }
     }
 
     public static boolean writeDictationHapticsEnabled(Context context, boolean enabled) {
