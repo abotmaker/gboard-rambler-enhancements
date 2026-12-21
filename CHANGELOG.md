@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.1.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.1.0-dev.1...v3.1.0-dev.2) (2026-12-21)
+
+### ✨ New Features
+
+* **Gboard - Quick Actions:** Tap a button on your keyboard to instantly translate, fix grammar, or change the tone of everything you wrote, with a 1-tap "Original" to go back
+* **Gboard - Custom edit:** Tap the pencil button in Quick Actions, type or speak what you want (like "make it shorter" or "translate to Hindi"), and it's applied right away. You can keep editing as many times as you like
+* **Gboard - Pause & resume dictation:** Pause while speaking, think for a moment, then continue without losing what you've said (experimental)
+* **Gboard - Undo after AI edits:** A small "Original" button lets you bring back your text after an AI edit
+* **Gboard - How to enable:** Open **Rambler Enhancements -> AI post-processing -> Quick Actions**, choose when it appears, then add Quick Actions to your keyboard from the 4-dots menu
+
+### ✨ Improvements
+
+* **Gboard - Quick Actions look:** The buttons and edit box now match your keyboard theme
+* **Gboard - Quick Actions behavior:** Quick Actions stay open while you have text, and you can choose how long they stay before hiding
+* **Gboard - Combining edits:** Quick Actions buttons now build on your custom edit instead of discarding it
+
+### 🐛 Bug Fixes
+
+* **Gboard - Custom edit:** Fix the edit box closing right after opening, and spoken edits not being applied
+* **Gboard - Pause & resume:** Fix the pause bar disappearing, the play button freezing, and buttons turning white
+
 ## [3.1.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.2...v3.1.0-dev.1) (2026-12-20)
 
 ### ✨ New Features
