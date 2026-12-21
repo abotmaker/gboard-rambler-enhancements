@@ -53,7 +53,9 @@ public final class RamblerPostDictationByok {
             "pref_rambler_custom_post_prompts_v1";
     public static final String PREF_KEY_POST_ACTION_CHIPS_JSON =
             "pref_rambler_post_action_chips_v1";
-    public static final int MAX_ACTION_CHIPS = 3;
+    public static final int MAX_ACTION_CHIPS = 6;
+    static final int FULL_BOX_READ_CAP = 3000;
+    static final int FULL_BOX_MAX_CHARS = 2500;
     static final String AUTO_CHIP_ID = "__auto__";
 
     public static final String CHIP_BUILTIN_POLISH = "builtin_polish";
@@ -259,10 +261,33 @@ public final class RamblerPostDictationByok {
                 RamblerWritingToolsByokClient.Config config, Task task);
     }
 
+    static final class FullSurrounding {
+        final String before;
+        final String after;
+
+        FullSurrounding(String before, String after) {
+            this.before = before == null ? "" : before;
+            this.after = after == null ? "" : after;
+        }
+    }
+
     interface EditorBridge {
         String readTextBeforeCursor(Object pcn, int length);
 
         boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement);
+
+        default FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
+            String before = readTextBeforeCursor(pcn, maxLength);
+            return before == null ? null : new FullSurrounding(before, "");
+        }
+
+        default boolean replaceSurrounding(
+                Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+            if (deleteAfter == 0) {
+                return replaceBeforeCursor(pcn, deleteBefore, replacement);
+            }
+            return false;
+        }
 
         void dispatchAction(Object pcn, int imeAction);
     }
@@ -322,6 +347,8 @@ public final class RamblerPostDictationByok {
         String lastAppliedChipId;
         String busyChipId;
         String autoLabel;
+        boolean fullBoxMode;
+        boolean scopeResolved;
 
         DictationSession(
                 int gen,
@@ -358,6 +385,7 @@ public final class RamblerPostDictationByok {
     private static volatile Class<?> cachedPcnClass;
     private static volatile Method cachedSurroundingMethod;
     private static volatile Method cachedBeforeCursorMethod;
+    private static volatile Method cachedAfterCursorMethod;
     private static volatile Method cachedBeginBatchMethod;
     private static volatile Method cachedEndBatchMethod;
     private static volatile Method cachedDeleteSurroundingMethod;
@@ -376,6 +404,7 @@ public final class RamblerPostDictationByok {
         cachedPcnClass = null;
         cachedSurroundingMethod = null;
         cachedBeforeCursorMethod = null;
+        cachedAfterCursorMethod = null;
         cachedBeginBatchMethod = null;
         cachedEndBatchMethod = null;
         cachedDeleteSurroundingMethod = null;
@@ -658,7 +687,8 @@ public final class RamblerPostDictationByok {
             return true;
         }
 
-        // 4. Fresh BYOK transform — always from clean originalText (never chained).
+        // 4. Fresh BYOK transform — resolve whole-box vs last-dictation scope once on first tap.
+        resolveOnDemandScopeIfNeeded(session);
         ActionChip chip = findChipById(session.chips, chipId);
         if (chip == null) {
             return false;
@@ -729,14 +759,27 @@ public final class RamblerPostDictationByok {
         EditorBridge bridge = editorBridgeOverrideForTesting != null
                 ? editorBridgeOverrideForTesting
                 : DEFAULT_EDITOR_BRIDGE;
-        int lookback = Math.min(4096, session.currentText.length() + 32);
-        String before = bridge.readTextBeforeCursor(session.pcn, lookback);
-        int deleteLen = matchTailDeleteLength(before, session.currentText);
-        if (deleteLen <= 0) {
-            logInfo("chip skip: cursor moved");
-            toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
-            clearActiveSession();
-            return;
+        FullSurrounding fullNow = null;
+        String before = null;
+        int deleteLen = 0;
+        if (session.fullBoxMode) {
+            fullNow = bridge.readFullSurrounding(session.pcn, FULL_BOX_READ_CAP);
+            if (!matchesFullBoxText(fullNow, session.currentText)) {
+                logInfo("chip skip: full box changed or cursor moved");
+                toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+                clearActiveSession();
+                return;
+            }
+        } else {
+            int lookback = Math.min(4096, session.currentText.length() + 32);
+            before = bridge.readTextBeforeCursor(session.pcn, lookback);
+            deleteLen = matchTailDeleteLength(before, session.currentText);
+            if (deleteLen <= 0) {
+                logInfo("chip skip: cursor moved");
+                toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+                clearActiveSession();
+                return;
+            }
         }
 
         String finalText = result.text.trim();
@@ -746,7 +789,7 @@ public final class RamblerPostDictationByok {
             finalText = RamblerTextPipeline.stripTrailingPeriod(finalText);
         }
 
-        if (!session.exactOriginalCaptured && session.activeChipId == null
+        if (!session.fullBoxMode && !session.exactOriginalCaptured && session.activeChipId == null
                 && before != null && deleteLen <= before.length()) {
             session.originalText = before.substring(before.length() - deleteLen);
             session.exactOriginalCaptured = true;
@@ -754,8 +797,12 @@ public final class RamblerPostDictationByok {
 
         boolean changed = !finalText.equals(session.currentText);
         if (changed) {
-            if (!bridge.replaceBeforeCursor(session.pcn, deleteLen, finalText)) {
-                logInfo("chip fail: replaceBeforeCursor returned false");
+            boolean replaced = session.fullBoxMode
+                    ? bridge.replaceSurrounding(
+                            session.pcn, fullNow.before.length(), fullNow.after.length(), finalText)
+                    : bridge.replaceBeforeCursor(session.pcn, deleteLen, finalText);
+            if (!replaced) {
+                logInfo("chip fail: replace returned false fullBox=" + session.fullBoxMode);
                 toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
                 clearActiveSession();
                 return;
@@ -786,6 +833,43 @@ public final class RamblerPostDictationByok {
         return false;
     }
 
+    private static void resolveOnDemandScopeIfNeeded(DictationSession session) {
+        if (session.scopeResolved) {
+            return;
+        }
+        session.scopeResolved = true;
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        FullSurrounding full = bridge.readFullSurrounding(session.pcn, FULL_BOX_READ_CAP);
+        if (full == null) {
+            return;
+        }
+        String combined = full.before + full.after;
+        boolean notTruncated = full.before.length() < FULL_BOX_READ_CAP
+                && full.after.length() < FULL_BOX_READ_CAP;
+        boolean withinCap = !combined.trim().isEmpty() && combined.length() <= FULL_BOX_MAX_CHARS;
+        boolean matchesCommit = matchTailDeleteLength(full.before, session.currentText) > 0;
+        if (notTruncated && withinCap && matchesCommit) {
+            session.fullBoxMode = true;
+            session.originalText = combined;
+            session.exactOriginalCaptured = true;
+            session.currentText = combined;
+        }
+    }
+
+    private static boolean matchesFullBoxText(FullSurrounding now, String expected) {
+        if (now == null || expected == null) {
+            return false;
+        }
+        String combined = now.before + now.after;
+        if (combined.equals(expected)) {
+            return true;
+        }
+        return now.after.isEmpty()
+                && matchTailDeleteLength(now.before, expected) == now.before.length();
+    }
+
     private static boolean swapSessionText(DictationSession session, String targetText) {
         if (targetText == null) {
             return false;
@@ -793,6 +877,20 @@ public final class RamblerPostDictationByok {
         EditorBridge bridge = editorBridgeOverrideForTesting != null
                 ? editorBridgeOverrideForTesting
                 : DEFAULT_EDITOR_BRIDGE;
+        if (session.fullBoxMode) {
+            FullSurrounding now = bridge.readFullSurrounding(session.pcn, FULL_BOX_READ_CAP);
+            if (!matchesFullBoxText(now, session.currentText)) {
+                logInfo("swap skip: full box changed or cursor moved");
+                return false;
+            }
+            if (!bridge.replaceSurrounding(
+                    session.pcn, now.before.length(), now.after.length(), targetText)) {
+                logInfo("swap fail: replaceSurrounding returned false");
+                return false;
+            }
+            session.currentText = targetText;
+            return true;
+        }
         int lookback = Math.min(4096, session.currentText.length() + 32);
         String before = bridge.readTextBeforeCursor(session.pcn, lookback);
         int deleteLen = matchTailDeleteLength(before, session.currentText);
@@ -932,6 +1030,8 @@ public final class RamblerPostDictationByok {
                 DictationSession session = new DictationSession(
                         gen, pcn, expectedPkg, expectedFieldId, expectedInputType,
                         exactOriginal, true, finalText, chips, autoLabel);
+                session.scopeResolved = true;
+                session.fullBoxMode = false;
                 session.cache.put(initialId, finalText);
                 session.activeChipId = initialId;
                 session.lastAppliedChipId = initialId;
@@ -1978,8 +2078,46 @@ public final class RamblerPostDictationByok {
         }
 
         @Override
+        public FullSurrounding readFullSurrounding(Object pcn, int maxLength) {
+            if (pcn == null || maxLength <= 0) {
+                return null;
+            }
+            try {
+                ensurePcnHandles(pcn.getClass());
+                Method surr = cachedSurroundingMethod;
+                Method before = cachedBeforeCursorMethod;
+                Method after = cachedAfterCursorMethod;
+                if (surr == null || before == null) {
+                    return null;
+                }
+                Object pdx = surr.invoke(
+                        pcn, Integer.valueOf(maxLength), Integer.valueOf(maxLength), Integer.valueOf(0));
+                if (pdx == null) {
+                    return null;
+                }
+                Object beforeObj = before.invoke(pdx);
+                if (beforeObj == null) {
+                    return null;
+                }
+                Object afterObj = after != null ? after.invoke(pdx) : null;
+                return new FullSurrounding(
+                        beforeObj.toString(), afterObj == null ? "" : afterObj.toString());
+            } catch (Throwable err) {
+                Log.w(TAG, "Failed to read full surrounding text for BYOK chip replace", err);
+                return null;
+            }
+        }
+
+        @Override
         public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
-            if (pcn == null || deleteCount <= 0 || replacement == null) {
+            return replaceSurrounding(pcn, deleteCount, 0, replacement);
+        }
+
+        @Override
+        public boolean replaceSurrounding(
+                Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+            if (pcn == null || deleteBefore < 0 || deleteAfter < 0
+                    || (deleteBefore == 0 && deleteAfter == 0) || replacement == null) {
                 return false;
             }
             try {
@@ -1995,7 +2133,7 @@ public final class RamblerPostDictationByok {
                     begin.invoke(pcn);
                 }
                 try {
-                    del.invoke(pcn, Integer.valueOf(deleteCount), Integer.valueOf(0));
+                    del.invoke(pcn, Integer.valueOf(deleteBefore), Integer.valueOf(deleteAfter));
                     commit.invoke(pcn, replacement, Integer.valueOf(1));
                 } finally {
                     if (end != null) {
@@ -2008,7 +2146,7 @@ public final class RamblerPostDictationByok {
                 }
                 return true;
             } catch (Throwable err) {
-                Log.w(TAG, "Failed to replace committed text with BYOK output", err);
+                Log.w(TAG, "Failed to replace surrounding text with BYOK output", err);
                 return false;
             }
         }
@@ -2025,8 +2163,10 @@ public final class RamblerPostDictationByok {
             Method surr = findMethod(cls, RamblerDynamicConfig.PCN_SURROUNDING_TEXT_METHOD,
                     int.class, int.class, int.class);
             Method before = null;
+            Method after = null;
             if (surr != null) {
                 before = findMethod(surr.getReturnType(), RamblerDynamicConfig.PDX_BEFORE_CURSOR_METHOD);
+                after = findMethod(surr.getReturnType(), RamblerDynamicConfig.PDX_AFTER_CURSOR_METHOD);
             }
             if (surr == null || before == null) {
                 logInfo("bridge: missing surr=" + (surr != null) + " before=" + (before != null)
@@ -2042,6 +2182,7 @@ public final class RamblerPostDictationByok {
                     CharSequence.class, int.class);
             cachedSurroundingMethod = surr;
             cachedBeforeCursorMethod = before;
+            cachedAfterCursorMethod = after;
             cachedBeginBatchMethod = begin;
             cachedEndBatchMethod = end;
             cachedDeleteSurroundingMethod = del;
