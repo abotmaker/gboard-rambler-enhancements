@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
@@ -321,6 +322,86 @@ public final class RamblerWidgetThemeHelper {
         return isDarkTheme ? 0xFF000000 : 0xFFECEFF4;
     }
 
+    private static BitmapDrawable unwrapBitmapDrawable(Drawable d, int depth) {
+        if (d == null || depth > 6) {
+            return null;
+        }
+        Drawable cur = d.getCurrent();
+        if (cur != null) {
+            d = cur;
+        }
+        if (d instanceof BitmapDrawable bd) {
+            return bd;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && d instanceof DrawableWrapper wrapper) {
+            Drawable wrapped = wrapper.getDrawable();
+            if (wrapped != null && wrapped != d) {
+                return unwrapBitmapDrawable(wrapped, depth + 1);
+            }
+        }
+        if (d instanceof RippleDrawable rd) {
+            Drawable bgLayer = rd.findDrawableByLayerId(android.R.id.background);
+            if (bgLayer != null && bgLayer != d) {
+                return unwrapBitmapDrawable(bgLayer, depth + 1);
+            }
+            for (int i = 0; i < rd.getNumberOfLayers(); i++) {
+                if (rd.getId(i) == android.R.id.mask) {
+                    continue;
+                }
+                BitmapDrawable found = unwrapBitmapDrawable(rd.getDrawable(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+            return null;
+        }
+        if (d instanceof LayerDrawable ld) {
+            for (int i = ld.getNumberOfLayers() - 1; i >= 0; i--) {
+                BitmapDrawable found = unwrapBitmapDrawable(ld.getDrawable(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Integer sampleBitmapDrawableCenter(Drawable rootDrawable) {
+        BitmapDrawable bd = unwrapBitmapDrawable(rootDrawable, 0);
+        if (bd == null) {
+            return null;
+        }
+        Bitmap bm = bd.getBitmap();
+        if (bm == null || bm.isRecycled() || bm.getWidth() <= 0 || bm.getHeight() <= 0) {
+            return null;
+        }
+        Bitmap swCopy = null;
+        try {
+            Bitmap readable = bm;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && bm.getConfig() == Bitmap.Config.HARDWARE) {
+                swCopy = bm.copy(Bitmap.Config.ARGB_8888, false);
+                if (swCopy == null) {
+                    return null;
+                }
+                readable = swCopy;
+            }
+            int px = readable.getPixel(readable.getWidth() / 2, readable.getHeight() / 2);
+            int dAlpha = rootDrawable.getAlpha();
+            if (dAlpha < 255) {
+                int a = (Color.alpha(px) * dAlpha + 127) / 255;
+                px = Color.argb(a, Color.red(px), Color.green(px), Color.blue(px));
+            }
+            return Color.alpha(px) >= 16 ? Integer.valueOf(px) : null;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (swCopy != null) {
+                swCopy.recycle();
+            }
+        }
+    }
+
     private static Integer sampleDrawableCenterColor(View view, Drawable drawable) {
         if (drawable == null || drawable.getAlpha() < 16) {
             return null;
@@ -339,18 +420,21 @@ public final class RamblerWidgetThemeHelper {
             drawable.setBounds(renderBounds);
             mutatedBounds = true;
         } else {
-            return null;
+            return sampleBitmapDrawableCenter(drawable);
         }
         Bitmap bitmap = null;
+        Integer drawn = null;
         try {
             bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
             canvas.translate(-(renderBounds.centerX() - 2f), -(renderBounds.centerY() - 2f));
             drawable.draw(canvas);
             int px = bitmap.getPixel(2, 2);
-            return Color.alpha(px) >= 16 ? Integer.valueOf(px) : null;
+            if (Color.alpha(px) >= 16) {
+                drawn = Integer.valueOf(px);
+            }
         } catch (Throwable ignored) {
-            return null;
+            drawn = null;
         } finally {
             if (bitmap != null) {
                 bitmap.recycle();
@@ -359,6 +443,7 @@ public final class RamblerWidgetThemeHelper {
                 drawable.setBounds(origBounds);
             }
         }
+        return drawn != null ? drawn : sampleBitmapDrawableCenter(drawable);
     }
 
     private static Integer extractViewSurfaceColor(View view) {
@@ -420,7 +505,127 @@ public final class RamblerWidgetThemeHelper {
         return best;
     }
 
-    private static Integer sampleViewSurfaceByDraw(View view, int fg, boolean isDarkTheme) {
+    private static Integer resolveHeaderSurfaceCandidate(
+            int rawColor, int fg, boolean isDarkTheme) {
+        if (Color.alpha(rawColor) < 48) {
+            return null;
+        }
+        int backdrop = isDarkTheme ? Color.BLACK : Color.WHITE;
+        int candidate = Color.alpha(rawColor) >= 250
+                ? opaque(rawColor)
+                : compositeOver(rawColor, backdrop);
+        if ((isDarkTheme && candidate == Color.WHITE)
+                || contrastRatio(candidate, fg) < MIN_CANDIDATE_CONTRAST) {
+            return null;
+        }
+        return Integer.valueOf(candidate);
+    }
+
+    private static Integer probeSurfaceByDraw(
+            View drawRoot,
+            View targetView,
+            int offsetX,
+            int offsetY,
+            int fg,
+            boolean isDarkTheme,
+            String[] outDiag) {
+        int w = targetView.getWidth();
+        int h = targetView.getHeight();
+        int[] xs = new int[] {
+                w * 16 / 100,
+                w * 84 / 100,
+                w * 25 / 100,
+                w * 50 / 100,
+                w * 75 / 100,
+                w * 25 / 100,
+                w * 50 / 100,
+                w * 75 / 100
+        };
+        int[] ys = new int[] {
+                h * 50 / 100,
+                h * 50 / 100,
+                h * 22 / 100,
+                h * 22 / 100,
+                h * 22 / 100,
+                h * 78 / 100,
+                h * 78 / 100,
+                h * 78 / 100
+        };
+        int[] probes = new int[xs.length];
+        Integer[] resolved = new Integer[xs.length];
+        String errName = null;
+        Bitmap bitmap = null;
+        samplingViewDraw = true;
+        try {
+            bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            for (int i = 0; i < xs.length; i++) {
+                int px = Math.max(1, Math.min(w - 2, xs[i]));
+                int py = Math.max(1, Math.min(h - 2, ys[i]));
+                try {
+                    bitmap.eraseColor(Color.TRANSPARENT);
+                    int save = canvas.save();
+                    canvas.translate(-(offsetX + px - 2f), -(offsetY + py - 2f));
+                    drawRoot.draw(canvas);
+                    canvas.restoreToCount(save);
+                    int raw = bitmap.getPixel(2, 2);
+                    probes[i] = raw;
+                    resolved[i] = resolveHeaderSurfaceCandidate(raw, fg, isDarkTheme);
+                } catch (Throwable t) {
+                    probes[i] = Color.TRANSPARENT;
+                    resolved[i] = null;
+                    if (errName == null) {
+                        errName = t.getClass().getSimpleName();
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            errName = t.getClass().getSimpleName();
+            if (outDiag != null) {
+                outDiag[0] = "root=" + drawRoot.getClass().getSimpleName()
+                        + " ok=0/8 raw0=#0 err=" + errName;
+            }
+            return null;
+        } finally {
+            samplingViewDraw = false;
+            if (bitmap != null) {
+                bitmap.recycle();
+            }
+        }
+        int validCount = 0;
+        int bestColor = 0;
+        int bestCount = 0;
+        for (int i = 0; i < resolved.length; i++) {
+            Integer cand = resolved[i];
+            if (cand == null) {
+                continue;
+            }
+            validCount++;
+            int c = cand.intValue();
+            int count = 0;
+            for (Integer other : resolved) {
+                if (other != null && colorsClose(c, other.intValue(), 8)) {
+                    count++;
+                }
+            }
+            if (count > bestCount) {
+                bestCount = count;
+                bestColor = c;
+            }
+        }
+        if (outDiag != null) {
+            String diag = "root=" + drawRoot.getClass().getSimpleName()
+                    + " ok=" + validCount + "/8 raw0=#" + Integer.toHexString(probes[0]);
+            if (errName != null) {
+                diag += " err=" + errName;
+            }
+            outDiag[0] = diag;
+        }
+        return bestCount >= 3 ? Integer.valueOf(bestColor) : null;
+    }
+
+    private static Integer sampleViewSurfaceByDraw(
+            View view, int fg, boolean isDarkTheme, String[] outDiag) {
         if (samplingViewDraw
                 || view == null
                 || !view.isAttachedToWindow()
@@ -428,6 +633,9 @@ public final class RamblerWidgetThemeHelper {
                 || view.getWidth() <= 0
                 || view.getHeight() <= 0
                 || Looper.myLooper() != Looper.getMainLooper()) {
+            if (outDiag != null) {
+                outDiag[0] = "skip";
+            }
             return null;
         }
         int w = view.getWidth();
@@ -451,78 +659,21 @@ public final class RamblerWidgetThemeHelper {
                 offsetY = 0;
             }
         }
-        int[] xs = new int[] {
-                w * 16 / 100,
-                w * 84 / 100,
-                w * 25 / 100,
-                w * 50 / 100,
-                w * 75 / 100,
-                w * 25 / 100,
-                w * 50 / 100,
-                w * 75 / 100
-        };
-        int[] ys = new int[] {
-                h * 50 / 100,
-                h * 50 / 100,
-                h * 22 / 100,
-                h * 22 / 100,
-                h * 22 / 100,
-                h * 78 / 100,
-                h * 78 / 100,
-                h * 78 / 100
-        };
-        int[] probes = new int[xs.length];
-        Bitmap bitmap = null;
-        samplingViewDraw = true;
-        try {
-            bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(bitmap);
-            for (int i = 0; i < xs.length; i++) {
-                int px = Math.max(1, Math.min(w - 2, xs[i]));
-                int py = Math.max(1, Math.min(h - 2, ys[i]));
-                try {
-                    bitmap.eraseColor(Color.TRANSPARENT);
-                    int save = canvas.save();
-                    canvas.translate(-(offsetX + px - 2f), -(offsetY + py - 2f));
-                    drawRoot.draw(canvas);
-                    canvas.restoreToCount(save);
-                    probes[i] = bitmap.getPixel(2, 2);
-                } catch (Throwable ignored) {
-                    probes[i] = Color.TRANSPARENT;
-                }
+        String[] firstDiag = new String[1];
+        Integer result = probeSurfaceByDraw(
+                drawRoot, view, offsetX, offsetY, fg, isDarkTheme, firstDiag);
+        if (result == null && drawRoot != view) {
+            String[] retryDiag = new String[1];
+            result = probeSurfaceByDraw(view, view, 0, 0, fg, isDarkTheme, retryDiag);
+            if (outDiag != null) {
+                outDiag[0] = firstDiag[0] + ";retry(" + retryDiag[0] + ")";
             }
-        } catch (Throwable ignored) {
-            return null;
-        } finally {
-            samplingViewDraw = false;
-            if (bitmap != null) {
-                bitmap.recycle();
-            }
+            return result;
         }
-        int bestColor = 0;
-        int bestCount = 0;
-        for (int i = 0; i < probes.length; i++) {
-            int p = probes[i];
-            if (Color.alpha(p) < 200) {
-                continue;
-            }
-            int candidate = opaque(p);
-            if ((isDarkTheme && candidate == Color.WHITE)
-                    || contrastRatio(candidate, fg) < MIN_CANDIDATE_CONTRAST) {
-                continue;
-            }
-            int count = 0;
-            for (int other : probes) {
-                if (Color.alpha(other) >= 200 && colorsClose(candidate, opaque(other), 8)) {
-                    count++;
-                }
-            }
-            if (count > bestCount) {
-                bestCount = count;
-                bestColor = candidate;
-            }
+        if (outDiag != null) {
+            outDiag[0] = firstDiag[0];
         }
-        return bestCount >= 3 ? Integer.valueOf(bestColor) : null;
+        return result;
     }
 
     private static float safeDensity(Context context) {
@@ -555,14 +706,14 @@ public final class RamblerWidgetThemeHelper {
 
     /** Resolves the pill surface color matching Gboard's normal header bar without tint shift. */
     static int resolveHeaderPillColor(View view, boolean isDarkTheme) {
-        return resolveHeaderPillColorWithSource(view, isDarkTheme, null);
+        return resolveHeaderPillColorWithSource(view, isDarkTheme, null, null);
     }
 
     private static int resolveHeaderPillColorWithSource(
-            View view, boolean isDarkTheme, String[] outSource) {
+            View view, boolean isDarkTheme, String[] outSource, String[] outDrawDiag) {
         Context context = view.getContext();
         int fg = resolveHeaderIconColor(view);
-        Integer drawnBg = sampleViewSurfaceByDraw(view, fg, isDarkTheme);
+        Integer drawnBg = sampleViewSurfaceByDraw(view, fg, isDarkTheme, outDrawDiag);
         if (drawnBg != null) {
             if (outSource != null) {
                 outSource[0] = "compositeDraw";
@@ -570,26 +721,24 @@ public final class RamblerWidgetThemeHelper {
             return drawnBg.intValue();
         }
         Integer directBg = extractViewSurfaceColor(view);
-        if (directBg != null && Color.alpha(directBg.intValue()) >= 200) {
-            int candidate = opaque(directBg.intValue());
-            if ((!isDarkTheme || candidate != Color.WHITE)
-                    && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+        if (directBg != null) {
+            Integer candidate = resolveHeaderSurfaceCandidate(directBg.intValue(), fg, isDarkTheme);
+            if (candidate != null) {
                 if (outSource != null) {
                     outSource[0] = "viewBg";
                 }
-                return candidate;
+                return candidate.intValue();
             }
         }
         if (view.getParent() instanceof View parent) {
             Integer parentBg = extractViewSurfaceColor(parent);
-            if (parentBg != null && Color.alpha(parentBg.intValue()) >= 200) {
-                int candidate = opaque(parentBg.intValue());
-                if ((!isDarkTheme || candidate != Color.WHITE)
-                        && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+            if (parentBg != null) {
+                Integer candidate = resolveHeaderSurfaceCandidate(parentBg.intValue(), fg, isDarkTheme);
+                if (candidate != null) {
                     if (outSource != null) {
                         outSource[0] = "parentBg";
                     }
-                    return candidate;
+                    return candidate.intValue();
                 }
             }
         }
@@ -663,11 +812,11 @@ public final class RamblerWidgetThemeHelper {
             }
             if (child.getWidth() >= minW && child.getHeight() >= minH) {
                 Integer surface = extractViewSurfaceColor(child);
-                if (surface != null && Color.alpha(surface.intValue()) >= 200) {
-                    int candidate = opaque(surface.intValue());
-                    if ((!isDarkTheme || candidate != Color.WHITE)
-                            && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
-                        return Integer.valueOf(candidate);
+                if (surface != null) {
+                    Integer candidate = resolveHeaderSurfaceCandidate(
+                            surface.intValue(), fg, isDarkTheme);
+                    if (candidate != null) {
+                        return candidate;
                     }
                 }
             }
@@ -711,8 +860,10 @@ public final class RamblerWidgetThemeHelper {
                 : FALLBACK_DARK_FG;
         boolean darkTheme = relativeLuminance(baseFg) >= 0.45;
         String[] barSourceHolder = new String[] {"fallback"};
+        String[] drawDiagHolder = new String[] {"none"};
         int barBg = headerView != null
-                ? resolveHeaderPillColorWithSource(headerView, darkTheme, barSourceHolder)
+                ? resolveHeaderPillColorWithSource(
+                        headerView, darkTheme, barSourceHolder, drawDiagHolder)
                 : (darkTheme ? 0xFF121212 : 0xFFF2F4F8);
         String barSource = barSourceHolder[0];
 
@@ -805,10 +956,19 @@ public final class RamblerWidgetThemeHelper {
             chipBg = Integer.valueOf(darkTheme ? 0xFF242528 : 0xFFE4E7EC);
         }
         try {
+            String viewSummary = headerView == null
+                    ? "null"
+                    : headerView.getClass().getSimpleName()
+                            + "(" + headerView.getWidth() + "x" + headerView.getHeight()
+                            + ",bg=" + (headerView.getBackground() == null
+                                    ? "null"
+                                    : headerView.getBackground().getClass().getSimpleName()) + ")";
             Log.i(TAG, "toolbarPalette barBg=#" + Integer.toHexString(barBg)
                     + " (" + barSource + ") chipBg=#" + Integer.toHexString(chipBg.intValue())
                     + " (" + chipSource + ") fg=#" + Integer.toHexString(chipFg)
-                    + " dark=" + darkTheme);
+                    + " dark=" + darkTheme
+                    + " v=" + viewSummary
+                    + " draw=[" + drawDiagHolder[0] + "]");
         } catch (Throwable ignored) {
             // Diagnostics must never fail theme resolution.
         }
@@ -870,7 +1030,7 @@ public final class RamblerWidgetThemeHelper {
 
     private static Integer inspectNativeChipBackground(
             View view, int depth, int fg, int barBg, float density, int headerW) {
-        if (view == null || depth > 6 || !view.isShown()) {
+        if (view == null || depth > 12 || !view.isShown()) {
             return null;
         }
         Object tag = view.getTag();

@@ -1051,6 +1051,49 @@ public class RamblerPostDictationAndGesturesTest {
             assertTrue("Expected neutral grey chip, got #" + Integer.toHexString(siblingPal.chipBg),
                     android.graphics.Color.red(siblingPal.chipBg) == android.graphics.Color.green(siblingPal.chipBg)
                             && android.graphics.Color.green(siblingPal.chipBg) == android.graphics.Color.blue(siblingPal.chipBg));
+
+            // 4. Translucent dark-glass surface (0x801E1E1E) composites over Color.BLACK -> ~0xFF0F0F0F.
+            inflater.bgColors.put(".keyboard-header-area", 0xFF1E1E1E);
+            FrameLayout translucentHeader = new FrameLayout(themedContext);
+            translucentHeader.setBackground(new android.graphics.drawable.ColorDrawable(0x801E1E1E));
+            activity.setContentView(translucentHeader);
+            translucentHeader.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(50, exact));
+            translucentHeader.layout(0, 0, 400, 50);
+
+            RamblerWidgetThemeHelper.ToolbarChipPalette translucentPal =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(translucentHeader);
+            assertTrue("Expected composited translucent bar near 0xFF0F0F0F, got #"
+                    + Integer.toHexString(translucentPal.barBg),
+                    Math.abs(android.graphics.Color.red(translucentPal.barBg) - 0x0F) <= 1
+                            && Math.abs(android.graphics.Color.green(translucentPal.barBg) - 0x0F) <= 1
+                            && Math.abs(android.graphics.Color.blue(translucentPal.barBg) - 0x0F) <= 1);
+
+            // 5. Deeply nested live Undo chip at depth 8 (matching res/a4X.xml -> res/Y-P.xml).
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0xFF2B2C2F);
+            FrameLayout deepHeader = new FrameLayout(themedContext);
+            deepHeader.setBackground(new android.graphics.drawable.ColorDrawable(0xFF121212));
+            FrameLayout cursor = deepHeader;
+            for (int d = 0; d < 7; d++) {
+                FrameLayout next = new FrameLayout(themedContext);
+                cursor.addView(next, new FrameLayout.LayoutParams(400, 50));
+                cursor = next;
+            }
+            android.view.View deepUndoChip = new android.view.View(themedContext);
+            android.graphics.drawable.GradientDrawable deepChipBg =
+                    new android.graphics.drawable.GradientDrawable();
+            deepChipBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            deepChipBg.setColor(0xFF232427);
+            deepUndoChip.setBackground(deepChipBg);
+            cursor.addView(deepUndoChip, new FrameLayout.LayoutParams(80, 34));
+            activity.setContentView(deepHeader);
+            deepHeader.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(50, exact));
+            deepHeader.layout(0, 0, 400, 50);
+
+            RamblerWidgetThemeHelper.ToolbarChipPalette deepPal =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(deepHeader);
+            assertEquals(0xFF232427, deepPal.chipBg);
         } finally {
             RamblerWidgetThemeHelper.clearForTesting();
             RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
