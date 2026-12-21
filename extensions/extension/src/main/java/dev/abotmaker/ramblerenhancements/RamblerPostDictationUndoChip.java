@@ -1515,7 +1515,7 @@ final class RamblerPostDictationUndoChip {
         }
         boolean attached = attachInputConnectionProvider(ims, promptInput);
         try {
-            android.util.Log.i(
+            RamblerLog.i(
                     "RamblerEnhancements",
                     "PostDictationBYOK: custom prompt open: attached=" + attached
                             + " view=" + promptInput.getClass().getSimpleName());

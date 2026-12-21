@@ -12,7 +12,6 @@ import android.graphics.drawable.Icon;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.DisplayMetrics;
-import android.util.Log;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -622,7 +621,7 @@ public final class RamblerToolbarAccessPoint {
 
     private static void logWarningSafely(String message, Throwable err) {
         try {
-            Log.w(TAG, message, err);
+            RamblerLog.w(TAG, message, err);
         } catch (Throwable ignored) {
             // Never propagate logging failures on Gboard's hot toolbar path.
         }

@@ -13,7 +13,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -289,7 +288,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
                         button.touchSize, button.touchSize, Gravity.TOP | Gravity.LEFT));
             }
         } catch (RuntimeException exception) {
-            Log.w("RamblerPauseButton", "Unable to update pause dictation button", exception);
+            RamblerLog.w("RamblerPauseButton", "Unable to update pause dictation button", exception);
         }
     }
 
@@ -734,7 +733,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             }
         }
         if (host == null) {
-            Log.w("RamblerPauseButton", "Unable to show paused bar: no attached overlay host");
+            RamblerLog.w("RamblerPauseButton", "Unable to show paused bar: no attached overlay host");
             return;
         }
 
@@ -912,7 +911,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
         if (!minimized) {
             expandingToFullHeaderUntilMs = 0L;
         }
-        Log.i("RamblerEnhancements", "PauseBar: shown minimized=" + minimized + " size=" + barW + "x" + barH);
+        RamblerLog.i("RamblerEnhancements", "PauseBar: shown minimized=" + minimized + " size=" + barW + "x" + barH);
 
         RamblerPauseResumeRuntime.setListener((s, elapsedMs, finishing) -> {
             if (s == RamblerPauseResumeRuntime.State.IDLE
@@ -1099,7 +1098,7 @@ public final class RamblerPauseButton extends View implements ViewTreeObserver.O
             method.invoke(null);
             return true;
         } catch (Throwable err) {
-            Log.w("RamblerPauseButton", "Unable to toggle keyboard minimize mode", err);
+            RamblerLog.w("RamblerPauseButton", "Unable to toggle keyboard minimize mode", err);
             return false;
         }
     }

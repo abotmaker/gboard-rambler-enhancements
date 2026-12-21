@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
-import android.util.Log;
 import android.view.inputmethod.EditorInfo;
 
 import org.json.JSONArray;
@@ -242,9 +241,14 @@ public final class RamblerTextPipeline {
 
             ProcessedCommit result = transformText(ctx, rawText, editorInfo, packageName);
 
+            RamblerLog.i("Dictation", "commit: in=" + rawText.length()
+                    + " out=" + result.text.length() + " pkg=" + packageName
+                    + " imeAction=" + result.imeActionToTrigger);
+
             RamblerDictationStats.onDictationCommitted(ctx, result.text);
 
-            if (RamblerEnhancementsSettings.readHistoryEnabled(ctx)) {
+            if (RamblerEnhancementsSettings.readHistoryEnabled(ctx)
+                    && !RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
                 String trimmed = result.text.trim();
                 if (!trimmed.isEmpty()) {
                     recordHistory(ctx, packageName, trimmed, System.currentTimeMillis());
@@ -1215,7 +1219,7 @@ public final class RamblerTextPipeline {
 
     private static void logInfoSafely(String message) {
         try {
-            Log.i(TAG, message);
+            RamblerLog.i(TAG, message);
         } catch (Throwable ignored) {
             // Never propagate logging errors.
         }
@@ -1223,7 +1227,7 @@ public final class RamblerTextPipeline {
 
     private static void logWarningSafely(String message, Throwable throwable) {
         try {
-            Log.w(TAG, message, throwable);
+            RamblerLog.w(TAG, message, throwable);
         } catch (Throwable ignored) {
             // Never propagate logging errors.
         }

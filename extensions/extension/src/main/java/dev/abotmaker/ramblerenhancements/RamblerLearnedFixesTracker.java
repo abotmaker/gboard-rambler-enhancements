@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
-import android.util.Log;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Toast;
 
@@ -1025,7 +1024,7 @@ public final class RamblerLearnedFixesTracker {
 
     private static void logWarningSafely(String message, Throwable throwable) {
         try {
-            Log.w(TAG, message, throwable);
+            RamblerLog.w(TAG, message, throwable);
         } catch (Throwable ignored) {
             // Never propagate logging errors.
         }

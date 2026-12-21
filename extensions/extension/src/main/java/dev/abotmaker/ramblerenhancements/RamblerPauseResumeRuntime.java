@@ -4,7 +4,6 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Log;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Toast;
 
@@ -264,8 +263,7 @@ final class RamblerPauseResumeRuntime {
         try {
             stopped = host.ramblerRotationStop();
         } catch (Throwable err) {
-            logInfo("ramblerRotationStop failed: " + err.getClass().getSimpleName()
-                    + ": " + err.getMessage());
+            logInfo("ramblerRotationStop failed: " + err.getClass().getSimpleName());
             stopped = false;
         }
         if (!stopped) {
@@ -315,7 +313,7 @@ final class RamblerPauseResumeRuntime {
         try {
             text = host.ramblerRotationText(result);
         } catch (Throwable err) {
-            logInfo("ramblerRotationText failed: " + err.getMessage());
+            logInfo("ramblerRotationText failed: " + err.getClass().getSimpleName());
         }
 
         boolean doFinish;
@@ -874,8 +872,7 @@ final class RamblerPauseResumeRuntime {
             try {
                 deliverHost.ramblerRotationDeliver(deliverResult, deliverMode, deliverExtra);
             } catch (Throwable err) {
-                logInfo("ramblerRotationDeliver failed: " + err.getClass().getSimpleName()
-                        + ": " + err.getMessage());
+                logInfo("ramblerRotationDeliver failed: " + err.getClass().getSimpleName());
                 synchronized (LOCK) {
                     pendingOverrideSegments = null;
                 }
@@ -1029,7 +1026,7 @@ final class RamblerPauseResumeRuntime {
 
     private static void logInfo(String msg) {
         try {
-            Log.i(TAG, "PauseResume: " + msg);
+            RamblerLog.i(TAG, "PauseResume: " + msg);
         } catch (Throwable ignored) {
         }
     }

@@ -171,7 +171,7 @@ public final class RamblerRotationRuntime {
                 }
             }
         } catch (RuntimeException exception) {
-            android.util.Log.w("RamblerRotation", "Could not copy the detached transcript", exception);
+            RamblerLog.w("RamblerRotation", "Could not copy the detached transcript", exception);
         } finally {
             host.ramblerRotationFinish(delayed);
         }

@@ -2,7 +2,6 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -1023,7 +1022,7 @@ public final class RamblerLearnedFixes {
                 }
             }
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to parse learned fixes JSON", err);
+            RamblerLog.w(TAG, "Failed to parse learned fixes JSON", err);
         }
         return out;
     }
@@ -1054,7 +1053,7 @@ public final class RamblerLearnedFixes {
                 }
             }
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to parse disabled learned fix IDs JSON", err);
+            RamblerLog.w(TAG, "Failed to parse disabled learned fix IDs JSON", err);
         }
         return out;
     }

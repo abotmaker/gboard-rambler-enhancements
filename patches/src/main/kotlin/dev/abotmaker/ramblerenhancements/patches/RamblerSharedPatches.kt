@@ -1109,6 +1109,24 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_ROTATION_GRACE", state.rotationGraceHooked)
     putBool("FEATURE_WRITING_TOOLS", RamblerFeature.WRITING_TOOLS in state.selectedFeatures)
 
+    // Named in the in-app problem report so "it does not show up" can be diagnosed.
+    val unresolved = listOf(
+        "flags" to state.flagTargets,
+        "dictation" to state.agenticTargets,
+        "waveform" to state.waveformTargets,
+        "dictionary" to state.museStatsTargets,
+        "preferences" to state.prefsTargets,
+        "activate" to state.activateHookTargets,
+        "commit" to state.commitPipelineTargets,
+        "voice-lifecycle" to state.voiceLifecycleTargets,
+        "toolbar" to state.accessPointTargets,
+        "spacebar" to state.spacebarTriggerTargets,
+        "minimize" to state.accessoryModeTargets,
+        "keyboard-lifecycle" to state.imeLifecycleTargets,
+        "ai-write" to state.writingToolsTargets,
+    ).filter { it.second == null }.joinToString(" ") { it.first }
+    putStr("DEFAULTED_BINDINGS", unresolved)
+
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
     putStr("FLAG_NAME_FIELD", flags?.flagNameField ?: "a")

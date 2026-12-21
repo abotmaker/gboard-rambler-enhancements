@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -18,7 +20,6 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -48,6 +49,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * Unified standalone Material You / DayNight settings activity launched from Gboard Settings
@@ -174,6 +177,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     static final String GITHUB_ISSUES_URL =
             "https://github.com/abotmaker/gboard-rambler-enhancements/issues";
+    static final String GITHUB_NEW_ISSUE_URL =
+            "https://github.com/abotmaker/gboard-rambler-enhancements/issues/new";
     static final String X_PROFILE_URL = "https://x.com/akhileshutup";
     static final String HUB_SUBTITLE = "abotmaker patches";
     public static final String EXTRA_SECTION = "section";
@@ -201,6 +206,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     private String pendingExportPayload;
     private String activeSection;
     private String pendingHighlightKey;
+    /** Advanced blocks the user opened or closed themselves, by block id. */
+    private final Map<String, Boolean> advancedChoices = new HashMap<>();
     private String pendingFallbackHighlightKey;
     private boolean firstResume = true;
 
@@ -602,8 +609,6 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildHubScreen() {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
-        String onCaps = RamblerText.get(this, R.string.rambler_hub_state_on_caps);
-        String offCaps = RamblerText.get(this, R.string.rambler_hub_state_off_caps);
 
         // 1. Hub Settings Search Bar (filters all settings across subpages in place)
         LinearLayout searchBar = new LinearLayout(this);
@@ -668,6 +673,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             LinearLayout statsCard = RamblerStatsCardView.buildCard(
                     this, true, () -> openSection(SECTION_HISTORY), this::refreshUiPreservingScroll);
+            statsCard.setTag("hub_stats_card");
+            RamblerStatsCardView.addHistoryRow(
+                    this, statsCard, () -> openSection(SECTION_HISTORY_LIST));
             LinearLayout.LayoutParams statsParams = matchWrap();
             statsParams.bottomMargin = dp(10);
             hubBodyContainer.addView(statsCard, statsParams);
@@ -679,380 +687,155 @@ public final class RamblerEnhancementsActivity extends Activity {
         sandboxLp.bottomMargin = dp(6);
         hubBodyContainer.addView(sandboxCard, sandboxLp);
 
-        // Dedicated Group 0: AI Rewrite enhancements (Writing Tools V2 + BYOK)
-        if (RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
-            addSectionHeader(hubBodyContainer, RamblerText.get(this, R.string.rambler_section_writing_tools));
-            LinearLayout aiRewriteGroup = RamblerUiKit.createCardGroup(this, false);
-
-            List<RamblerWritingToolsPrompts.SavedPrompt> wtPrompts =
-                    RamblerWritingToolsPrompts.readPrompts(this);
-            boolean barOn =
-                    RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(this);
-            String wtBadge = wtPrompts.isEmpty()
-                    ? RamblerText.get(this, R.string.rambler_hub_wt_badge_v10)
-                    : RamblerText.quantity(this, R.plurals.rambler_count_saved, wtPrompts.size());
-            String wtSummary = wtPrompts.isEmpty()
-                    ? RamblerText.format(
-                            this,
-                            R.string.rambler_hub_wt_summary_empty,
-                            onCaps,
-                            barOn ? onCaps : offCaps)
-                    : RamblerText.format(
-                            this,
-                            R.string.rambler_hub_wt_summary_count,
-                            onCaps,
-                            barOn ? onCaps : offCaps,
-                            RamblerText.quantity(this, R.plurals.rambler_count_prompt, wtPrompts.size()));
+        // Dictating
+        LinearLayout dictating = RamblerUiKit.createCardGroup(this, false);
+        if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING
+                || RamblerDynamicConfig.FEATURE_APP_CONTEXT
+                || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             addHubCategoryRow(
-                    aiRewriteGroup,
-                    RamblerUiKit.IconType.AI_REWRITE,
-                    RamblerText.get(this, R.string.rambler_hub_wt_row_title),
-                    wtSummary,
-                    wtBadge,
-                    () -> openSection(SECTION_WRITING_TOOLS));
+                    dictating,
+                    RamblerUiKit.IconType.BEHAVIOR,
+                    RamblerText.get(this, R.string.rambler_section_behavior),
+                    RamblerText.get(this, R.string.rambler_hub_dictation_summary),
+                    null,
+                    () -> openSection(SECTION_BEHAVIOR));
+        }
+        if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
+            RamblerWaveformSettings.SettingsSnapshot snap =
+                    RamblerWaveformSettings.snapshotFromPreferences(
+                            RamblerWaveformSettings.preferencesOrNull(this));
+            addHubCategoryRow(
+                    dictating,
+                    RamblerUiKit.IconType.WAVEFORM,
+                    RamblerText.get(this, R.string.rambler_section_waveform),
+                    RamblerText.get(this, R.string.rambler_hub_waveform_summary),
+                    displayListening(snap.getListeningStyle()),
+                    () -> openSection(SECTION_WAVEFORM));
+        }
+        addHubGroup(hubBodyContainer, R.string.rambler_hub_group_voice, dictating);
 
+        // Writing style and words
+        LinearLayout words = RamblerUiKit.createCardGroup(this, false);
+        if (RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
+            int totalRules = RamblerCustomInstructionRules.readRules(this).size()
+                    + RamblerCustomInstructionRules.readLocaleRules(this).size();
+            addHubCategoryRow(
+                    words,
+                    RamblerUiKit.IconType.INSTRUCTIONS,
+                    RamblerText.get(this, R.string.rambler_section_custom_instructions),
+                    RamblerText.get(this, R.string.rambler_hub_style_summary),
+                    totalRules > 0
+                            ? RamblerText.quantity(this, R.plurals.rambler_count_rule, totalRules)
+                            : null,
+                    () -> openSection(SECTION_CUSTOM_INSTRUCTIONS));
+        }
+        if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
+                || RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
+            String badge = null;
+            if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) {
+                List<String> stored = RamblerMuseStatsBridge.readWords(this);
+                if (stored != null) {
+                    badge = RamblerText.quantity(this, R.plurals.rambler_count_word, stored.size());
+                }
+            }
+            addHubCategoryRow(
+                    words,
+                    RamblerUiKit.IconType.DICTIONARY,
+                    RamblerText.get(this, R.string.rambler_section_dictionary),
+                    RamblerText.get(this, R.string.rambler_hub_words_summary),
+                    badge,
+                    () -> openSection(SECTION_DICTIONARY));
+        }
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            addHubCategoryRow(
+                    words,
+                    RamblerUiKit.IconType.PRODUCTIVITY,
+                    RamblerText.get(this, R.string.rambler_section_productivity),
+                    RamblerText.get(this, R.string.rambler_hub_actions_summary),
+                    null,
+                    () -> openSection(SECTION_PRODUCTIVITY));
+        }
+        addHubGroup(hubBodyContainer, R.string.rambler_hub_group_behavior, words);
+
+        // AI
+        LinearLayout ai = RamblerUiKit.createCardGroup(this, false);
+        if (RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
             RamblerWritingToolsByokClient.Config byokCfg =
                     RamblerWritingToolsByokClient.readConfig(this);
-            String byokHubBadge = byokCfg.isReady()
+            String serviceBadge = byokCfg.isReady()
                     ? byokCfg.providerLabel()
                     : RamblerText.get(
                             this,
                             byokCfg.hasCredentials()
                                     ? R.string.rambler_stats_badge_paused
                                     : R.string.rambler_hub_byok_badge_setup);
-            String byokHubSummary;
-            if (byokCfg.hasCredentials()) {
-                List<String> byokParts = new ArrayList<String>();
-                byokParts.add(RamblerText.format(
-                        this,
-                        R.string.rambler_hub_byok_summary_configured,
-                        byokCfg.providerLabel(),
-                        byokCfg.model,
-                        byokCfg.maskedKey(this)));
-                if (byokCfg.fallbackToGboard) {
-                    byokParts.add(RamblerText.get(this, R.string.rambler_hub_byok_part_fallback));
-                }
-                if (!byokCfg.enabled) {
-                    byokParts.add(RamblerText.get(this, R.string.rambler_stats_badge_paused));
-                }
-                byokHubSummary = joinMiddleDot(byokParts);
-            } else {
-                byokHubSummary = RamblerText.get(this, R.string.rambler_hub_byok_summary_empty);
-            }
             addHubCategoryRow(
-                    aiRewriteGroup,
+                    ai,
                     RamblerUiKit.IconType.LLM_API,
                     RamblerText.get(this, R.string.rambler_hub_byok_title),
-                    byokHubSummary,
-                    byokHubBadge,
+                    RamblerText.get(this, R.string.rambler_hub_ai_service_summary),
+                    serviceBadge,
                     () -> RamblerWritingToolsDialogs.showByokConfigDialog(
                             this, this::refreshUiPreservingScroll));
 
-            addGroupToParent(hubBodyContainer, aiRewriteGroup);
-        }
-
-        // Group 1: Voice dictation & appearance
-        if (RamblerDynamicConfig.FEATURE_WAVEFORM
-                || RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
-            addSectionHeader(hubBodyContainer, RamblerText.get(this, R.string.rambler_hub_group_voice));
-            LinearLayout group1 = RamblerUiKit.createCardGroup(this, false);
-            if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
-                SharedPreferences prefs = RamblerWaveformSettings.preferencesOrNull(this);
-                RamblerWaveformSettings.SettingsSnapshot snap =
-                        RamblerWaveformSettings.snapshotFromPreferences(prefs);
-                boolean hexOn = !snap.isStock();
-                String badge = displayListening(snap.getListeningStyle());
-                String summary = hexOn
-                        ? RamblerText.format(
-                                this,
-                                R.string.rambler_hub_wf_summary_hex,
-                                displayColor(snap.getListeningColorValue(), false),
-                                displayProcessing(snap.getProcessingStyle()),
-                                displayColor(snap.getProcessingColorValue(), true))
-                        : RamblerText.get(this, R.string.rambler_hub_wf_summary_stock);
-                addHubCategoryRow(
-                        group1,
-                        RamblerUiKit.IconType.WAVEFORM,
-                        RamblerText.get(this, R.string.rambler_section_waveform),
-                        summary,
-                        badge,
-                        () -> openSection(SECTION_WAVEFORM));
-            }
-            if (RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
-                String defInstr = RamblerMuseStatsBridge.readCustomInstruction(this).trim();
-                List<RamblerCustomInstructionRules.Rule> rules =
-                        RamblerCustomInstructionRules.readRules(this);
-                List<RamblerCustomInstructionRules.LocaleRule> localeRules =
-                        RamblerCustomInstructionRules.readLocaleRules(this);
-                java.util.Set<String> disabled =
-                        RamblerCustomInstructionRules.readDisabledApps(this);
-                int totalRules = rules.size() + localeRules.size();
-                String badge = totalRules > 0
-                        ? RamblerText.quantity(this, R.plurals.rambler_count_rule, totalRules)
-                        : RamblerText.get(
-                                this,
-                                defInstr.isEmpty()
-                                        ? R.string.rambler_hub_badge_empty
-                                        : R.string.rambler_common_default);
-                List<String> instrParts = new ArrayList<String>();
-                instrParts.add(RamblerText.get(
-                        this,
-                        defInstr.isEmpty()
-                                ? R.string.rambler_hub_instr_default_empty
-                                : R.string.rambler_hub_instr_default_set));
-                instrParts.add(RamblerText.quantity(this, R.plurals.rambler_count_app_rule, rules.size()));
-                if (!localeRules.isEmpty()) {
-                    instrParts.add(RamblerText.quantity(
-                            this, R.plurals.rambler_count_language, localeRules.size()));
-                }
-                if (!disabled.isEmpty()) {
-                    instrParts.add(RamblerText.format(
-                            this, R.string.rambler_hub_instr_disabled_part, disabled.size()));
-                }
-                addHubCategoryRow(
-                        group1,
-                        RamblerUiKit.IconType.INSTRUCTIONS,
-                        RamblerText.get(this, R.string.rambler_section_custom_instructions),
-                        joinMiddleDot(instrParts),
-                        badge,
-                        () -> openSection(SECTION_CUSTOM_INSTRUCTIONS));
-            }
-            if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-                boolean trOn = RamblerEnhancementsSettings.readVoiceTranslateEnabled(this);
-                boolean cpOn = RamblerEnhancementsSettings.readCustomPostPromptsEnabled(this);
-                boolean chipsOn = RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
-                String defLang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(this);
-                int cpCount = 0;
-                for (RamblerPostDictationByok.CustomPrompt cp : RamblerPostDictationByok.readCustomPrompts(this)) {
-                    if (cp != null && cp.enabled) {
-                        cpCount++;
-                    }
-                }
-                int chipsCount = RamblerPostDictationByok.resolveEffectiveActionChips(this).size();
-                List<String> postParts = new ArrayList<String>();
-                if (trOn) {
-                    postParts.add(defLang.isEmpty()
-                            ? RamblerText.get(this, R.string.rambler_pd_sec_translate)
-                            : RamblerText.format(this, R.string.rambler_hub_post_ai_summary_tr, defLang));
-                }
-                if (cpOn && cpCount > 0) {
-                    postParts.add(RamblerText.format(this, R.string.rambler_hub_post_ai_summary_cp, cpCount));
-                }
-                if (chipsOn && chipsCount > 0) {
-                    postParts.add(RamblerText.format(this, R.string.rambler_hub_post_ai_summary_chips, chipsCount));
-                }
-                String postSummary = postParts.isEmpty()
-                        ? RamblerText.get(this, R.string.rambler_hub_post_ai_summary)
-                        : joinMiddleDot(postParts);
-                String postBadge = (trOn || cpOn || chipsOn)
-                        ? RamblerText.get(this, R.string.rambler_prod_badge_active)
-                        : RamblerText.get(this, R.string.rambler_hub_post_ai_badge_off);
-                addHubCategoryRow(
-                        group1,
-                        RamblerUiKit.IconType.AI_REWRITE,
-                        RamblerText.get(this, R.string.rambler_section_post_ai),
-                        postSummary,
-                        postBadge,
-                        () -> openSection(SECTION_POST_AI));
-            }
-            addGroupToParent(hubBodyContainer, group1);
-        }
-
-        // Group 2: Behavior & power tools
-        if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING
-                || RamblerDynamicConfig.FEATURE_APP_CONTEXT
-                || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
-                || RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
-                || RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
-            addSectionHeader(hubBodyContainer, RamblerText.get(this, R.string.rambler_hub_group_behavior));
-            LinearLayout group2 = RamblerUiKit.createCardGroup(this, false);
-
-            if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING
-                    || RamblerDynamicConfig.FEATURE_APP_CONTEXT
-                    || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-                List<String> parts = new ArrayList<String>();
-                if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
-                    parts.add(RamblerText.format(
-                            this,
-                            R.string.rambler_hub_beh_part_append,
-                            RamblerEnhancementsSettings.readAppendOnly(this) ? onCaps : offCaps));
-                    parts.add(RamblerText.format(
-                            this,
-                            R.string.rambler_hub_beh_part_cursor,
-                            RamblerEnhancementsSettings.readCursorEditingEnabled(this) ? onCaps : offCaps));
-                }
-                if (RamblerDynamicConfig.FEATURE_APP_CONTEXT) {
-                    parts.add(RamblerText.format(
-                            this,
-                            R.string.rambler_hub_beh_part_context,
-                            RamblerEnhancementsSettings.readAppContextEnabled(this) ? onCaps : offCaps));
-                }
-                if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-                    parts.add(RamblerText.format(
-                            this,
-                            R.string.rambler_hub_beh_part_strip,
-                            RamblerEnhancementsSettings.readStripTrailingPeriod(this) ? onCaps : offCaps));
-                    if (RamblerEnhancementsSettings.readDictationSoundsEnabled(this)) {
-                        parts.add(RamblerText.format(
-                                this,
-                                R.string.rambler_hub_beh_part_sounds,
-                                RamblerDictationSounds.displayStyleName(
-                                        this, RamblerEnhancementsSettings.readDictationSoundsStyle(this))));
-                    }
-                    parts.add(RamblerText.format(
-                            this,
-                            R.string.rambler_hub_beh_part_retry,
-                            RamblerEnhancementsSettings.readAutoParallelRetryEnabled(this) ? onCaps : offCaps));
-                }
-                int maxSec = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
-                        ? RamblerEnhancementsSettings.readMaxSessionSeconds(this)
-                        : 0;
-                String badge = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
-                        ? RamblerTextPipeline.formatDurationBadge(this, maxSec)
-                        : RamblerText.get(this, R.string.rambler_hub_beh_badge_configure);
-                addHubCategoryRow(
-                        group2,
-                        RamblerUiKit.IconType.BEHAVIOR,
-                        RamblerText.get(this, R.string.rambler_section_behavior),
-                        joinMiddleDot(parts),
-                        badge,
-                        () -> openSection(SECTION_BEHAVIOR));
-            }
-
-            if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-                boolean sendOn = RamblerEnhancementsSettings.readVoiceSendEnabled(this);
-                boolean searchOn = RamblerEnhancementsSettings.readVoiceSearchEnabled(this);
-                boolean autoSearchOn = RamblerEnhancementsSettings.readAutoSearchOnCommitEnabled(this);
-                int autoSearchAppCount = RamblerEnhancementsSettings.readAutoSearchApps(this).size();
-                boolean autoSearchActive = autoSearchOn && autoSearchAppCount > 0;
-                boolean autoLearnOn = RamblerEnhancementsSettings.readAutoLearnFixesEnabled(this);
-                int learnedActiveCount = RamblerLearnedFixes.readActiveFixes(this).size();
-                int snippetCount = RamblerTextPipeline.readSnippets(this).size();
-                int replaceCount = RamblerTextPipeline.readReplaceRules(this).size();
-                String badge;
-                if (autoSearchActive && sendOn) {
-                    badge = RamblerText.get(this, R.string.rambler_hub_prod_badge_auto_search_send);
-                } else if (autoSearchActive) {
-                    badge = RamblerText.format(
-                            this, R.string.rambler_hub_prod_badge_auto_search_count, autoSearchAppCount);
-                } else if (sendOn && searchOn) {
-                    badge = RamblerText.get(this, R.string.rambler_hub_prod_badge_send_search);
-                } else if (sendOn) {
-                    badge = RamblerText.get(this, R.string.rambler_hub_prod_badge_send_on);
-                } else if (searchOn) {
-                    badge = RamblerText.get(this, R.string.rambler_hub_prod_badge_search_on);
-                } else if (autoLearnOn && learnedActiveCount > 0) {
-                    badge = RamblerText.format(
-                            this, R.string.rambler_hub_prod_badge_learned, learnedActiveCount);
-                } else if (snippetCount + replaceCount > 0) {
-                    int total = snippetCount + replaceCount;
-                    badge = RamblerText.quantity(this, R.plurals.rambler_count_rule, total);
-                } else if (autoLearnOn) {
-                    badge = RamblerText.get(this, R.string.rambler_hub_prod_badge_autolearn_on);
-                } else {
-                    badge = RamblerText.get(this, R.string.rambler_common_off);
-                }
-                String autoSearchPart = autoSearchOn
-                        ? RamblerText.format(
-                                this,
-                                R.string.rambler_hub_prod_part_autosearch_apps,
-                                RamblerText.quantity(
-                                        this, R.plurals.rambler_count_app, autoSearchAppCount))
-                        : RamblerText.get(this, R.string.rambler_hub_prod_part_autosearch_off);
-                String autoLearnPart = autoLearnOn
-                        ? (learnedActiveCount > 0
-                                ? RamblerText.format(
-                                        this,
-                                        R.string.rambler_hub_prod_part_autolearn_count,
-                                        learnedActiveCount)
-                                : RamblerText.get(this, R.string.rambler_hub_prod_part_autolearn_on))
-                        : RamblerText.get(this, R.string.rambler_hub_prod_part_autolearn_off);
-                List<String> prodParts = new ArrayList<String>();
-                prodParts.add(autoSearchPart);
-                prodParts.add(autoLearnPart);
-                prodParts.add(RamblerText.quantity(this, R.plurals.rambler_count_snippet, snippetCount));
-                prodParts.add(RamblerText.format(this, R.string.rambler_hub_prod_part_replace, replaceCount));
-                addHubCategoryRow(
-                        group2,
-                        RamblerUiKit.IconType.PRODUCTIVITY,
-                        RamblerText.get(this, R.string.rambler_section_productivity),
-                        joinMiddleDot(prodParts),
-                        badge,
-                        () -> openSection(SECTION_PRODUCTIVITY));
-            }
-
-            if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
-                    || RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
-                List<String> parts = new ArrayList<String>();
-                String badge = RamblerText.get(this, R.string.rambler_common_manage);
-                if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) {
-                    boolean useDict = RamblerEnhancementsSettings.readUseDictionaryWords(this);
-                    List<String> words = RamblerMuseStatsBridge.readWords(this);
-                    parts.add(RamblerText.format(
-                            this, R.string.rambler_hub_dict_part_state, useDict ? onCaps : offCaps));
-                    if (words == null) {
-                        parts.add(RamblerText.get(this, R.string.rambler_hub_dict_part_pending));
-                    } else {
-                        String wc = RamblerText.quantity(this, R.plurals.rambler_count_word, words.size());
-                        parts.add(wc);
-                        badge = wc;
-                    }
-                }
-                if (RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
-                    int seeded = RamblerContactsRuntime.readSeededCount(this);
-                    parts.add(RamblerText.format(
-                            this, R.string.rambler_hub_dict_part_contacts_synced, seeded));
-                    if (!RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY) {
-                        badge = RamblerText.format(
-                                this, R.string.rambler_hub_dict_badge_synced, seeded);
-                    }
-                }
-                addHubCategoryRow(
-                        group2,
-                        RamblerUiKit.IconType.DICTIONARY,
-                        RamblerText.get(this, R.string.rambler_section_dictionary),
-                        joinMiddleDot(parts),
-                        badge,
-                        () -> openSection(SECTION_DICTIONARY));
-            }
-            addGroupToParent(hubBodyContainer, group2);
-        }
-
-        // Group 3: Data & backup (plus UI language selector)
-        addSectionHeader(hubBodyContainer, RamblerText.get(this, R.string.rambler_hub_group_data));
-        LinearLayout group3 = RamblerUiKit.createCardGroup(this, false);
-        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-            boolean histOn = RamblerEnhancementsSettings.readHistoryEnabled(this);
-            int count = RamblerTextPipeline.readHistory(this).size();
-            String summary = RamblerText.format(
-                    this,
-                    R.string.rambler_hub_hist_summary,
-                    RamblerText.get(
-                            this,
-                            histOn ? R.string.rambler_hub_hist_on : R.string.rambler_hub_hist_off),
-                    RamblerTextPipeline.MAX_HISTORY_ENTRIES);
+            int saved = RamblerWritingToolsPrompts.readPrompts(this).size();
             addHubCategoryRow(
-                    group3,
+                    ai,
+                    RamblerUiKit.IconType.AI_REWRITE,
+                    RamblerText.get(this, R.string.rambler_hub_wt_row_title),
+                    saved == 0
+                            ? RamblerText.get(this, R.string.rambler_hub_wt_summary_empty)
+                            : RamblerText.quantity(
+                                    this, R.plurals.rambler_count_saved_prompts, saved),
+                    null,
+                    () -> openSection(SECTION_WRITING_TOOLS));
+        }
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            boolean on = RamblerEnhancementsSettings.readVoiceTranslateEnabled(this)
+                    || RamblerEnhancementsSettings.readCustomPostPromptsEnabled(this)
+                    || RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
+            addHubCategoryRow(
+                    ai,
+                    RamblerUiKit.IconType.AI_REWRITE,
+                    RamblerText.get(this, R.string.rambler_section_post_ai),
+                    RamblerText.get(this, R.string.rambler_hub_post_ai_summary),
+                    RamblerText.get(this, on
+                            ? R.string.rambler_prod_badge_active
+                            : R.string.rambler_hub_post_ai_badge_off),
+                    () -> openSection(SECTION_POST_AI));
+        }
+        addHubGroup(hubBodyContainer, R.string.rambler_hub_group_ai, ai);
+
+        // Your data
+        LinearLayout data = RamblerUiKit.createCardGroup(this, false);
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            addHubCategoryRow(
+                    data,
                     RamblerUiKit.IconType.HISTORY,
                     RamblerText.get(this, R.string.rambler_section_history),
-                    summary,
-                    RamblerText.quantity(this, R.plurals.rambler_count_saved, count),
+                    RamblerText.get(this, R.string.rambler_hub_history_summary),
+                    RamblerEnhancementsSettings.readHistoryEnabled(this)
+                            ? null
+                            : RamblerText.get(this, R.string.rambler_hub_hist_off),
                     () -> openSection(SECTION_HISTORY));
         }
         addHubCategoryRow(
-                group3,
+                data,
                 RamblerUiKit.IconType.BACKUP,
                 RamblerText.get(this, R.string.rambler_hub_backup_title),
                 RamblerText.get(this, R.string.rambler_hub_backup_summary),
-                RamblerText.get(this, R.string.rambler_hub_backup_badge),
+                null,
                 () -> openSection(SECTION_BACKUP));
+        addHubGroup(hubBodyContainer, R.string.rambler_hub_group_data, data);
 
+        // Help
+        LinearLayout help = RamblerUiKit.createCardGroup(this, false);
         String currentUiLang = RamblerEnhancementsSettings.readUiLanguage(this);
         String uiLangBadge = RamblerEnhancementsSettings.UI_LANGUAGE_SYSTEM.equalsIgnoreCase(currentUiLang)
                 ? RamblerText.get(this, R.string.rambler_ui_language_badge_auto)
                 : currentUiLang;
         LinearLayout uiLangRow = addHubCategoryRow(
-                group3,
+                help,
                 RamblerUiKit.IconType.LANGUAGE,
                 RamblerText.get(this, R.string.rambler_ui_language_title),
                 RamblerText.displayNameForLanguageTag(this, currentUiLang),
@@ -1060,13 +843,17 @@ public final class RamblerEnhancementsActivity extends Activity {
                 this::showUiLanguageDialog);
         uiLangRow.setTag("hub_ui_language_row");
         registerRowKey(RamblerSettingsCatalog.KEY_UI_LANGUAGE, uiLangRow);
-        addGroupToParent(hubBodyContainer, group3);
-
-        // Group 4: Community & support (GitHub Issues & X follow)
-        addSectionHeader(hubBodyContainer, RamblerText.get(this, R.string.rambler_hub_group_community));
-        LinearLayout group4 = RamblerUiKit.createCardGroup(this, false);
+        LinearLayout reportRow = addHubCategoryRow(
+                help,
+                RamblerUiKit.IconType.HISTORY,
+                RamblerText.get(this, R.string.rambler_report_title),
+                RamblerText.get(this, R.string.rambler_report_summary),
+                RamblerText.get(this, R.string.rambler_report_badge),
+                this::openProblemReport);
+        reportRow.setTag("hub_report_problem_row");
+        registerRowKey(RamblerSettingsCatalog.KEY_REPORT_PROBLEM, reportRow);
         LinearLayout githubRow = addHubCategoryRow(
-                group4,
+                help,
                 RamblerUiKit.IconType.GITHUB,
                 RamblerText.get(this, R.string.rambler_hub_github_title),
                 RamblerText.get(this, R.string.rambler_hub_github_summary),
@@ -1074,14 +861,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                 () -> openExternalUrl(GITHUB_ISSUES_URL));
         githubRow.setTag("hub_github_issues_row");
         LinearLayout xRow = addHubCategoryRow(
-                group4,
+                help,
                 RamblerUiKit.IconType.X_SOCIAL,
                 RamblerText.get(this, R.string.rambler_hub_x_title),
                 RamblerText.get(this, R.string.rambler_hub_x_summary),
                 "@akhileshutup",
                 () -> openExternalUrl(X_PROFILE_URL));
         xRow.setTag("hub_x_follow_row");
-        addGroupToParent(hubBodyContainer, group4);
+        addHubGroup(hubBodyContainer, R.string.rambler_hub_group_community, help);
 
         // Credits footer
         TextView creditView = new TextView(this);
@@ -1141,6 +928,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                                     && RamblerSettingsCatalog.KEY_UI_LANGUAGE.equals(item.key)) {
                                 searchInput.setText("");
                                 showUiLanguageDialog();
+                            } else if (item.section == null
+                                    && RamblerSettingsCatalog.KEY_REPORT_PROBLEM.equals(item.key)) {
+                                searchInput.setText("");
+                                openProblemReport();
                             } else {
                                 openSection(item.section, item.key, item.fallbackKey);
                             }
@@ -1204,6 +995,76 @@ public final class RamblerEnhancementsActivity extends Activity {
                 })
                 .setNegativeButton(RamblerText.get(this, R.string.rambler_common_cancel), null)
                 .show();
+    }
+
+    // =========================================================================
+    // REPORT A PROBLEM
+    // =========================================================================
+
+    private void openProblemReport() {
+        runAsync(() -> {
+            String report = RamblerDebugReport.build(this);
+            mainHandler.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    showProblemReport(report);
+                }
+            });
+        });
+    }
+
+    private void showProblemReport(String report) {
+        TextView preview = new TextView(this);
+        preview.setTag("problem_report_preview");
+        preview.setTypeface(Typeface.MONOSPACE);
+        preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        preview.setTextIsSelectable(true);
+        preview.setText(RamblerText.get(this, R.string.rambler_report_notice) + "\n\n" + report);
+        preview.setPadding(dp(20), dp(8), dp(20), dp(8));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(preview);
+        new AlertDialog.Builder(this)
+                .setTitle(RamblerText.get(this, R.string.rambler_report_title))
+                .setView(scroll)
+                .setPositiveButton(RamblerText.get(this, R.string.rambler_common_copy),
+                        (dialog, which) -> copyProblemReport(report))
+                .setNeutralButton(RamblerText.get(this, R.string.rambler_report_share),
+                        (dialog, which) -> shareProblemReport(report))
+                .setNegativeButton(RamblerText.get(this, R.string.rambler_report_github),
+                        (dialog, which) -> {
+                            // Too long for a link, so the user pastes it into the new issue.
+                            if (copyProblemReport(report)) {
+                                openExternalUrl(GITHUB_NEW_ISSUE_URL);
+                            }
+                        })
+                .show();
+    }
+
+    private boolean copyProblemReport(String report) {
+        try {
+            ClipboardManager clipboard =
+                    (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("Rambler problem report", report));
+            showToast(RamblerText.get(this, R.string.rambler_report_copied));
+            return true;
+        } catch (Throwable err) {
+            RamblerLog.w(TAG, "Failed to copy problem report", err);
+            showToast(RamblerText.get(this, R.string.rambler_report_failed));
+            return false;
+        }
+    }
+
+    private void shareProblemReport(String report) {
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Rambler Enhancements problem report");
+            send.putExtra(Intent.EXTRA_TEXT, report);
+            startActivity(Intent.createChooser(
+                    send, RamblerText.get(this, R.string.rambler_report_share)));
+        } catch (Throwable err) {
+            RamblerLog.w(TAG, "Failed to share problem report", err);
+            showToast(RamblerText.get(this, R.string.rambler_report_failed));
+        }
     }
 
     private LinearLayout buildTrySandboxCard(RamblerWaveformDialogs.Palette pal) {
@@ -1741,8 +1602,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                             updateInPlace[0]);
                 });
 
+        LinearLayout tuningGroup = RamblerUiKit.createCardGroup(this, false);
         RowHandle tuningRow = addGroupRow(
-                customGroup,
+                tuningGroup,
                 "hex_tuning",
                 RamblerText.get(this, R.string.rambler_wf_row_tuning_title),
                 "",
@@ -1758,6 +1620,16 @@ public final class RamblerEnhancementsActivity extends Activity {
                         }));
 
         addGroupToParent(contentContainer, customGroup);
+
+        LinearLayout tuningBody = new LinearLayout(this);
+        tuningBody.setOrientation(LinearLayout.VERTICAL);
+        addGroupToParent(tuningBody, tuningGroup);
+        addAdvancedSection(
+                "waveform",
+                RamblerText.get(this, R.string.rambler_adv_waveform_summary),
+                this::countChangedWaveformTuning,
+                tuningBody,
+                "hex_tuning");
 
         updateInPlace[0] = () -> {
             SharedPreferences prefs = RamblerWaveformSettings.preferencesOrNull(this);
@@ -1813,6 +1685,17 @@ public final class RamblerEnhancementsActivity extends Activity {
     // AI WRITE & SAVED PROMPTS (Writing Tools V2)
     // =========================================================================
 
+    private int countChangedWaveformTuning() {
+        RamblerWaveformSettings.SettingsSnapshot snap =
+                RamblerWaveformSettings.snapshotFromPreferences(
+                        RamblerWaveformSettings.preferencesOrNull(this));
+        int changed = RamblerWaveformSettings.DEFAULT_GLOW_LOOK.equals(snap.getGlowLook()) ? 0 : 1;
+        changed += snap.getDotSpacingDp() != RamblerWaveformSettings.DEFAULT_DOT_SPACING_DP ? 1 : 0;
+        changed += snap.getGlowIntensity() != RamblerWaveformSettings.DEFAULT_GLOW_INTENSITY ? 1 : 0;
+        changed += snap.getVoiceResponse() != RamblerWaveformSettings.DEFAULT_VOICE_RESPONSE ? 1 : 0;
+        return changed;
+    }
+
     private void buildWritingToolsSection() {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         boolean chipsBarOn = RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(this);
@@ -1863,7 +1746,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 checked -> {
                     if (checked && !byokConfig.hasCredentials()) {
                         RamblerWritingToolsDialogs.showByokConfigDialog(
-                                this, this::refreshUiPreservingScroll);
+                                this, this::refreshUiPreservingScroll, false);
                         refreshUiPreservingScroll();
                         return;
                     }
@@ -1905,12 +1788,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                                         : R.string.rambler_hub_byok_badge_setup),
                 true,
                 () -> RamblerWritingToolsDialogs.showByokConfigDialog(
-                        this, this::refreshUiPreservingScroll));
+                        this, this::refreshUiPreservingScroll, false));
         addGroupToParent(contentContainer, byokGroup);
 
         addSectionHeader(
                 contentContainer,
                 RamblerText.format(this, R.string.rambler_wt_sec_saved_prompts, savedPrompts.size()));
+        addSectionNote(contentContainer, R.string.rambler_note_saved_prompts);
         LinearLayout promptsGroup = RamblerUiKit.createCardGroup(this, false);
 
         for (int i = 0; i < savedPrompts.size(); i++) {
@@ -1925,7 +1809,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             card.setPadding(dp(14), dp(12), dp(14), dp(10));
             card.setClickable(true);
             card.setFocusable(true);
-            card.setOnClickListener(v -> RamblerWritingToolsDialogs.showPromptEditorDialog(
+            Runnable editPrompt = () -> RamblerWritingToolsDialogs.showPromptEditorDialog(
                     this,
                     prompt,
                     saved -> {
@@ -1941,7 +1825,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 RamblerWritingToolsPrompts.deletePrompt(this, prompt.id);
                                 showToast(RamblerText.get(this, R.string.rambler_wt_toast_prompt_deleted));
                                 refreshUiPreservingScroll();
-                            })));
+                            }));
+            card.setOnClickListener(v -> editPrompt.run());
 
             TextView titleView = new TextView(this);
             titleView.setText("\u2605 " + prompt.displayLabel());
@@ -2012,6 +1897,18 @@ public final class RamblerEnhancementsActivity extends Activity {
 
             View spacer = new View(this);
             actionsRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1.0f));
+
+            TextView editBtn = RamblerUiKit.createPillButton(
+                    this,
+                    RamblerText.get(this, R.string.rambler_common_edit),
+                    false,
+                    pal,
+                    editPrompt);
+            editBtn.setTag("edit_prompt_" + prompt.id);
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            editLp.rightMargin = dp(6);
+            actionsRow.addView(editBtn, editLp);
 
             TextView deleteBtn = RamblerUiKit.createPillButton(
                     this,
@@ -2160,6 +2057,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerCustomInstructionRules.readDisabledApps(this);
         Map<String, String> labels = packageLabelCache;
 
+        addSectionNote(contentContainer, R.string.rambler_note_custom_instructions);
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_ci_sec_default));
         LinearLayout defGroup = RamblerUiKit.createCardGroup(this, false);
         addGroupRow(
@@ -2480,206 +2378,89 @@ public final class RamblerEnhancementsActivity extends Activity {
 
     private void buildDictationBehaviorSection() {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        boolean productivity = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
+        boolean cursor = RamblerDynamicConfig.FEATURE_CURSOR_EDITING;
 
-        // Group 1: Dictation behavior (all in-place toggles)
-        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_behavior));
-        LinearLayout behaviorGroup = RamblerUiKit.createCardGroup(this, false);
-        if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
+        // How you start
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_start));
+        LinearLayout startGroup = RamblerUiKit.createCardGroup(this, true);
+        boolean spacebarEnabled =
+                RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(this);
+        final View[] spacebarChildren = new View[2];
+        addGroupToggleRow(
+                startGroup,
+                "spacebar_long_press",
+                RamblerText.get(this, R.string.rambler_beh_spacebar_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_spacebar_summary),
+                spacebarEnabled,
+                checked -> {
+                    RamblerEnhancementsSettings.writeSpacebarLongPressRamblerEnabled(this, checked);
+                    for (View child : spacebarChildren) {
+                        if (child != null) {
+                            child.setVisibility(checked ? View.VISIBLE : View.GONE);
+                        }
+                    }
+                    RamblerUiKit.updateGroupCorners(this, startGroup);
+                });
+        LinearLayout spacebarModeCard = buildSpacebarModeChipCard(pal);
+        indentSubOption(spacebarModeCard);
+        spacebarModeCard.setVisibility(spacebarEnabled ? View.VISIBLE : View.GONE);
+        registerRowKey("spacebar_mode", spacebarModeCard);
+        startGroup.addView(spacebarModeCard, matchWrap());
+        spacebarChildren[0] = spacebarModeCard;
+        LinearLayout gesturesRow = addGroupToggleRow(
+                startGroup,
+                "spacebar_gestures",
+                RamblerText.get(this, R.string.rambler_beh_spacebar_gestures_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_spacebar_gestures_summary),
+                RamblerEnhancementsSettings.readSpacebarGesturesEnabled(this),
+                checked -> RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(this, checked));
+        indentSubOption(gesturesRow);
+        gesturesRow.setVisibility(spacebarEnabled ? View.VISIBLE : View.GONE);
+        spacebarChildren[1] = gesturesRow;
+        addGroupToggleRow(
+                startGroup,
+                "toolbar_button",
+                RamblerText.get(this, R.string.rambler_beh_toolbar_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_toolbar_summary),
+                RamblerEnhancementsSettings.readToolbarButtonEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeToolbarButtonEnabled(this, checked);
+                    RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+                });
+        addGroupToParent(contentContainer, startGroup);
+
+        // While you're speaking
+        LinearLayout speakingGroup = RamblerUiKit.createCardGroup(this, false);
+        if (RamblerDynamicConfig.FEATURE_PAUSE_RESUME) {
             addGroupToggleRow(
-                    behaviorGroup,
-                    "append_only",
-                    RamblerText.get(this, R.string.rambler_beh_append_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_append_summary),
-                    RamblerEnhancementsSettings.readAppendOnly(this),
-                    checked -> RamblerEnhancementsSettings.writeAppendOnly(this, checked));
-            addGroupToggleRow(
-                    behaviorGroup,
-                    "cursor_editing",
-                    RamblerText.get(this, R.string.rambler_beh_cursor_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_cursor_summary),
-                    RamblerEnhancementsSettings.readCursorEditingEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeCursorEditingEnabled(this, checked));
-            addGroupToggleRow(
-                    behaviorGroup,
-                    "smart_cursor",
-                    RamblerText.get(this, R.string.rambler_beh_smart_cursor_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_smart_cursor_summary),
-                    RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(this, checked));
-            addGroupToggleRow(
-                    behaviorGroup,
-                    "reselect_after_edit",
-                    RamblerText.get(this, R.string.rambler_beh_reselect_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_reselect_summary),
-                    RamblerEnhancementsSettings.readReselectAfterEditEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeReselectAfterEditEnabled(this, checked));
+                    speakingGroup,
+                    "pause_resume_dictation",
+                    RamblerText.get(this, R.string.rambler_beh_pause_resume_title),
+                    RamblerText.get(this, R.string.rambler_ci_badge_experimental),
+                    RamblerText.get(this, R.string.rambler_beh_pause_resume_summary),
+                    RamblerEnhancementsSettings.readPauseResumeEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writePauseResumeEnabled(this, checked));
         }
-        if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING
-                || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+        if (productivity && RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON) {
             addGroupToggleRow(
-                    behaviorGroup,
-                    "keep_transcript_undo",
-                    RamblerText.get(this, R.string.rambler_beh_keep_undo_title),
+                    speakingGroup,
+                    "minimize_keyboard_button",
+                    RamblerText.get(this, R.string.rambler_beh_minimize_btn_title),
                     null,
-                    RamblerText.get(this, R.string.rambler_beh_keep_undo_summary),
-                    RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(
+                    RamblerText.get(this, R.string.rambler_beh_minimize_btn_summary),
+                    RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(
                             this, checked));
         }
-        if (RamblerDynamicConfig.FEATURE_APP_CONTEXT) {
-            addGroupToggleRow(
-                    behaviorGroup,
-                    "app_context",
-                    RamblerText.get(this, R.string.rambler_beh_app_ctx_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_app_ctx_summary),
-                    RamblerEnhancementsSettings.readAppContextEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeAppContextEnabled(this, checked));
-        }
-        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-            addGroupToggleRow(
-                    behaviorGroup,
-                    "strip_trailing_period",
-                    RamblerText.get(this, R.string.rambler_beh_strip_period_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_strip_period_summary),
-                    RamblerEnhancementsSettings.readStripTrailingPeriod(this),
-                    checked -> RamblerEnhancementsSettings.writeStripTrailingPeriod(this, checked));
-            if (RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON) {
-                addGroupToggleRow(
-                        behaviorGroup,
-                        "minimize_keyboard_button",
-                        RamblerText.get(this, R.string.rambler_beh_minimize_btn_title),
-                        null,
-                        RamblerText.get(this, R.string.rambler_beh_minimize_btn_summary),
-                        RamblerEnhancementsSettings.readMinimizeKeyboardButtonEnabled(this),
-                        checked -> RamblerEnhancementsSettings.writeMinimizeKeyboardButtonEnabled(
-                                this, checked));
-            }
-            if (RamblerDynamicConfig.FEATURE_ROTATION_GRACE) {
-                addGroupToggleRow(
-                        behaviorGroup,
-                        "survive_screen_rotation",
-                        RamblerText.get(this, R.string.rambler_beh_rotation_title),
-                        null,
-                        RamblerText.get(this, R.string.rambler_beh_rotation_summary),
-                        RamblerEnhancementsSettings.readSurviveScreenRotation(this),
-                        checked -> RamblerEnhancementsSettings.writeSurviveScreenRotation(this, checked));
-                addGroupToggleRow(
-                        behaviorGroup,
-                        "rescue_detached_transcript",
-                        RamblerText.get(this, R.string.rambler_beh_rescue_title),
-                        null,
-                        RamblerText.get(this, R.string.rambler_beh_rescue_summary),
-                        RamblerEnhancementsSettings.readRescueDetachedTranscript(this),
-                        checked -> RamblerEnhancementsSettings.writeRescueDetachedTranscript(this, checked));
-            }
-        }
-        if (behaviorGroup.getChildCount() > 0) {
-            addGroupToParent(contentContainer, behaviorGroup);
-        }
-
-        // Group 2: Dictation feedback (haptics + sounds with smooth in-place inline chips!)
-        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
-            addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_feedback));
-            LinearLayout feedbackGroup = RamblerUiKit.createCardGroup(this, true);
-
-            addGroupToggleRow(
-                    feedbackGroup,
-                    "dictation_haptics",
-                    RamblerText.get(this, R.string.rambler_beh_haptics_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_haptics_summary),
-                    RamblerEnhancementsSettings.readDictationHapticsEnabled(this),
-                    checked -> {
-                        RamblerEnhancementsSettings.writeDictationHapticsEnabled(this, checked);
-                        if (checked) {
-                            RamblerDictationHaptics.playListeningCue(this, true);
-                        }
-                    });
-
-            boolean soundsOn = RamblerEnhancementsSettings.readDictationSoundsEnabled(this);
-            final View[] soundChildren = new View[3];
-
-            addGroupToggleRow(
-                    feedbackGroup,
-                    "dictation_sounds",
-                    RamblerText.get(this, R.string.rambler_beh_sounds_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_sounds_summary),
-                    soundsOn,
-                    checked -> {
-                        RamblerEnhancementsSettings.writeDictationSoundsEnabled(this, checked);
-                        int vis = checked ? View.VISIBLE : View.GONE;
-                        for (View child : soundChildren) {
-                            if (child != null) {
-                                child.setVisibility(vis);
-                            }
-                        }
-                        RamblerUiKit.updateGroupCorners(this, feedbackGroup);
-                        if (checked) {
-                            String style = RamblerEnhancementsSettings.readDictationSoundsStyle(this);
-                            String volume = RamblerEnhancementsSettings.readDictationSoundsVolume(this);
-                            boolean audible = RamblerDictationSounds.previewCue(
-                                    this, style, volume, RamblerDictationSounds.Cue.START);
-                            if (!audible) {
-                                showToast(RamblerText.get(this, R.string.rambler_beh_toast_silent_cues));
-                            }
-                        } else {
-                            RamblerDictationSounds.cancelAudition();
-                        }
-                    });
-
-            // Child 1: Inline Sound style 1-tap chips + ▶ Commit preview pill
-            LinearLayout soundStyleCard = buildSoundStyleChipCard(pal);
-            soundStyleCard.setVisibility(soundsOn ? View.VISIBLE : View.GONE);
-            registerRowKey("sound_style", soundStyleCard);
-            feedbackGroup.addView(soundStyleCard, matchWrap());
-            soundChildren[0] = soundStyleCard;
-
-            // Child 2: Inline Sound volume 1-tap chips (Subtle | Balanced | Crisp)
-            LinearLayout soundVolumeCard = buildSoundVolumeChipCard(pal);
-            soundVolumeCard.setVisibility(soundsOn ? View.VISIBLE : View.GONE);
-            registerRowKey("sound_volume", soundVolumeCard);
-            feedbackGroup.addView(soundVolumeCard, matchWrap());
-            soundChildren[1] = soundVolumeCard;
-
-            // Child 3: Headphones & earbuds only toggle
-            LinearLayout headphonesCard = addGroupToggleRow(
-                    feedbackGroup,
-                    "headphones_only",
-                    RamblerText.get(this, R.string.rambler_beh_headphones_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_headphones_summary),
-                    RamblerEnhancementsSettings.readDictationSoundsHeadphonesOnly(this),
-                    checked -> RamblerEnhancementsSettings.writeDictationSoundsHeadphonesOnly(
-                            this, checked));
-            headphonesCard.setVisibility(soundsOn ? View.VISIBLE : View.GONE);
-            soundChildren[2] = headphonesCard;
-
-            addGroupToParent(contentContainer, feedbackGroup);
-
-            // Group 3: Session & reliability
-            addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_session));
-            LinearLayout sessionGroup = RamblerUiKit.createCardGroup(this, false);
-            addGroupToggleRow(
-                    sessionGroup,
-                    "auto_parallel_retry",
-                    RamblerText.get(this, R.string.rambler_beh_retry_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_beh_retry_summary),
-                    RamblerEnhancementsSettings.readAutoParallelRetryEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeAutoParallelRetryEnabled(
-                            this, checked));
-
+        if (productivity) {
             final int[] maxSecRef = {RamblerEnhancementsSettings.readMaxSessionSeconds(this)};
             final RowHandle[] durationRowRef = {null};
             durationRowRef[0] = addGroupRow(
-                    sessionGroup,
+                    speakingGroup,
                     "max_duration",
                     RamblerText.get(this, R.string.rambler_beh_duration_title),
                     RamblerText.format(
@@ -2702,77 +2483,232 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 showToast(RamblerText.format(
                                         this, R.string.rambler_beh_duration_toast, label));
                             }));
-            addGroupToParent(contentContainer, sessionGroup);
+        }
+        if (speakingGroup.getChildCount() > 0) {
+            addSectionHeader(
+                    contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_speaking));
+            addGroupToParent(contentContainer, speakingGroup);
         }
 
-        // Group 4: Quick access (Toolbar button + Spacebar with smooth inline mode chips!)
-        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_quick_access));
-        LinearLayout quickGroup = RamblerUiKit.createCardGroup(this, true);
-        addGroupToggleRow(
-                quickGroup,
-                "toolbar_button",
-                RamblerText.get(this, R.string.rambler_beh_toolbar_title),
-                null,
-                RamblerText.get(this, R.string.rambler_beh_toolbar_summary),
-                RamblerEnhancementsSettings.readToolbarButtonEnabled(this),
-                checked -> {
-                    RamblerEnhancementsSettings.writeToolbarButtonEnabled(this, checked);
-                    RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
-                });
+        // Sound and vibration
+        if (productivity) {
+            buildDictationFeedbackGroup(pal);
+        }
 
-        boolean spacebarEnabled =
-                RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(this);
-        final View[] spacebarModeCardRef = {null};
-        final View[] spacebarGesturesRowRef = {null};
-        addGroupToggleRow(
-                quickGroup,
-                "spacebar_long_press",
-                RamblerText.get(this, R.string.rambler_beh_spacebar_title),
-                null,
-                RamblerText.get(this, R.string.rambler_beh_spacebar_summary),
-                spacebarEnabled,
-                checked -> {
-                    RamblerEnhancementsSettings.writeSpacebarLongPressRamblerEnabled(this, checked);
-                    if (spacebarModeCardRef[0] != null) {
-                        spacebarModeCardRef[0].setVisibility(checked ? View.VISIBLE : View.GONE);
-                    }
-                    if (spacebarGesturesRowRef[0] != null) {
-                        spacebarGesturesRowRef[0].setVisibility(checked ? View.VISIBLE : View.GONE);
-                    }
-                    RamblerUiKit.updateGroupCorners(this, quickGroup);
-                });
-
-        LinearLayout spacebarModeCard = buildSpacebarModeChipCard(pal);
-        spacebarModeCard.setVisibility(spacebarEnabled ? View.VISIBLE : View.GONE);
-        registerRowKey("spacebar_mode", spacebarModeCard);
-        quickGroup.addView(spacebarModeCard, matchWrap());
-        spacebarModeCardRef[0] = spacebarModeCard;
-
-        boolean spacebarGesturesEnabled =
-                RamblerEnhancementsSettings.readSpacebarGesturesEnabled(this);
-        LinearLayout gesturesRow = addGroupToggleRow(
-                quickGroup,
-                "spacebar_gestures",
-                RamblerText.get(this, R.string.rambler_beh_spacebar_gestures_title),
-                null,
-                RamblerText.get(this, R.string.rambler_beh_spacebar_gestures_summary),
-                spacebarGesturesEnabled,
-                checked -> RamblerEnhancementsSettings.writeSpacebarGesturesEnabled(this, checked));
-        gesturesRow.setVisibility(spacebarEnabled ? View.VISIBLE : View.GONE);
-        spacebarGesturesRowRef[0] = gesturesRow;
-
-        if (RamblerDynamicConfig.FEATURE_PAUSE_RESUME) {
+        // How your text comes out
+        LinearLayout textGroup = RamblerUiKit.createCardGroup(this, false);
+        if (cursor) {
             addGroupToggleRow(
-                    quickGroup,
-                    "pause_resume_dictation",
-                    RamblerText.get(this, R.string.rambler_beh_pause_resume_title),
-                    RamblerText.get(this, R.string.rambler_ci_badge_experimental),
-                    RamblerText.get(this, R.string.rambler_beh_pause_resume_summary),
-                    RamblerEnhancementsSettings.readPauseResumeEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writePauseResumeEnabled(this, checked));
+                    textGroup,
+                    "append_only",
+                    RamblerText.get(this, R.string.rambler_beh_append_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_append_summary),
+                    RamblerEnhancementsSettings.readAppendOnly(this),
+                    checked -> RamblerEnhancementsSettings.writeAppendOnly(this, checked));
+        }
+        if (productivity) {
+            addGroupToggleRow(
+                    textGroup,
+                    "strip_trailing_period",
+                    RamblerText.get(this, R.string.rambler_beh_strip_period_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_strip_period_summary),
+                    RamblerEnhancementsSettings.readStripTrailingPeriod(this),
+                    checked -> RamblerEnhancementsSettings.writeStripTrailingPeriod(this, checked));
+        }
+        if (RamblerDynamicConfig.FEATURE_APP_CONTEXT) {
+            addGroupToggleRow(
+                    textGroup,
+                    "app_context",
+                    RamblerText.get(this, R.string.rambler_beh_app_ctx_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_app_ctx_summary),
+                    RamblerEnhancementsSettings.readAppContextEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeAppContextEnabled(this, checked));
+        }
+        if (textGroup.getChildCount() > 0) {
+            addSectionHeader(
+                    contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_behavior));
+            addGroupToParent(contentContainer, textGroup);
         }
 
-        addGroupToParent(contentContainer, quickGroup);
+        // Advanced: editing and reliability options that need some technical knowledge.
+        LinearLayout advancedBody = new LinearLayout(this);
+        advancedBody.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout editingGroup = RamblerUiKit.createCardGroup(this, false);
+        if (cursor) {
+            addGroupToggleRow(
+                    editingGroup,
+                    "cursor_editing",
+                    RamblerText.get(this, R.string.rambler_beh_cursor_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_cursor_summary),
+                    RamblerEnhancementsSettings.readCursorEditingEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeCursorEditingEnabled(this, checked));
+            addGroupToggleRow(
+                    editingGroup,
+                    "smart_cursor",
+                    RamblerText.get(this, R.string.rambler_beh_smart_cursor_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_smart_cursor_summary),
+                    RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeSmartCursorAfterEditEnabled(this, checked));
+            addGroupToggleRow(
+                    editingGroup,
+                    "reselect_after_edit",
+                    RamblerText.get(this, R.string.rambler_beh_reselect_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_reselect_summary),
+                    RamblerEnhancementsSettings.readReselectAfterEditEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeReselectAfterEditEnabled(this, checked));
+        }
+        if (cursor || productivity) {
+            addGroupToggleRow(
+                    editingGroup,
+                    "keep_transcript_undo",
+                    RamblerText.get(this, R.string.rambler_beh_keep_undo_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_keep_undo_summary),
+                    RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writePreserveTranscriptOnUndoEnabled(
+                            this, checked));
+        }
+        if (editingGroup.getChildCount() > 0) {
+            addSectionHeader(advancedBody, RamblerText.get(this, R.string.rambler_adv_editing));
+            addGroupToParent(advancedBody, editingGroup);
+        }
+        LinearLayout reliabilityGroup = RamblerUiKit.createCardGroup(this, false);
+        if (productivity) {
+            addGroupToggleRow(
+                    reliabilityGroup,
+                    "auto_parallel_retry",
+                    RamblerText.get(this, R.string.rambler_beh_retry_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_retry_summary),
+                    RamblerEnhancementsSettings.readAutoParallelRetryEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeAutoParallelRetryEnabled(
+                            this, checked));
+            if (RamblerDynamicConfig.FEATURE_ROTATION_GRACE) {
+                addGroupToggleRow(
+                        reliabilityGroup,
+                        "survive_screen_rotation",
+                        RamblerText.get(this, R.string.rambler_beh_rotation_title),
+                        null,
+                        RamblerText.get(this, R.string.rambler_beh_rotation_summary),
+                        RamblerEnhancementsSettings.readSurviveScreenRotation(this),
+                        checked -> RamblerEnhancementsSettings.writeSurviveScreenRotation(this, checked));
+                addGroupToggleRow(
+                        reliabilityGroup,
+                        "rescue_detached_transcript",
+                        RamblerText.get(this, R.string.rambler_beh_rescue_title),
+                        null,
+                        RamblerText.get(this, R.string.rambler_beh_rescue_summary),
+                        RamblerEnhancementsSettings.readRescueDetachedTranscript(this),
+                        checked -> RamblerEnhancementsSettings.writeRescueDetachedTranscript(this, checked));
+            }
+        }
+        if (reliabilityGroup.getChildCount() > 0) {
+            addSectionHeader(advancedBody, RamblerText.get(this, R.string.rambler_adv_reliability));
+            addGroupToParent(advancedBody, reliabilityGroup);
+        }
+        if (advancedBody.getChildCount() > 0) {
+            addAdvancedSection(
+                    "behavior",
+                    RamblerText.get(this, R.string.rambler_adv_behavior_summary),
+                    this::countChangedDictationOptions,
+                    advancedBody,
+                    "cursor_editing",
+                    "smart_cursor",
+                    "reselect_after_edit",
+                    "keep_transcript_undo",
+                    "auto_parallel_retry",
+                    "survive_screen_rotation",
+                    "rescue_detached_transcript");
+        }
+    }
+
+    private void buildDictationFeedbackGroup(RamblerWaveformDialogs.Palette pal) {
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_beh_sec_feedback));
+        LinearLayout feedbackGroup = RamblerUiKit.createCardGroup(this, true);
+
+        addGroupToggleRow(
+                feedbackGroup,
+                "dictation_haptics",
+                RamblerText.get(this, R.string.rambler_beh_haptics_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_haptics_summary),
+                RamblerEnhancementsSettings.readDictationHapticsEnabled(this),
+                checked -> {
+                    RamblerEnhancementsSettings.writeDictationHapticsEnabled(this, checked);
+                    if (checked) {
+                        RamblerDictationHaptics.playListeningCue(this, true);
+                    }
+                });
+
+        boolean soundsOn = RamblerEnhancementsSettings.readDictationSoundsEnabled(this);
+        final View[] soundChildren = new View[3];
+
+        addGroupToggleRow(
+                feedbackGroup,
+                "dictation_sounds",
+                RamblerText.get(this, R.string.rambler_beh_sounds_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_sounds_summary),
+                soundsOn,
+                checked -> {
+                    RamblerEnhancementsSettings.writeDictationSoundsEnabled(this, checked);
+                    int vis = checked ? View.VISIBLE : View.GONE;
+                    for (View child : soundChildren) {
+                        if (child != null) {
+                            child.setVisibility(vis);
+                        }
+                    }
+                    RamblerUiKit.updateGroupCorners(this, feedbackGroup);
+                    if (checked) {
+                        String style = RamblerEnhancementsSettings.readDictationSoundsStyle(this);
+                        String volume = RamblerEnhancementsSettings.readDictationSoundsVolume(this);
+                        boolean audible = RamblerDictationSounds.previewCue(
+                                this, style, volume, RamblerDictationSounds.Cue.START);
+                        if (!audible) {
+                            showToast(RamblerText.get(this, R.string.rambler_beh_toast_silent_cues));
+                        }
+                    } else {
+                        RamblerDictationSounds.cancelAudition();
+                    }
+                });
+
+        // Child 1: Inline Sound style 1-tap chips + ▶ Commit preview pill
+        LinearLayout soundStyleCard = buildSoundStyleChipCard(pal);
+        soundStyleCard.setVisibility(soundsOn ? View.VISIBLE : View.GONE);
+        indentSubOption(soundStyleCard);
+        registerRowKey("sound_style", soundStyleCard);
+        feedbackGroup.addView(soundStyleCard, matchWrap());
+        soundChildren[0] = soundStyleCard;
+
+        // Child 2: Inline Sound volume 1-tap chips (Subtle | Balanced | Crisp)
+        LinearLayout soundVolumeCard = buildSoundVolumeChipCard(pal);
+        soundVolumeCard.setVisibility(soundsOn ? View.VISIBLE : View.GONE);
+        indentSubOption(soundVolumeCard);
+        registerRowKey("sound_volume", soundVolumeCard);
+        feedbackGroup.addView(soundVolumeCard, matchWrap());
+        soundChildren[1] = soundVolumeCard;
+
+        // Child 3: Headphones & earbuds only toggle
+        LinearLayout headphonesCard = addGroupToggleRow(
+                feedbackGroup,
+                "headphones_only",
+                RamblerText.get(this, R.string.rambler_beh_headphones_title),
+                null,
+                RamblerText.get(this, R.string.rambler_beh_headphones_summary),
+                RamblerEnhancementsSettings.readDictationSoundsHeadphonesOnly(this),
+                checked -> RamblerEnhancementsSettings.writeDictationSoundsHeadphonesOnly(
+                        this, checked));
+        indentSubOption(headphonesCard);
+        headphonesCard.setVisibility(soundsOn ? View.VISIBLE : View.GONE);
+        soundChildren[2] = headphonesCard;
+
+        addGroupToParent(contentContainer, feedbackGroup);
     }
 
     private LinearLayout buildSoundStyleChipCard(RamblerWaveformDialogs.Palette pal) {
@@ -3341,9 +3277,91 @@ public final class RamblerEnhancementsActivity extends Activity {
     // POST-AI PROCESSING (Voice Translation & Custom Prompts)
     // =========================================================================
 
+    private void buildSpokenTemplatesFold() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        addSectionHeader(body, RamblerText.get(this, R.string.rambler_pd_sec_templates));
+        LinearLayout group = RamblerUiKit.createCardGroup(this, false);
+        addGroupToggleRow(
+                group,
+                "spoken_templates",
+                RamblerText.get(this, R.string.rambler_pd_templates_enable_title),
+                null,
+                RamblerText.get(this, R.string.rambler_pd_templates_enable_summary),
+                RamblerEnhancementsSettings.readDynamicTemplatesEnabled(this),
+                checked -> RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(this, checked));
+        List<RamblerPostDictationByok.DynamicTemplate> templates =
+                RamblerPostDictationByok.readTemplates(this);
+        for (RamblerPostDictationByok.DynamicTemplate template : templates) {
+            addGroupRow(
+                    group,
+                    null,
+                    template.name.isEmpty() ? template.trigger : template.name,
+                    RamblerText.format(
+                            this, R.string.rambler_pd_cp_meta_trigger, template.trigger),
+                    template.enabled
+                            ? null
+                            : RamblerText.get(this, R.string.rambler_stats_badge_paused),
+                    true,
+                    () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
+                            this,
+                            template,
+                            updated -> {
+                                RamblerPostDictationByok.upsertTemplate(this, updated);
+                                showToast(RamblerText.get(this, R.string.rambler_pd_toast_tpl_saved));
+                                refreshUiPreservingScroll();
+                            },
+                            () -> {
+                                RamblerPostDictationByok.deleteTemplate(this, template.id);
+                                showToast(RamblerText.get(this, R.string.rambler_pd_toast_tpl_deleted));
+                                refreshUiPreservingScroll();
+                            }));
+        }
+        if (templates.isEmpty()) {
+            addGroupRow(
+                    group,
+                    null,
+                    RamblerText.get(this, R.string.rambler_pd_tpl_starters_title),
+                    RamblerText.get(this, R.string.rambler_pd_tpl_starters_summary),
+                    RamblerText.get(this, R.string.rambler_common_add),
+                    true,
+                    () -> {
+                        RamblerPostDictationByok.writeTemplates(
+                                this, RamblerPostDictationByok.starterTemplates());
+                        showToast(RamblerText.get(
+                                this, R.string.rambler_pd_toast_tpl_starters_added));
+                        refreshUiPreservingScroll();
+                    });
+        }
+        addGroupRow(
+                group,
+                null,
+                RamblerText.get(this, R.string.rambler_pd_tpl_add_title),
+                RamblerText.get(this, R.string.rambler_pd_tpl_add_summary),
+                RamblerText.get(this, R.string.rambler_common_add),
+                true,
+                () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
+                        this,
+                        null,
+                        created -> {
+                            RamblerPostDictationByok.upsertTemplate(this, created);
+                            showToast(RamblerText.get(this, R.string.rambler_pd_toast_tpl_saved));
+                            refreshUiPreservingScroll();
+                        },
+                        null));
+        addGroupToParent(body, group);
+        addAdvancedSection(
+                "templates",
+                RamblerText.get(this, R.string.rambler_adv_templates_summary),
+                () -> RamblerEnhancementsSettings.readDynamicTemplatesEnabled(this) ? 1 : 0,
+                body,
+                "spoken_templates");
+    }
+
     private void buildPostAiSection() {
         ensureInstalledAppsLoadedAsync();
         buildPostDictationByokGroups();
+        buildSpokenTemplatesFold();
     }
 
     private void buildPostDictationByokGroups() {
@@ -3496,6 +3514,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         // Group 2: Custom post-processing prompts (replaces rigid {{placeholder}} templates)
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_custom_prompts));
+        addSectionNote(contentContainer, R.string.rambler_note_custom_prompts);
         LinearLayout cpGroup = RamblerUiKit.createCardGroup(this, false);
         boolean cpOn = RamblerEnhancementsSettings.readCustomPostPromptsEnabled(this);
         addGroupToggleRow(
@@ -3598,6 +3617,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         // Group 3: On-demand quick action chips (floating bar after dictation)
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_action_chips));
+        addSectionNote(contentContainer, R.string.rambler_note_quick_actions);
         LinearLayout chipsGroup = RamblerUiKit.createCardGroup(this, false);
         addGroupToggleRow(
                 chipsGroup,
@@ -3906,31 +3926,6 @@ public final class RamblerEnhancementsActivity extends Activity {
             addDictionaryActionBar(hasWords);
         }
 
-        if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
-                || RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
-            addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_dict_sec_accuracy));
-            LinearLayout accGroup = RamblerUiKit.createCardGroup(this, false);
-            addGroupToggleRow(
-                    accGroup,
-                    "strict_guard",
-                    RamblerText.get(this, R.string.rambler_dict_strict_title),
-                    null,
-                    RamblerText.get(this, R.string.rambler_dict_strict_summary),
-                    RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(
-                            this, checked));
-            addGroupToggleRow(
-                    accGroup,
-                    "dual_stream",
-                    RamblerText.get(this, R.string.rambler_dict_dual_title),
-                    RamblerText.get(this, R.string.rambler_ci_badge_experimental),
-                    RamblerText.get(this, R.string.rambler_dict_dual_summary),
-                    RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(this),
-                    checked -> RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(
-                            this, checked));
-            addGroupToParent(contentContainer, accGroup);
-        }
-
         if (RamblerDynamicConfig.FEATURE_CONTACT_NAMES) {
             addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_dict_sec_contacts));
             LinearLayout contactsGroup = RamblerUiKit.createCardGroup(this, false);
@@ -3981,26 +3976,63 @@ public final class RamblerEnhancementsActivity extends Activity {
                         }
                         syncContactsNow();
                     });
-            if (seededCount > 0) {
-                addGroupRow(
-                        contactsGroup,
-                        null,
-                        RamblerText.get(this, R.string.rambler_dict_reset_sync_title),
-                        RamblerText.get(this, R.string.rambler_dict_reset_sync_summary),
-                        RamblerText.get(this, R.string.rambler_common_reset),
-                        true,
-                        () -> showConfirmDialog(
-                                RamblerText.get(this, R.string.rambler_dict_reset_sync_dialog_title),
-                                RamblerText.get(this, R.string.rambler_dict_reset_sync_dialog_msg),
-                                () -> {
-                                    RamblerContactsRuntime.resetSeededMemory(this);
-                                    showToast(RamblerText.get(
-                                            this, R.string.rambler_dict_toast_reset_sync));
-                                    refreshUiPreservingScroll();
-                                }));
-            }
             addGroupToParent(contentContainer, contactsGroup);
         }
+
+        LinearLayout advancedBody = new LinearLayout(this);
+        advancedBody.setOrientation(LinearLayout.VERTICAL);
+        addSectionHeader(advancedBody, RamblerText.get(this, R.string.rambler_dict_sec_accuracy));
+        LinearLayout accGroup = RamblerUiKit.createCardGroup(this, false);
+        addGroupToggleRow(
+                accGroup,
+                "strict_guard",
+                RamblerText.get(this, R.string.rambler_dict_strict_title),
+                null,
+                RamblerText.get(this, R.string.rambler_dict_strict_summary),
+                RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(this),
+                checked -> RamblerEnhancementsSettings.writeStrictBiasingGuardEnabled(
+                        this, checked));
+        addGroupToggleRow(
+                accGroup,
+                "dual_stream",
+                RamblerText.get(this, R.string.rambler_dict_dual_title),
+                RamblerText.get(this, R.string.rambler_ci_badge_experimental),
+                RamblerText.get(this, R.string.rambler_dict_dual_summary),
+                RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(this),
+                checked -> RamblerEnhancementsSettings.writeDualStreamArbitrationEnabled(
+                        this, checked));
+        addGroupToParent(advancedBody, accGroup);
+        if (RamblerDynamicConfig.FEATURE_CONTACT_NAMES
+                && RamblerContactsRuntime.readSeededCount(this) > 0) {
+            LinearLayout resetGroup = RamblerUiKit.createCardGroup(this, false);
+            addGroupRow(
+                    resetGroup,
+                    null,
+                    RamblerText.get(this, R.string.rambler_dict_reset_sync_title),
+                    RamblerText.get(this, R.string.rambler_dict_reset_sync_summary),
+                    RamblerText.get(this, R.string.rambler_common_reset),
+                    true,
+                    () -> showConfirmDialog(
+                            RamblerText.get(this, R.string.rambler_dict_reset_sync_dialog_title),
+                            RamblerText.get(this, R.string.rambler_dict_reset_sync_dialog_msg),
+                            () -> {
+                                RamblerContactsRuntime.resetSeededMemory(this);
+                                showToast(RamblerText.get(
+                                        this, R.string.rambler_dict_toast_reset_sync));
+                                refreshUiPreservingScroll();
+                            }));
+            addGroupToParent(advancedBody, resetGroup);
+        }
+        addAdvancedSection(
+                "dictionary",
+                RamblerText.get(this, R.string.rambler_adv_dictionary_summary),
+                () -> (RamblerEnhancementsSettings.readStrictBiasingGuardEnabled(this)
+                        != RamblerEnhancementsSettings.DEFAULT_STRICT_BIASING_GUARD ? 1 : 0)
+                        + (RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(this)
+                        != RamblerEnhancementsSettings.DEFAULT_DUAL_STREAM_ARBITRATION ? 1 : 0),
+                advancedBody,
+                "strict_guard",
+                "dual_stream");
     }
 
     private void addDictionaryActionBar(boolean hasWords) {
@@ -4020,7 +4052,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                         intent.setType("text/*");
                         startActivityForResult(intent, REQ_IMPORT_WORDS);
                     } catch (Throwable err) {
-                        Log.w(TAG, "Import picker failed", err);
+                        RamblerLog.w(TAG, "Import picker failed", err);
                         showToast(RamblerText.get(this, R.string.rambler_act_toast_no_file_picker));
                     }
                 }), actionChipParams(0, dp(8)));
@@ -4047,7 +4079,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                         intent.putExtra(Intent.EXTRA_TITLE, EXPORT_FILE_NAME);
                         startActivityForResult(intent, REQ_EXPORT_WORDS);
                     } catch (Throwable err) {
-                        Log.w(TAG, "Export picker failed", err);
+                        RamblerLog.w(TAG, "Export picker failed", err);
                         pendingExportPayload = null;
                         showToast(RamblerText.get(this, R.string.rambler_act_toast_no_save_dialog));
                     }
@@ -4536,7 +4568,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                             intent.putExtra(Intent.EXTRA_TITLE, RamblerBackupManager.BACKUP_FILE_NAME);
                             startActivityForResult(intent, REQ_EXPORT_BACKUP);
                         } catch (Throwable err) {
-                            Log.w(TAG, "Backup export picker failed", err);
+                            RamblerLog.w(TAG, "Backup export picker failed", err);
                             pendingExportPayload = null;
                             showToast(RamblerText.get(this, R.string.rambler_act_toast_no_save_dialog));
                         }
@@ -4558,7 +4590,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 new String[]{"application/json", "text/plain", "*/*"});
                         startActivityForResult(intent, REQ_IMPORT_BACKUP);
                     } catch (Throwable err) {
-                        Log.w(TAG, "Backup import picker failed", err);
+                        RamblerLog.w(TAG, "Backup import picker failed", err);
                         showToast(RamblerText.get(this, R.string.rambler_act_toast_no_file_picker));
                     }
                 });
@@ -4778,6 +4810,105 @@ public final class RamblerEnhancementsActivity extends Activity {
         params.bottomMargin = dp(7);
         params.leftMargin = dp(6);
         parent.addView(header, params);
+    }
+
+    private int countChangedDictationOptions() {
+        int changed = 0;
+        if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
+            changed += RamblerEnhancementsSettings.readCursorEditingEnabled(this)
+                    != RamblerEnhancementsSettings.DEFAULT_CURSOR_EDITING_ENABLED ? 1 : 0;
+            changed += RamblerEnhancementsSettings.readSmartCursorAfterEditEnabled(this)
+                    != RamblerEnhancementsSettings.DEFAULT_SMART_CURSOR_AFTER_EDIT ? 1 : 0;
+            changed += RamblerEnhancementsSettings.readReselectAfterEditEnabled(this)
+                    != RamblerEnhancementsSettings.DEFAULT_RESELECT_AFTER_EDIT ? 1 : 0;
+        }
+        changed += RamblerEnhancementsSettings.readPreserveTranscriptOnUndoEnabled(this)
+                != RamblerEnhancementsSettings.DEFAULT_PRESERVE_TRANSCRIPT_ON_UNDO ? 1 : 0;
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            changed += RamblerEnhancementsSettings.readAutoParallelRetryEnabled(this)
+                    != RamblerEnhancementsSettings.DEFAULT_AUTO_PARALLEL_RETRY ? 1 : 0;
+            if (RamblerDynamicConfig.FEATURE_ROTATION_GRACE) {
+                changed += RamblerEnhancementsSettings.readSurviveScreenRotation(this)
+                        != RamblerEnhancementsSettings.DEFAULT_SURVIVE_SCREEN_ROTATION ? 1 : 0;
+                changed += RamblerEnhancementsSettings.readRescueDetachedTranscript(this) ? 1 : 0;
+            }
+        }
+        return changed;
+    }
+
+    /** Options that only apply while the switch above them is on. */
+    private void indentSubOption(View card) {
+        card.setPaddingRelative(dp(32), card.getPaddingTop(), dp(16), card.getPaddingBottom());
+    }
+
+    private void addHubGroup(LinearLayout parent, int titleRes, LinearLayout group) {
+        if (group.getChildCount() == 0) {
+            return;
+        }
+        addSectionHeader(parent, RamblerText.get(this, titleRes));
+        addGroupToParent(parent, group);
+    }
+
+    private void addSectionNote(LinearLayout parent, int textRes) {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        TextView note = new TextView(this);
+        note.setText(RamblerText.get(this, textRes));
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        note.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams params = matchWrap();
+        params.bottomMargin = dp(7);
+        params.leftMargin = dp(6);
+        params.rightMargin = dp(6);
+        parent.addView(note, params);
+    }
+
+    /**
+     * A folded "Advanced" block. It is closed when a page opens and says how many settings inside
+     * were changed, so nothing altered is hidden silently. A search result inside it opens it.
+     */
+    private void addAdvancedSection(
+            String id,
+            String summary,
+            IntSupplier changedCount,
+            LinearLayout body,
+            String... rowKeys) {
+        for (String key : rowKeys) {
+            if (key.equals(pendingHighlightKey)) {
+                advancedChoices.put(id, true);
+            }
+        }
+        boolean open = Boolean.TRUE.equals(advancedChoices.get(id));
+        body.setTag("advanced_body_" + id);
+        body.setVisibility(open ? View.VISIBLE : View.GONE);
+
+        Supplier<String> badge = () -> {
+            if (body.getVisibility() == View.VISIBLE) {
+                return RamblerText.get(this, R.string.rambler_adv_hide);
+            }
+            int changed = changedCount.getAsInt();
+            return changed > 0
+                    ? RamblerText.format(this, R.string.rambler_adv_changed, changed)
+                    : RamblerText.get(this, R.string.rambler_adv_show);
+        };
+        LinearLayout headerGroup = RamblerUiKit.createCardGroup(this, false);
+        final RowHandle[] header = new RowHandle[1];
+        header[0] = addGroupRow(
+                headerGroup,
+                "advanced_" + id,
+                RamblerText.get(this, R.string.rambler_adv_title),
+                summary,
+                badge.get(),
+                true,
+                () -> {
+                    boolean next = body.getVisibility() != View.VISIBLE;
+                    advancedChoices.put(id, next);
+                    body.setVisibility(next ? View.VISIBLE : View.GONE);
+                    header[0].badgeView.setText(badge.get());
+                });
+        addGroupToParent(contentContainer, headerGroup);
+        ((LinearLayout.LayoutParams) headerGroup.getLayoutParams()).topMargin = dp(14);
+        body.setPadding(0, dp(8), 0, 0);
+        contentContainer.addView(body, matchWrap());
     }
 
     private void addGroupToParent(LinearLayout parent, LinearLayout group) {
@@ -5042,7 +5173,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to read imported file", err);
+            RamblerLog.w(TAG, "Failed to read imported file", err);
             return "";
         }
     }
@@ -5056,7 +5187,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             out.flush();
             return true;
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to export file", err);
+            RamblerLog.w(TAG, "Failed to export file", err);
             return false;
         }
     }

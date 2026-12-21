@@ -17,7 +17,6 @@ import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.os.Build;
 import android.os.Looper;
-import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -34,6 +33,7 @@ import java.lang.reflect.Method;
  */
 public final class RamblerWidgetThemeHelper {
     private static final String TAG = "RamblerWidgetTheme";
+    private static volatile String lastLoggedPalette;
     private static final String WIDGET_SOFT_KEYBOARD_VIEW_CLASS =
             "com.google.android.libraries.inputmethod.companionwidget.widget.WidgetSoftKeyboardView";
 
@@ -90,7 +90,7 @@ public final class RamblerWidgetThemeHelper {
             RamblerPauseButton.onCollapsedWidgetLayout(widgetView);
         } catch (Throwable throwable) {
             try {
-                Log.w(TAG, "Failed to verify collapsed Rambler widget theme", throwable);
+                RamblerLog.w(TAG, "Failed to verify collapsed Rambler widget theme", throwable);
             } catch (Throwable ignored) {
                 // Hooks must never throw into Gboard.
             }
@@ -1019,14 +1019,19 @@ public final class RamblerWidgetThemeHelper {
                             + ",bg=" + (headerView.getBackground() == null
                                     ? "null"
                                     : headerView.getBackground().getClass().getSimpleName()) + ")";
-            Log.i(TAG, "toolbarPalette barBg=#" + Integer.toHexString(barBg)
+            String summary = "toolbarPalette barBg=#" + Integer.toHexString(barBg)
                     + " (" + barSource + ") chipBg=#" + Integer.toHexString(chipBg.intValue())
                     + " (" + chipSource + ") stackedBar=#" + Integer.toHexString(stackedBarBg)
                     + " stackedChip=#" + Integer.toHexString(stackedChipBg)
                     + " fg=#" + Integer.toHexString(chipFg)
                     + " dark=" + darkTheme
                     + " v=" + viewSummary
-                    + " draw=[" + drawDiagHolder[0] + "]");
+                    + " draw=[" + drawDiagHolder[0] + "]";
+            // Resolved on every redraw; repeats would push useful events out of the report.
+            if (!summary.equals(lastLoggedPalette)) {
+                lastLoggedPalette = summary;
+                RamblerLog.i(TAG, summary);
+            }
         } catch (Throwable ignored) {
             // Diagnostics must never fail theme resolution.
         }

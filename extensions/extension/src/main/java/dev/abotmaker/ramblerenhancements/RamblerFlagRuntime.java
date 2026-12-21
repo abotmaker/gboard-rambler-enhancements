@@ -3,7 +3,6 @@ package dev.abotmaker.ramblerenhancements;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
@@ -1342,7 +1341,7 @@ public final class RamblerFlagRuntime {
 
     private static void logWarningSafely(String message, Throwable throwable) {
         try {
-            Log.w(TAG, message, throwable);
+            RamblerLog.w(TAG, message, throwable);
         } catch (Throwable ignored) {
             // Hooks must never throw into Gboard.
         }

@@ -6,7 +6,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -75,7 +74,7 @@ public final class RamblerCloseButton extends View implements ViewTreeObserver.O
                         button.touchSize, button.touchSize, Gravity.TOP | Gravity.LEFT));
             }
         } catch (RuntimeException exception) {
-            Log.w("RamblerCloseButton", "Unable to update cancel dictation button", exception);
+            RamblerLog.w("RamblerCloseButton", "Unable to update cancel dictation button", exception);
         }
     }
 

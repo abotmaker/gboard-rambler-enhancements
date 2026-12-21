@@ -4,7 +4,6 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Log;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 
@@ -284,6 +283,7 @@ public final class RamblerSpacebarTrigger {
                     && RamblerPauseResumeRuntime.prepareResumeForExternalTrigger();
             String stateBefore = readAgenticUiStateName(agentic);
             boolean handled = invokeTrigger(agentic);
+            RamblerLog.i("Spacebar", "long press: handled=" + handled);
             if (!handled && resumingPaused) {
                 RamblerPauseResumeRuntime.revertFailedExternalResume();
             }
@@ -387,6 +387,7 @@ public final class RamblerSpacebarTrigger {
 
             if (gesturesEnabled && armedAtRelease == RamblerSpacebarGestureOverlay.ARMED_CANCEL) {
                 dismissOverlayConfirmed();
+                RamblerLog.i("Spacebar", "gesture: cancel");
                 RamblerPauseResumeRuntime.cancelAndDiscard();
                 Object agentic = resolveAgenticExtension(ctx);
                 if (agentic != null && invokeIsActive(agentic)) {
@@ -401,6 +402,7 @@ public final class RamblerSpacebarTrigger {
 
             if (gesturesEnabled && armedAtRelease == RamblerSpacebarGestureOverlay.ARMED_LOCK) {
                 dismissOverlayConfirmed();
+                RamblerLog.i("Spacebar", "gesture: lock");
                 // Keep Rambler listening hands-free until user taps stop/mic or long-presses Spacebar again.
                 RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.START);
                 return true;
@@ -408,6 +410,7 @@ public final class RamblerSpacebarTrigger {
 
             if (gesturesEnabled && armedAtRelease == RamblerSpacebarGestureOverlay.ARMED_PAUSE) {
                 dismissOverlayConfirmed();
+                RamblerLog.i("Spacebar", "gesture: pause");
                 RamblerPauseButton.triggerPauseFromGesture(ctx);
                 return true;
             }
@@ -949,7 +952,7 @@ public final class RamblerSpacebarTrigger {
 
     private static void logWarningSafely(String message, Throwable err) {
         try {
-            Log.w(TAG, message, err);
+            RamblerLog.w(TAG, message, err);
         } catch (Throwable ignored) {
             // Never propagate logging errors on Gboard's hot input-event path.
         }

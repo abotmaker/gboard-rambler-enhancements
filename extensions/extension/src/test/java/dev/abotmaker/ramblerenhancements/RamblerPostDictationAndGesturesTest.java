@@ -319,7 +319,7 @@ public class RamblerPostDictationAndGesturesTest {
         assertTrue(failedCalled.get());
         assertEquals(0, deleted.get());
         assertEquals(0, actionFired.get());
-        assertTrue(toasted.get().contains("429"));
+        assertTrue(toasted.get().startsWith("Rate limit reached"));
 
         // 4. Same-field reactivation does not bump generation; trailing space mismatch still matches.
         assertEquals("hello".length(), RamblerPostDictationByok.matchTailDeleteLength("say hello", "hello"));
@@ -831,7 +831,7 @@ public class RamblerPostDictationAndGesturesTest {
                 new RamblerWritingToolsByokClient.Config(
                         false, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "", "", "", false));
         assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
-        assertEquals("Set up an AI provider in Rambler settings first.", lastToast.get());
+        assertEquals("Set up an AI service in Rambler settings first.", lastToast.get());
 
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(readyCfg);
         EditorInfo pw = new EditorInfo();
@@ -1204,6 +1204,79 @@ public class RamblerPostDictationAndGesturesTest {
             RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
             RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
         }
+    }
+
+    /** The problem report must not repeat box text, the typed prompt or an API's error text. */
+    @Test
+    public void customPromptRunsLeaveNoUserTextInTheProblemReport() {
+        String marker = "Zebrafish";
+        RamblerLog.clear(context);
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 311;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+        AtomicReference<String> box = new AtomicReference<>(marker + " box text");
+        AtomicReference<Boolean> succeed = new AtomicReference<>(true);
+
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return box.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                return replaceSurrounding(pcn, deleteCount, 0, replacement);
+            }
+
+            @Override
+            public RamblerPostDictationByok.FullSurrounding readFullSurrounding(
+                    Object pcn, int maxLength) {
+                return new RamblerPostDictationByok.FullSurrounding(box.get(), "");
+            }
+
+            @Override
+            public boolean replaceSurrounding(
+                    Object pcn, int deleteBefore, int deleteAfter, String replacement) {
+                box.set(replacement);
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> succeed.get()
+                        ? RamblerWritingToolsByokClient.CallResult.ok(marker + " reply", 200, 30)
+                        : RamblerWritingToolsByokClient.CallResult.fail(
+                                "HTTP 400: cannot process " + marker, 400, 30),
+                bridge,
+                (ctx, msg) -> {
+                },
+                true);
+        RamblerPostDictationByok.setToolbarOverridesForTesting(new Object(), editor);
+
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.openCustomPromptInput(context));
+        assertTrue(RamblerPostDictationByok.triggerCustomPrompt(context, marker + " prompt"));
+        succeed.set(false);
+        RamblerPostDictationByok.triggerCustomPrompt(context, marker + " second prompt");
+
+        String report = RamblerDebugReport.build(context);
+        assertTrue(report, report.contains("chip ok"));
+        assertTrue(report, report.contains("err=HTTP 400"));
+        assertFalse(report, report.contains(marker));
     }
 
     @Test

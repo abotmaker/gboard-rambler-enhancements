@@ -2,7 +2,6 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -243,6 +242,10 @@ public final class RamblerBackupManager {
             writingTools.put("byokBaseUrl", byok.baseUrl);
             writingTools.put("byokModel", byok.model);
             writingTools.put("byokFallbackToGboard", byok.fallbackToGboard);
+            writingTools.put("byokBackup",
+                    RamblerWritingToolsByokClient.readBackupPresetId(context));
+            writingTools.put("byokBackupModel",
+                    RamblerWritingToolsByokClient.readBackupModel(context));
             root.put("writingTools", writingTools);
 
             // 6. Voice dictionary (MUSE_STATS) words if store is ready
@@ -257,7 +260,7 @@ public final class RamblerBackupManager {
 
             return root.toString(2) + "\n";
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to serialize backup JSON", err);
+            RamblerLog.w(TAG, "Failed to serialize backup JSON", err);
             return "{}";
         }
     }
@@ -742,6 +745,12 @@ public final class RamblerBackupManager {
                                     "mainPanelPlacement",
                                     RamblerWritingToolsPrompts.PLACEMENT_AFTER_FIRST));
                 }
+                if (writingToolsObj.has("byokBackup")) {
+                    RamblerWritingToolsByokClient.writeBackup(
+                            context,
+                            writingToolsObj.optString("byokBackup", ""),
+                            writingToolsObj.optString("byokBackupModel", ""));
+                }
                 if (writingToolsObj.has("byokProvider")
                         || writingToolsObj.has("byokBaseUrl")
                         || writingToolsObj.has("byokModel")
@@ -800,9 +809,10 @@ public final class RamblerBackupManager {
                 summary = RamblerText.format(
                         context, R.string.rambler_backup_restored_summary, sectionsText);
             }
+            RamblerLog.i("Backup", "import ok: schema=" + version);
             return new ImportResult(true, summary);
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to import backup JSON", err);
+            RamblerLog.w(TAG, "Failed to import backup JSON", err);
             return new ImportResult(false, RamblerText.get(context, R.string.rambler_backup_invalid_json));
         }
     }

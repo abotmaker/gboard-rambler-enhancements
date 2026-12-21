@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
@@ -62,6 +61,7 @@ public final class RamblerPostDictationByok {
     static final int FULL_BOX_MAX_CHARS = 2500;
     static final String AUTO_CHIP_ID = "__auto__";
     static final String CUSTOM_PROMPT_CHIP_ID = "__custom__";
+    static final String RETRY_CHIP_ID = "__retry__";
     private static final long STICKY_EMPTY_POLL_MS = 500L;
     private static final long STICKY_KEY_UP_CHECK_DELAY_MS = 180L;
     private static final int STICKY_MAX_CONSECUTIVE_NULLS = 3;
@@ -370,6 +370,10 @@ public final class RamblerPostDictationByok {
         boolean selectionMode;
         boolean selectionApplied;
         boolean promptInputActive;
+        /** Re-runs the request that just failed; null when there is nothing worth retrying. */
+        Runnable retry;
+        /** Kept in memory only, so Retry does not make the user type the instruction again. */
+        String lastCustomPrompt;
 
         DictationSession(
                 int gen,
@@ -934,7 +938,7 @@ public final class RamblerPostDictationByok {
                 ? context.getApplicationContext()
                 : context;
 
-        logInfo("start: gen=" + gen + " kind=" + task.kind + " label=" + task.label
+        logInfo("start: gen=" + gen + " kind=" + task.kind 
                 + " pkg=" + expectedPkg + " len=" + committedText.length()
                 + " appRules=" + task.includedAppRules
                 + " provider=" + config.providerLabel(appCtx) + " model=" + config.model);
@@ -1026,7 +1030,7 @@ public final class RamblerPostDictationByok {
         DictationSession session = activeSession;
         return session != null
                 && session.gen == GENERATION.get()
-                && (!session.chips.isEmpty() || !session.cache.isEmpty());
+                && (!session.chips.isEmpty() || !session.cache.isEmpty() || session.retry != null);
     }
 
     static boolean toggleLastSwap(Context context) {
@@ -1066,6 +1070,16 @@ public final class RamblerPostDictationByok {
         if (context == null || session == null || session.gen != GENERATION.get()
                 || session.busyChipId != null) {
             return false;
+        }
+        Runnable retry = session.retry;
+        session.retry = null;
+        if (RETRY_CHIP_ID.equals(chipId)) {
+            if (retry == null) {
+                return false;
+            }
+            logInfo("retry: gen=" + session.gen);
+            retry.run();
+            return true;
         }
         if (isFieldChangedForSession(session)) {
             logInfo("chip skip: field changed");
@@ -1236,6 +1250,7 @@ public final class RamblerPostDictationByok {
         }
         boolean wasPromptOpen = session.promptInputActive;
         session.promptInputActive = false;
+        session.retry = null;
         final Context appCtx = context.getApplicationContext() != null
                 ? context.getApplicationContext()
                 : context;
@@ -1302,6 +1317,7 @@ public final class RamblerPostDictationByok {
                 hasAppRules,
                 CUSTOM_PROMPT_CHIP_ID);
 
+        session.lastCustomPrompt = trimmedPrompt;
         session.busyChipId = CUSTOM_PROMPT_CHIP_ID;
         showSessionBar(appCtx, session);
 
@@ -1344,9 +1360,15 @@ public final class RamblerPostDictationByok {
                 ? toastOverrideForTesting
                 : DEFAULT_TOAST;
         if (result == null || !result.success || result.text == null || result.text.trim().isEmpty()) {
-            String err = result == null ? "Unknown error" : result.errorSummary;
-            logInfo("chip fail: id=" + chipId + " err=" + err);
-            toast.show(context, RamblerText.format(context, R.string.rambler_pd_chips_failed, err));
+            RamblerByokError.Kind kind = RamblerByokError.classify(result);
+            logInfo("chip fail: id=" + chipId + " kind=" + kind + " err="
+                    + RamblerLog.errorKind(result == null ? null : result.errorSummary));
+            toast.show(context, failureMessage(context, result));
+            if (kind.canRetry) {
+                session.retry = CUSTOM_PROMPT_CHIP_ID.equals(chipId)
+                        ? () -> triggerCustomPrompt(context, session.lastCustomPrompt)
+                        : () -> triggerActionChip(context, chipId);
+            }
             showSessionBar(context, session);
             if (session.manualSticky && !runInlineForTesting) {
                 scheduleStickyEmptyCheck(context, session, STICKY_EMPTY_POLL_MS);
@@ -1457,6 +1479,10 @@ public final class RamblerPostDictationByok {
         } else {
             ActionChip appliedChip = findChipById(session.chips, chipId);
             appliedLabel = appliedChip != null ? appliedChip.label : chipId;
+        }
+        if (result.viaBackup) {
+            appliedLabel = RamblerText.format(
+                    context, R.string.rambler_byok_via_backup, appliedLabel);
         }
         toast.show(context, changed
                 ? RamblerText.format(context, R.string.rambler_pd_chips_toast_applied, appliedLabel)
@@ -1660,6 +1686,11 @@ public final class RamblerPostDictationByok {
         }
         List<RamblerPostDictationUndoChip.ChipItem> items =
                 new ArrayList<RamblerPostDictationUndoChip.ChipItem>(session.chips.size());
+        if (session.retry != null || RETRY_CHIP_ID.equals(session.busyChipId)) {
+            // First in the row, so it is visible without scrolling.
+            items.add(new RamblerPostDictationUndoChip.ChipItem(
+                    RETRY_CHIP_ID, RamblerText.get(context, R.string.rambler_err_retry)));
+        }
         for (ActionChip chip : session.chips) {
             items.add(new RamblerPostDictationUndoChip.ChipItem(chip.id, chip.label));
         }
@@ -1702,9 +1733,9 @@ public final class RamblerPostDictationByok {
 
     private static void logInfo(String message) {
         try {
-            Log.i(TAG, "PostDictationBYOK: " + message);
+            RamblerLog.i(TAG, "PostDictationBYOK: " + message);
         } catch (Throwable ignored) {
-            // Safe no-op in unit tests without android.util.Log.
+            // Safe no-op in unit tests.
         }
     }
 
@@ -1727,16 +1758,14 @@ public final class RamblerPostDictationByok {
             return;
         }
         if (result == null || !result.success || result.text == null || result.text.trim().isEmpty()) {
-            String err = result == null ? "Unknown error" : result.errorSummary;
-            logInfo("fail: gen=" + gen + " err=" + err);
-            toast.show(
-                    context,
-                    RamblerText.format(
-                            context,
-                            Task.KIND_TRANSLATE.equals(task.kind)
-                                    ? R.string.rambler_pd_byok_toast_translate_failed
-                                    : R.string.rambler_pd_byok_toast_template_failed,
-                            err));
+            RamblerByokError.Kind kind = RamblerByokError.classify(result);
+            logInfo("fail: gen=" + gen + " kind=" + kind + " err="
+                    + RamblerLog.errorKind(result == null ? null : result.errorSummary));
+            toast.show(context, failureMessage(context, result));
+            if (kind.canRetry) {
+                offerAutoRetry(context, gen, pcn, expectedPkg, expectedFieldId,
+                        expectedInputType, committedText, task, deferredImeAction);
+            }
             return;
         }
 
@@ -1810,6 +1839,94 @@ public final class RamblerPostDictationByok {
 
         if (deferredImeAction != 0) {
             bridge.dispatchAction(pcn, deferredImeAction);
+        }
+    }
+
+    private static String failureMessage(
+            Context context, RamblerWritingToolsByokClient.CallResult result) {
+        return RamblerText.format(
+                context, R.string.rambler_err_kept, RamblerByokError.message(context, result));
+    }
+
+    /** Shows a Retry pill for a failed translation or prompt that ran right after dictation. */
+    private static void offerAutoRetry(
+            Context context,
+            int gen,
+            Object pcn,
+            String expectedPkg,
+            int expectedFieldId,
+            int expectedInputType,
+            String committedText,
+            Task task,
+            int deferredImeAction) {
+        List<ActionChip> chips =
+                RamblerEnhancementsSettings.isPostActionChipsAutoAfterDictation(context)
+                        ? resolveEffectiveActionChips(context)
+                        : Collections.<ActionChip>emptyList();
+        DictationSession session = new DictationSession(
+                gen, pcn, expectedPkg, expectedFieldId, expectedInputType,
+                committedText, false, committedText, chips, null);
+        session.retry = () -> retryAutoTask(
+                context, session, committedText, task, deferredImeAction);
+        activeSession = session;
+        showSessionBar(context, session);
+    }
+
+    private static void retryAutoTask(
+            Context context,
+            DictationSession session,
+            String committedText,
+            Task task,
+            int deferredImeAction) {
+        if (isFieldChangedForSession(session)) {
+            logInfo("retry skip: field changed");
+            clearActiveSession();
+            return;
+        }
+        final RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(context);
+        if (!config.isReady()) {
+            ToastNotifier toast = toastOverrideForTesting != null
+                    ? toastOverrideForTesting
+                    : DEFAULT_TOAST;
+            toast.show(context, RamblerText.get(context, R.string.rambler_pd_chips_toast_setup_byok));
+            clearActiveSession();
+            return;
+        }
+        session.busyChipId = RETRY_CHIP_ID;
+        showSessionBar(context, session);
+        Runnable work = () -> {
+            Runner runner = runnerOverrideForTesting != null
+                    ? runnerOverrideForTesting
+                    : DEFAULT_RUNNER;
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            Runnable apply = () -> {
+                if (activeSession != session || session.gen != GENERATION.get()) {
+                    return;
+                }
+                Object live = resolveLiveEditorForSession(session);
+                activeSession = null;
+                if (live != null) {
+                    applyResultOnMain(
+                            context, session.gen, live, session.expectedPkg,
+                            session.expectedFieldId, session.expectedInputType,
+                            committedText, task, result, deferredImeAction);
+                }
+                // Unchanged or skipped text leaves no new session to replace the spinner.
+                if (activeSession == null && !runInlineForTesting) {
+                    RamblerPostDictationUndoChip.dismiss();
+                }
+            };
+            if (runInlineForTesting) {
+                apply.run();
+            } else {
+                MAIN.post(apply);
+            }
+        };
+        if (runInlineForTesting) {
+            work.run();
+        } else {
+            EXECUTOR.execute(work);
         }
     }
 
@@ -2009,7 +2126,7 @@ public final class RamblerPostDictationByok {
             return RamblerCustomInstructionRules.resolveEffectiveInstruction(
                     packageName, defaultInstr, rules, disabled);
         } catch (Throwable err) {
-            logInfo("warn: failed to resolve app writing rules: " + err.getMessage());
+            logInfo("warn: failed to resolve app writing rules: " + err.getClass().getSimpleName());
             return null;
         }
     }
@@ -2282,7 +2399,7 @@ public final class RamblerPostDictationByok {
             }
             return out;
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to parse translation rules JSON", err);
+            RamblerLog.w(TAG, "Failed to parse translation rules JSON", err);
             return Collections.emptyList();
         }
     }
@@ -2407,7 +2524,7 @@ public final class RamblerPostDictationByok {
             }
             return out;
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to parse custom post-processing prompts JSON", err);
+            RamblerLog.w(TAG, "Failed to parse custom post-processing prompts JSON", err);
             return Collections.emptyList();
         }
     }
@@ -2601,7 +2718,7 @@ public final class RamblerPostDictationByok {
             }
             return out;
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to parse post-dictation action chips JSON", err);
+            RamblerLog.w(TAG, "Failed to parse post-dictation action chips JSON", err);
             return Collections.emptyList();
         }
     }
@@ -2792,7 +2909,7 @@ public final class RamblerPostDictationByok {
             }
             return out;
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to parse dynamic templates JSON", err);
+            RamblerLog.w(TAG, "Failed to parse dynamic templates JSON", err);
             return Collections.emptyList();
         }
     }
@@ -2831,7 +2948,7 @@ public final class RamblerPostDictationByok {
                     CharSequence sel = ic.getSelectedText(0);
                     return sel == null ? null : sel.toString();
                 } catch (Throwable err) {
-                    Log.w(TAG, "Failed to read selected text from InputConnection", err);
+                    RamblerLog.w(TAG, "Failed to read selected text from InputConnection", err);
                     return null;
                 }
             }
@@ -2858,7 +2975,7 @@ public final class RamblerPostDictationByok {
                         }
                     }
                 } catch (Throwable err) {
-                    Log.w(TAG, "Failed to replace selection via InputConnection", err);
+                    RamblerLog.w(TAG, "Failed to replace selection via InputConnection", err);
                     return false;
                 }
             }
@@ -2875,7 +2992,7 @@ public final class RamblerPostDictationByok {
                     CharSequence res = ic.getTextBeforeCursor(length, 0);
                     return res == null ? null : res.toString();
                 } catch (Throwable err) {
-                    Log.w(TAG, "Failed to read text before cursor from InputConnection", err);
+                    RamblerLog.w(TAG, "Failed to read text before cursor from InputConnection", err);
                     return null;
                 }
             }
@@ -2893,7 +3010,7 @@ public final class RamblerPostDictationByok {
                 Object res = before.invoke(pdx);
                 return res == null ? null : res.toString();
             } catch (Throwable err) {
-                Log.w(TAG, "Failed to read text before cursor for BYOK replace", err);
+                RamblerLog.w(TAG, "Failed to read text before cursor for BYOK replace", err);
                 return null;
             }
         }
@@ -2914,7 +3031,7 @@ public final class RamblerPostDictationByok {
                             before == null ? "" : before.toString(),
                             after == null ? "" : after.toString());
                 } catch (Throwable err) {
-                    Log.w(TAG, "Failed to read full surrounding text from InputConnection", err);
+                    RamblerLog.w(TAG, "Failed to read full surrounding text from InputConnection", err);
                     return null;
                 }
             }
@@ -2939,7 +3056,7 @@ public final class RamblerPostDictationByok {
                 return new FullSurrounding(
                         beforeObj.toString(), afterObj == null ? "" : afterObj.toString());
             } catch (Throwable err) {
-                Log.w(TAG, "Failed to read full surrounding text for BYOK chip replace", err);
+                RamblerLog.w(TAG, "Failed to read full surrounding text for BYOK chip replace", err);
                 return null;
             }
         }
@@ -2985,7 +3102,7 @@ public final class RamblerPostDictationByok {
                         }
                     }
                 } catch (Throwable err) {
-                    Log.w(TAG, "Failed to replace surrounding text via InputConnection", err);
+                    RamblerLog.w(TAG, "Failed to replace surrounding text via InputConnection", err);
                     return false;
                 }
             }
@@ -3015,7 +3132,7 @@ public final class RamblerPostDictationByok {
                 }
                 return true;
             } catch (Throwable err) {
-                Log.w(TAG, "Failed to replace surrounding text with BYOK output", err);
+                RamblerLog.w(TAG, "Failed to replace surrounding text with BYOK output", err);
                 return false;
             }
         }

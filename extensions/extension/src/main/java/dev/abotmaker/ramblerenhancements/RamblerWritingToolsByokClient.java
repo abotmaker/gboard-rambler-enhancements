@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
-import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -70,6 +69,9 @@ public final class RamblerWritingToolsByokClient {
 
     public static final String PREF_KEY_BYOK_ENABLED = "pref_rambler_ai_write_byok_enabled_v1";
     public static final String PREF_KEY_BYOK_PROVIDER = "pref_rambler_ai_write_byok_provider_v1";
+    public static final String PREF_KEY_BYOK_BACKUP = "pref_rambler_ai_write_byok_backup_v1";
+    public static final String PREF_KEY_BYOK_BACKUP_MODEL =
+            "pref_rambler_ai_write_byok_backup_model_v1";
     public static final String PREF_KEY_BYOK_API_KEY = "pref_rambler_ai_write_byok_api_key_v1";
     public static final String PREF_KEY_BYOK_API_KEY_PREFIX = "pref_rambler_ai_write_byok_key_v1_";
     public static final String PREF_KEY_BYOK_BASE_URL = "pref_rambler_ai_write_byok_base_url_v1";
@@ -186,6 +188,8 @@ public final class RamblerWritingToolsByokClient {
         public final String baseUrl;
         public final String model;
         public final boolean fallbackToGboard;
+        /** Second service to try when this one is unavailable; null when not set up. */
+        public final Config backup;
 
         public Config(
                 boolean enabled,
@@ -194,12 +198,28 @@ public final class RamblerWritingToolsByokClient {
                 String baseUrl,
                 String model,
                 boolean fallbackToGboard) {
+            this(enabled, provider, apiKey, baseUrl, model, fallbackToGboard, null);
+        }
+
+        private Config(
+                boolean enabled,
+                String provider,
+                String apiKey,
+                String baseUrl,
+                String model,
+                boolean fallbackToGboard,
+                Config backup) {
+            this.backup = backup;
             this.enabled = enabled;
             this.provider = normalizeProvider(provider);
             this.apiKey = apiKey == null ? "" : apiKey.trim();
             this.baseUrl = normalizeBaseUrl(baseUrl, this.provider);
             this.model = normalizeModel(model, this.provider, this.baseUrl);
             this.fallbackToGboard = fallbackToGboard;
+        }
+
+        Config withBackup(Config next) {
+            return new Config(enabled, provider, apiKey, baseUrl, model, fallbackToGboard, next);
         }
 
         public boolean hasCredentials() {
@@ -294,6 +314,9 @@ public final class RamblerWritingToolsByokClient {
             return new CallResult(true, text, "", httpCode, elapsedMs);
         }
 
+        /** True when the backup service produced this result. */
+        boolean viaBackup;
+
         static CallResult fail(String errorSummary, int httpCode, long elapsedMs) {
             return new CallResult(false, "", errorSummary, httpCode, elapsedMs);
         }
@@ -382,7 +405,7 @@ public final class RamblerWritingToolsByokClient {
             System.arraycopy(ciphertext, 0, combined, 1 + iv.length, ciphertext.length);
             return ENCRYPTED_KEY_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP);
         } catch (Throwable err) {
-            Log.w(TAG, "Android Keystore unavailable; storing BYOK key without Keystore wrapper: "
+            RamblerLog.w(TAG, "Android Keystore unavailable; storing BYOK key without Keystore wrapper: "
                     + err.getClass().getSimpleName());
             return trimmed;
         }
@@ -419,7 +442,7 @@ public final class RamblerWritingToolsByokClient {
             byte[] plain = cipher.doFinal(ciphertext);
             return new String(plain, StandardCharsets.UTF_8).trim();
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to decrypt stored BYOK API key: " + err.getClass().getSimpleName());
+            RamblerLog.w(TAG, "Failed to decrypt stored BYOK API key: " + err.getClass().getSimpleName());
             return "";
         }
     }
@@ -520,7 +543,7 @@ public final class RamblerWritingToolsByokClient {
             }
             return "";
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to read per-provider BYOK API key", err);
+            RamblerLog.w(TAG, "Failed to read per-provider BYOK API key", err);
             return "";
         }
     }
@@ -545,7 +568,7 @@ public final class RamblerWritingToolsByokClient {
             }
             return editor.commit();
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to save per-provider BYOK API keys", err);
+            RamblerLog.w(TAG, "Failed to save per-provider BYOK API keys", err);
             return false;
         }
     }
@@ -585,12 +608,56 @@ public final class RamblerWritingToolsByokClient {
                         prefs.getString(providerKeyPrefName(presetId), ""));
             }
             boolean fallback = prefs.getBoolean(PREF_KEY_BYOK_FALLBACK, true);
-            return new Config(enabled, provider, apiKey, baseUrl, model, fallback);
+            Config config = new Config(enabled, provider, apiKey, baseUrl, model, fallback);
+            return config.withBackup(readBackupConfig(prefs, config.presetId()));
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to read AI Write BYOK config", err);
+            RamblerLog.w(TAG, "Failed to read AI Write BYOK config", err);
             return new Config(false, DEFAULT_PROVIDER, "", DEFAULT_BASE_URL,
                     DEFAULT_MODEL, true);
         }
+    }
+
+    private static Config readBackupConfig(SharedPreferences prefs, String mainPresetId) {
+        String id = prefs.getString(PREF_KEY_BYOK_BACKUP, "");
+        for (Preset preset : PRESETS) {
+            if (preset.id.equals(id) && !id.equals(mainPresetId)) {
+                Config backup = new Config(
+                        true,
+                        preset.provider,
+                        decryptApiKeyFromStorage(prefs.getString(providerKeyPrefName(id), "")),
+                        preset.baseUrl,
+                        prefs.getString(PREF_KEY_BYOK_BACKUP_MODEL, preset.model),
+                        false);
+                return backup.hasCredentials() ? backup : null;
+            }
+        }
+        return null;
+    }
+
+    /** The saved backup choice, even if it cannot be used yet. Empty when off. */
+    static String readBackupPresetId(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        return prefs == null ? "" : prefs.getString(PREF_KEY_BYOK_BACKUP, "");
+    }
+
+    static String readBackupModel(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        return prefs == null ? "" : prefs.getString(PREF_KEY_BYOK_BACKUP_MODEL, "");
+    }
+
+    static boolean writeBackup(Context context, String presetId, String model) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        SharedPreferences.Editor editor = prefs.edit()
+                .putString(PREF_KEY_BYOK_BACKUP, presetId == null ? "" : presetId);
+        if (model == null || model.trim().isEmpty()) {
+            editor.remove(PREF_KEY_BYOK_BACKUP_MODEL);
+        } else {
+            editor.putString(PREF_KEY_BYOK_BACKUP_MODEL, model.trim());
+        }
+        return editor.commit();
     }
 
     public static boolean writeConfig(Context context, Config config) {
@@ -613,7 +680,7 @@ public final class RamblerWritingToolsByokClient {
             editor.putString(providerKeyPrefName(config.presetId()), encryptedKey);
             return editor.commit();
         } catch (Throwable err) {
-            Log.w(TAG, "Failed to save AI Write BYOK config", err);
+            RamblerLog.w(TAG, "Failed to save AI Write BYOK config", err);
             return false;
         }
     }
@@ -712,7 +779,7 @@ public final class RamblerWritingToolsByokClient {
         if (req.userMessage.isEmpty()) {
             return CallResult.fail("Empty prompt", 0, 0L);
         }
-        CallResult raw = invokeApi(config, SYSTEM_PROMPT, req.userMessage);
+        CallResult raw = invokeWithBackup(config, SYSTEM_PROMPT, req.userMessage);
         if (!raw.success) {
             return raw;
         }
@@ -722,7 +789,9 @@ public final class RamblerWritingToolsByokClient {
         }
         String wrapped = wrapAsNativeXmlResponse(cleaned, req.isModification);
         long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
-        return CallResult.ok(wrapped, raw.httpCode, elapsedMs);
+        CallResult done = CallResult.ok(wrapped, raw.httpCode, elapsedMs);
+        done.viaBackup = raw.viaBackup;
+        return done;
     }
 
     /**
@@ -740,7 +809,7 @@ public final class RamblerWritingToolsByokClient {
         if (user.isEmpty()) {
             return CallResult.fail("Empty input", 0, 0L);
         }
-        CallResult raw = invokeApi(config, sys, user);
+        CallResult raw = invokeWithBackup(config, sys, user);
         if (!raw.success) {
             return raw;
         }
@@ -749,7 +818,9 @@ public final class RamblerWritingToolsByokClient {
             return CallResult.fail("Empty response from model", raw.httpCode, raw.elapsedMs);
         }
         long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
-        return CallResult.ok(cleaned, raw.httpCode, elapsedMs);
+        CallResult done = CallResult.ok(cleaned, raw.httpCode, elapsedMs);
+        done.viaBackup = raw.viaBackup;
+        return done;
     }
 
     /**
@@ -766,6 +837,32 @@ public final class RamblerWritingToolsByokClient {
                 config,
                 "Reply with OK only.",
                 "Respond with the single word OK.");
+    }
+
+    /**
+     * Tries the backup service when the main one is rate limited, down, slow or unreachable. A
+     * rejected key or unknown model is reported as is, so a setup mistake does not stay hidden.
+     */
+    private static CallResult invokeWithBackup(
+            Config config, String systemPrompt, String userMessage) {
+        CallResult first = invokeApi(config, systemPrompt, userMessage);
+        if (first.success || config.backup == null) {
+            return first;
+        }
+        RamblerByokError.Kind kind = RamblerByokError.classify(first);
+        if (kind != RamblerByokError.Kind.RATE_LIMIT
+                && kind != RamblerByokError.Kind.SERVER
+                && kind != RamblerByokError.Kind.TIMEOUT
+                && kind != RamblerByokError.Kind.OFFLINE) {
+            return first;
+        }
+        CallResult second = invokeApi(config.backup, systemPrompt, userMessage);
+        RamblerLog.i(TAG, "backup service: main=" + kind + " backupOk=" + second.success);
+        if (!second.success) {
+            return first;
+        }
+        second.viaBackup = true;
+        return second;
     }
 
     private static CallResult invokeApi(Config config, String systemPrompt, String userMessage) {

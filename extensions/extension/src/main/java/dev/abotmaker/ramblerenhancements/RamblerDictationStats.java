@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Log;
 
 import org.json.JSONObject;
 
@@ -289,6 +288,7 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onVoiceStart stats hook failed", throwable);
         }
+        RamblerLog.i("Dictation", "start");
         RamblerLearnedFixesTracker.onVoiceStart();
         RamblerPauseResumeRuntime.onListeningStarted();
         RamblerPostDictationByok.onNewDictationStarted();
@@ -316,6 +316,9 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onListeningStop stats hook failed", throwable);
         }
+        if (shouldPlayStopCue) {
+            RamblerLog.i("Dictation", "listening stopped");
+        }
         if (shouldPlayStopCue && !RamblerPauseResumeRuntime.isPausingSegment()) {
             RamblerDictationHaptics.playListeningCue(false);
         }
@@ -341,6 +344,7 @@ public final class RamblerDictationStats {
                     pendingAutoRetry = false;
                 }
             }
+            RamblerLog.i("Dictation", "abort");
             delayedScheduler.cancelAll();
             RamblerDictationSounds.cancelPendingDelayedCue();
             RamblerWaveformRuntime.onVoiceAbort();
@@ -378,6 +382,7 @@ public final class RamblerDictationStats {
         synchronized (STATS_LOCK) {
             pendingAutoRetry = true;
         }
+        RamblerLog.w("Dictation", "error: waiting for auto retry");
         delayedScheduler.cancelAll();
     }
 
@@ -404,6 +409,7 @@ public final class RamblerDictationStats {
                 voiceErrorInactive = false;
             }
             if (shouldPlayErrorCue) {
+                RamblerLog.w("Dictation", "session ended with an error");
                 delayedScheduler.cancelAll();
                 RamblerDictationSounds.cancelPendingDelayedCue();
             }
@@ -461,6 +467,7 @@ public final class RamblerDictationStats {
                     }
                 }
                 if (fireNoText) {
+                    RamblerLog.w("Dictation", "session ended with no text");
                     RamblerDictationHaptics.playErrorCue();
                 }
             }, NO_TEXT_FALLBACK_DELAY_MS);
@@ -763,7 +770,7 @@ public final class RamblerDictationStats {
 
     private static void logWarningSafely(String message, Throwable throwable) {
         try {
-            Log.w(TAG, message, throwable);
+            RamblerLog.w(TAG, message, throwable);
         } catch (Throwable ignored) {
             // Never propagate stats logging errors into Gboard.
         }

@@ -928,6 +928,32 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
+    public void historySkipsPasswordAndIncognitoFields() {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        RamblerEnhancementsSettings.writeHistoryEnabled(context, true);
+        int before = RamblerTextPipeline.readHistory(context).size();
+
+        android.view.inputmethod.EditorInfo password = new android.view.inputmethod.EditorInfo();
+        password.packageName = "com.example.bank";
+        password.inputType = android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        RamblerTextPipeline.processCommitText(new FakePcn(password), "hunter two");
+
+        android.view.inputmethod.EditorInfo incognito = new android.view.inputmethod.EditorInfo();
+        incognito.packageName = "com.android.chrome";
+        incognito.imeOptions =
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        RamblerTextPipeline.processCommitText(new FakePcn(incognito), "private search");
+        assertEquals(before, RamblerTextPipeline.readHistory(context).size());
+
+        android.view.inputmethod.EditorInfo chat = new android.view.inputmethod.EditorInfo();
+        chat.packageName = "com.whatsapp";
+        RamblerTextPipeline.processCommitText(new FakePcn(chat), "see you soon");
+        assertEquals(before + 1, RamblerTextPipeline.readHistory(context).size());
+    }
+
+    @Test
     public void handsFreeVoiceSendSearchSnippetsFindReplaceStripPeriodAndHistoryWork() {
         Context context = RuntimeEnvironment.getApplication();
         SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
@@ -1301,16 +1327,16 @@ public final class RamblerEnhancementsTest {
 
         assertEquals("Rambler Enhancements",
                 RamblerEnhancementsActivity.titleForSection(null));
-        assertEquals("Instructions & app rules",
+        assertEquals("Writing style by app",
                 RamblerEnhancementsActivity.titleForSection(
                         RamblerEnhancementsActivity.SECTION_CUSTOM_INSTRUCTIONS));
-        assertEquals("Dictation & reliability",
+        assertEquals("Dictation",
                 RamblerEnhancementsActivity.titleForSection(
                         RamblerEnhancementsActivity.SECTION_BEHAVIOR));
         assertEquals("Voice dictionary & contacts",
                 RamblerEnhancementsActivity.titleForSection(
                         RamblerEnhancementsActivity.SECTION_CONTACTS));
-        assertEquals("Dictation stats & history",
+        assertEquals("Stats and history",
                 RamblerEnhancementsActivity.titleForSection(
                         RamblerEnhancementsActivity.SECTION_HISTORY));
         assertEquals(RamblerEnhancementsActivity.SECTION_HISTORY_LIST,
@@ -3309,7 +3335,7 @@ public final class RamblerEnhancementsTest {
         assertTrue(previewBefore == content.findViewWithTag("waveform_live_preview"));
         assertEquals(HexDotScopeSimulation.Stage.PROCESSING, previewBefore.getPreviewStage());
 
-        findViewWithText(segmentBar, "Commit").performClick();
+        findViewWithText(segmentBar, "Done").performClick();
         assertTrue(previewBefore == content.findViewWithTag("waveform_live_preview"));
         assertEquals(HexDotScopeSimulation.Stage.DONE, previewBefore.getPreviewStage());
 
@@ -3377,7 +3403,7 @@ public final class RamblerEnhancementsTest {
         searchInput.setText("spacebar");
         assertEquals(android.view.View.GONE, hubBody.getVisibility());
         assertEquals(android.view.View.VISIBLE, searchResults.getVisibility());
-        assertTrue(findViewWithText(searchResults, "Spacebar trigger mode") != null);
+        assertTrue(findViewWithText(searchResults, "Space bar mode") != null);
 
         // Clearing search returns cleanly to Hub body
         searchInput.setText("");
@@ -3487,7 +3513,7 @@ public final class RamblerEnhancementsTest {
         ctrl.pause().stop().destroy();
     }
 
-    private static void setAllFeatureFlagsForUiTest(boolean enabled) {
+    static void setAllFeatureFlagsForUiTest(boolean enabled) {
         RamblerDynamicConfig.FEATURE_WAVEFORM = enabled;
         RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS = enabled;
         RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY = enabled;
@@ -3872,7 +3898,17 @@ public final class RamblerEnhancementsTest {
         assertEquals(RamblerEnhancementsActivity.HUB_SUBTITLE, subtitleView.getText().toString());
 
         android.widget.LinearLayout content = hub.getContentContainerForTesting();
-        assertTrue(findViewWithText(content, "Community & support") != null);
+        android.view.ViewGroup hubBody = content.findViewWithTag("hub_body_container");
+        assertEquals("Stats stay at the top of the main screen",
+                "hub_stats_card", hubBody.getChildAt(0).getTag());
+        android.view.ViewGroup statsCard = (android.view.ViewGroup) hubBody.getChildAt(0);
+        android.view.View historyRow = statsCard.getChildAt(statsCard.getChildCount() - 1);
+        assertEquals("stats_card_history_row", historyRow.getTag());
+        historyRow.performClick();
+        assertEquals(RamblerEnhancementsActivity.SECTION_HISTORY_LIST,
+                Shadows.shadowOf(hub).getNextStartedActivity()
+                        .getStringExtra(RamblerEnhancementsActivity.EXTRA_SECTION));
+        assertTrue(findViewWithText(content, "Help") != null);
         android.view.View githubRow = content.findViewWithTag("hub_github_issues_row");
         android.view.View xRow = content.findViewWithTag("hub_x_follow_row");
         assertTrue(githubRow != null && xRow != null);

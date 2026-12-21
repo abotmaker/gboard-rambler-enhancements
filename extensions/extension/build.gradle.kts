@@ -166,6 +166,11 @@ android {
 
     defaultConfig {
         minSdk = 26
+        buildConfigField("String", "PATCH_VERSION", "\"${project.version}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     sourceSets.named("main") {

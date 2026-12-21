@@ -6,7 +6,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.inputmethod.EditorInfo;
 
 import org.json.JSONArray;
@@ -1022,7 +1021,7 @@ public final class RamblerCustomInstructionRules {
 
     private static void logInfoSafely(String message) {
         try {
-            Log.i(TAG, message);
+            RamblerLog.i(TAG, message);
         } catch (Throwable ignored) {
             // Never propagate logging errors into Gboard.
         }
@@ -1030,7 +1029,7 @@ public final class RamblerCustomInstructionRules {
 
     private static void logWarningSafely(String message, Throwable throwable) {
         try {
-            Log.w(TAG, message, throwable);
+            RamblerLog.w(TAG, message, throwable);
         } catch (Throwable ignored) {
             // Never propagate logging errors into Gboard.
         }

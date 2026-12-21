@@ -23,6 +23,9 @@ public final class RamblerDynamicConfig {
     public static boolean FEATURE_WRITING_TOOLS = false;
     public static boolean FEATURE_PAUSE_RESUME = false;
 
+    // Patch targets that could not be fingerprinted and fell back to defaults or stayed off
+    public static String DEFAULTED_BINDINGS = "";
+
     // Flag class (oki in Gboard 18.5.4, adfs in 18.8.0, omn in 18.8.3)
     public static String FLAG_NAME_FIELD = "a";
     public static String FLAG_RECOMPUTE_METHOD = "x";
