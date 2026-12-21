@@ -1019,6 +1019,38 @@ public class RamblerPostDictationAndGesturesTest {
             RamblerWidgetThemeHelper.ToolbarChipPalette drawnPal =
                     RamblerWidgetThemeHelper.resolveToolbarChipColors(customDrawHeader);
             assertEquals(0xFF1A1E24, drawnPal.barBg);
+
+            // 3. Gboard res/upu.xml sibling .keyboard-background behind transparent header hierarchy.
+            FrameLayout baseArea = new FrameLayout(themedContext);
+            baseArea.setTag(".keyboard-base-area.keyboard-outline");
+            android.view.View keyboardBg = new android.view.View(themedContext);
+            keyboardBg.setBackground(new android.graphics.drawable.ColorDrawable(0xFF121212));
+            baseArea.addView(keyboardBg, new FrameLayout.LayoutParams(400, 350));
+
+            android.widget.LinearLayout holder = new android.widget.LinearLayout(themedContext);
+            holder.setOrientation(android.widget.LinearLayout.VERTICAL);
+            FrameLayout headerHolder = new FrameLayout(themedContext);
+            FrameLayout transparentHeader = new FrameLayout(themedContext);
+            headerHolder.addView(transparentHeader, new FrameLayout.LayoutParams(400, 50));
+            holder.addView(headerHolder, new android.widget.LinearLayout.LayoutParams(400, 50));
+            FrameLayout bodyHolder = new FrameLayout(themedContext);
+            holder.addView(bodyHolder, new android.widget.LinearLayout.LayoutParams(400, 300));
+            baseArea.addView(holder, new FrameLayout.LayoutParams(400, 350));
+
+            activity.setContentView(baseArea);
+            baseArea.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(350, exact));
+            baseArea.layout(0, 0, 400, 350);
+
+            RamblerWidgetThemeHelper.ToolbarChipPalette siblingPal =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(transparentHeader);
+            assertEquals(0xFF121212, siblingPal.barBg);
+            assertTrue("Expected composited chip channel near " + expectedR + ", got "
+                    + android.graphics.Color.red(siblingPal.chipBg),
+                    Math.abs(android.graphics.Color.red(siblingPal.chipBg) - expectedR) <= 1);
+            assertTrue("Expected neutral grey chip, got #" + Integer.toHexString(siblingPal.chipBg),
+                    android.graphics.Color.red(siblingPal.chipBg) == android.graphics.Color.green(siblingPal.chipBg)
+                            && android.graphics.Color.green(siblingPal.chipBg) == android.graphics.Color.blue(siblingPal.chipBg));
         } finally {
             RamblerWidgetThemeHelper.clearForTesting();
             RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
