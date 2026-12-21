@@ -16,6 +16,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -41,8 +42,19 @@ final class RamblerPostDictationUndoChip {
     private static final long SHOW_ANIM_MS = 140L;
     private static final long HIDE_ANIM_MS = 120L;
     private static final String CHIP_TAG = "rambler_post_ai_undo_chip";
+    private static final String INNER_CAPSULE_TAG = "rambler_post_ai_undo_capsule";
     private static final String WIDGET_SOFT_KEYBOARD_VIEW_CLASS =
             "com.google.android.libraries.inputmethod.companionwidget.widget.WidgetSoftKeyboardView";
+
+    private static final class StackedHost {
+        final LinearLayout holder;
+        final int insertIndex;
+
+        StackedHost(LinearLayout holder, int insertIndex) {
+            this.holder = holder;
+            this.insertIndex = insertIndex;
+        }
+    }
 
     interface ToggleAction {
         /**
@@ -356,6 +368,33 @@ final class RamblerPostDictationUndoChip {
         }
     }
 
+    private static StackedHost findKeyboardHolderHost(View toolbarHeader) {
+        if (toolbarHeader == null) {
+            return null;
+        }
+        StackedHost fallback = null;
+        View directChild = toolbarHeader;
+        ViewParent parent = toolbarHeader.getParent();
+        int depth = 0;
+        while (parent instanceof View p && depth < 6) {
+            if (p instanceof LinearLayout ll
+                    && ll.getOrientation() == LinearLayout.VERTICAL
+                    && ll.getId() != android.R.id.content) {
+                int idx = Math.max(0, ll.indexOfChild(directChild));
+                if (ll.getClass().getName().endsWith(".KeyboardHolder")) {
+                    return new StackedHost(ll, idx);
+                }
+                if (fallback == null && ll.getChildCount() >= 2) {
+                    fallback = new StackedHost(ll, idx);
+                }
+            }
+            directChild = p;
+            parent = p.getParent();
+            depth++;
+        }
+        return fallback;
+    }
+
     private static void showActionBarOnMain(
             Context context,
             List<ChipItem> chips,
@@ -366,15 +405,27 @@ final class RamblerPostDictationUndoChip {
             ActionCallback callback,
             Runnable onDismiss) {
         View toolbarHeader = resolveToolbarHeaderView();
-        FrameLayout host = findOverlayFrame(toolbarHeader);
-        if (host == null || toolbarHeader == null) {
+        if (toolbarHeader == null) {
             return;
         }
 
-        final Context uiCtx = host.getContext() != null ? host.getContext() : context;
+        final Context uiCtx = toolbarHeader.getContext() != null ? toolbarHeader.getContext() : context;
         final float density = safeDensity(uiCtx);
         final RamblerWidgetThemeHelper.ToolbarChipPalette pal =
                 RamblerWidgetThemeHelper.resolveToolbarChipColors(toolbarHeader);
+
+        StackedHost stacked = findKeyboardHolderHost(toolbarHeader);
+        if (stacked != null) {
+            showStackedAboveToolbar(
+                    uiCtx, density, pal, toolbarHeader, stacked,
+                    chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss);
+            return;
+        }
+
+        FrameLayout host = findOverlayFrame(toolbarHeader);
+        if (host == null) {
+            return;
+        }
 
         FrameLayout.LayoutParams trayLp = computeTrayLayoutParams(host, toolbarHeader, density);
 
@@ -405,22 +456,7 @@ final class RamblerPostDictationUndoChip {
         if (!reusing) {
             tray.setAlpha(0f);
             host.addView(tray, trayLp);
-            tray.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override
-                public void onViewAttachedToWindow(View v) {
-                }
-
-                @Override
-                public void onViewDetachedFromWindow(View v) {
-                    if (activeChipRef != null && activeChipRef.get() == v) {
-                        cancelTimer();
-                        clearTrackedHeaderListeners();
-                        activeChipRef = null;
-                        activeHostRef = null;
-                        activeBusyId = null;
-                    }
-                }
-            });
+            attachDetachCleanupListener(tray);
             activeHostRef = new WeakReference<ViewGroup>(host);
             activeChipRef = new WeakReference<View>(tray);
 
@@ -430,7 +466,7 @@ final class RamblerPostDictationUndoChip {
                     .start();
         }
 
-        trackToolbarHeader(toolbarHeader, host, tray, density);
+        trackToolbarHeader(toolbarHeader, host, tray, density, false);
 
         if (busyId != null) {
             cancelTimer();
@@ -439,8 +475,115 @@ final class RamblerPostDictationUndoChip {
         }
     }
 
+    private static void showStackedAboveToolbar(
+            Context uiCtx,
+            float density,
+            RamblerWidgetThemeHelper.ToolbarChipPalette pal,
+            View toolbarHeader,
+            StackedHost stacked,
+            List<ChipItem> chips,
+            String activeId,
+            String busyId,
+            boolean showOriginal,
+            String autoResumeLabel,
+            ActionCallback callback,
+            Runnable onDismiss) {
+        final int capsuleH = Math.round(42f * density);
+        LinearLayout wrapper = null;
+        LinearLayout capsule = null;
+        View existingChip = activeChipRef != null ? activeChipRef.get() : null;
+        ViewGroup existingHost = activeHostRef != null ? activeHostRef.get() : null;
+        boolean reusing = false;
+        if (existingChip instanceof LinearLayout
+                && existingHost == stacked.holder
+                && existingChip.isAttachedToWindow()) {
+            View inner = existingChip.findViewWithTag(INNER_CAPSULE_TAG);
+            if (inner instanceof LinearLayout innerLl) {
+                wrapper = (LinearLayout) existingChip;
+                capsule = innerLl;
+                wrapper.animate().cancel();
+                wrapper.setAlpha(1f);
+                reusing = true;
+            }
+        }
+        if (!reusing) {
+            dismissOnMain(false, false);
+            View stale = stacked.holder.findViewWithTag(CHIP_TAG);
+            if (stale != null) {
+                stacked.holder.removeView(stale);
+            }
+            wrapper = new LinearLayout(uiCtx);
+            wrapper.setTag(CHIP_TAG);
+            wrapper.setOrientation(LinearLayout.HORIZONTAL);
+            wrapper.setGravity(Gravity.CENTER_VERTICAL);
+            wrapper.setPadding(
+                    Math.round(8f * density),
+                    Math.round(6f * density),
+                    Math.round(8f * density),
+                    Math.round(2f * density));
+            wrapper.setClickable(true);
+            wrapper.setFocusable(false);
+
+            capsule = new LinearLayout(uiCtx);
+            capsule.setTag(INNER_CAPSULE_TAG);
+            capsule.setOrientation(LinearLayout.HORIZONTAL);
+            capsule.setGravity(Gravity.CENTER_VERTICAL);
+            capsule.setPadding(Math.round(4f * density), 0, Math.round(8f * density), 0);
+            capsule.setElevation(0f);
+            wrapper.addView(capsule, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, capsuleH));
+        }
+
+        applyTrayBackground(capsule, pal.barBg, capsuleH);
+        populateTray(
+                capsule, uiCtx, density, pal,
+                chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss);
+
+        if (!reusing) {
+            wrapper.setAlpha(0f);
+            int idx = Math.max(0, Math.min(stacked.insertIndex, stacked.holder.getChildCount()));
+            stacked.holder.addView(wrapper, idx, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            attachDetachCleanupListener(wrapper);
+            activeHostRef = new WeakReference<ViewGroup>(stacked.holder);
+            activeChipRef = new WeakReference<View>(wrapper);
+
+            wrapper.animate()
+                    .alpha(1f)
+                    .setDuration(SHOW_ANIM_MS)
+                    .start();
+        }
+
+        trackToolbarHeader(toolbarHeader, stacked.holder, wrapper, density, true);
+
+        if (busyId != null) {
+            cancelTimer();
+        } else {
+            scheduleAutoDismiss();
+        }
+    }
+
+    private static void attachDetachCleanupListener(View rootTray) {
+        rootTray.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                if (activeChipRef != null && activeChipRef.get() == v) {
+                    cancelTimer();
+                    clearTrackedHeaderListeners();
+                    activeChipRef = null;
+                    activeHostRef = null;
+                    activeBusyId = null;
+                }
+            }
+        });
+    }
+
     private static void trackToolbarHeader(
-            View toolbarHeader, FrameLayout host, LinearLayout tray, float density) {
+            View toolbarHeader, ViewGroup host, LinearLayout tray, float density, boolean isStacked) {
         clearTrackedHeaderListeners();
         View.OnLayoutChangeListener layoutListener = new View.OnLayoutChangeListener() {
             @Override
@@ -459,7 +602,10 @@ final class RamblerPostDictationUndoChip {
                     dismissOnMain(false, true);
                     return;
                 }
-                FrameLayout.LayoutParams updated = computeTrayLayoutParams(host, v, density);
+                if (isStacked || !(host instanceof FrameLayout frameHost)) {
+                    return;
+                }
+                FrameLayout.LayoutParams updated = computeTrayLayoutParams(frameHost, v, density);
                 ViewGroup.LayoutParams cur = tray.getLayoutParams();
                 if (!(cur instanceof FrameLayout.LayoutParams curLp)
                         || curLp.leftMargin != updated.leftMargin

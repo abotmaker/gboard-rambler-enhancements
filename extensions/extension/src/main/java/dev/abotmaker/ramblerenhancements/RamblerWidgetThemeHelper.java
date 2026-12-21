@@ -8,6 +8,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.os.Build;
 import android.util.Log;
@@ -207,6 +208,9 @@ public final class RamblerWidgetThemeHelper {
                 return extractSolidColor(wrapped);
             }
         }
+        if (drawable instanceof RippleDrawable rd && rd.getNumberOfLayers() > 0) {
+            return extractSolidColor(rd.getDrawable(0));
+        }
         if (drawable instanceof ColorDrawable) {
             return Integer.valueOf(((ColorDrawable) drawable).getColor());
         }
@@ -384,14 +388,21 @@ public final class RamblerWidgetThemeHelper {
         }
 
         Integer chipBg = null;
-        if (inflater != null) {
+        if (headerView != null) {
+            float density = context != null && context.getResources() != null
+                    && context.getResources().getDisplayMetrics() != null
+                    ? Math.max(1f, context.getResources().getDisplayMetrics().density)
+                    : 1f;
+            chipBg = inspectNativeChipBackground(headerView, 0, chipFg, barBg, density);
+        }
+        if (chipBg == null && inflater != null) {
             ColorStateList bgCsl = queryInflaterColorStateList(
                     inflater, ".bg-chip-item-suggestion", true);
             Integer[] candidates = new Integer[] {
                     colorForState(bgCsl, enabledState),
                     queryInflaterColor(inflater, ".bg-chip-item-suggestion:enabled", true),
-                    queryInflaterColor(inflater, ".keytop", true),
-                    queryInflaterColor(inflater, ".keytop.dark", true)
+                    queryInflaterColor(inflater, ".keytop.dark", true),
+                    queryInflaterColor(inflater, ".keytop", true)
             };
             for (Integer candidate : candidates) {
                 if (candidate != null && isValidToolbarChipBg(candidate.intValue(), chipFg, barBg)) {
@@ -414,7 +425,7 @@ public final class RamblerWidgetThemeHelper {
             }
         }
         if (chipBg == null) {
-            chipBg = Integer.valueOf(darkTheme ? 0xFF2B2C2F : 0xFFE4E7EC);
+            chipBg = Integer.valueOf(darkTheme ? 0xFF242528 : 0xFFE4E7EC);
         }
 
         Integer selBg = null;
@@ -422,14 +433,18 @@ public final class RamblerWidgetThemeHelper {
         if (inflater != null) {
             ColorStateList bgCsl = queryInflaterColorStateList(
                     inflater, ".bg-chip-item-suggestion", true);
-            selBg = colorForState(bgCsl, selectedState);
+            if (bgCsl != null && bgCsl.isStateful()) {
+                selBg = colorForState(bgCsl, selectedState);
+            }
             if (selBg == null || Color.alpha(selBg.intValue()) < 180
                     || opaque(selBg.intValue()) == chipBg.intValue()) {
                 selBg = queryInflaterColor(inflater, ".bg-chip-item-suggestion:selected", true);
             }
             ColorStateList fgCsl = queryInflaterColorStateList(
                     inflater, ".chip-item-suggestion-text", false);
-            selFg = colorForState(fgCsl, selectedState);
+            if (fgCsl != null && fgCsl.isStateful()) {
+                selFg = colorForState(fgCsl, selectedState);
+            }
             if (selFg == null || Color.alpha(selFg.intValue()) < 128) {
                 selFg = queryInflaterColor(inflater, ".chip-item-suggestion-text:selected", false);
             }
@@ -466,6 +481,46 @@ public final class RamblerWidgetThemeHelper {
         int rippleColor = (chipFg & 0x00FFFFFF) | 0x26000000;
         return new ToolbarChipPalette(
                 barBg, chipBg.intValue(), chipFg, finalSelBg, finalSelFg, rippleColor, darkTheme);
+    }
+
+    private static Integer inspectNativeChipBackground(
+            View view, int depth, int fg, int barBg, float density) {
+        if (view == null || depth > 6 || !view.isShown()) {
+            return null;
+        }
+        Object tag = view.getTag();
+        if (".background-icon.for-mic".equals(tag) || "rambler_post_ai_undo_chip".equals(tag)) {
+            return null;
+        }
+        int minSize = Math.round(24f * density);
+        int maxH = Math.round(44f * density);
+        int h = view.getHeight();
+        int w = view.getWidth();
+        if (h >= minSize && h <= maxH && w >= minSize) {
+            ColorStateList tint = view.getBackgroundTintList();
+            if (tint != null) {
+                int tintColor = tint.getColorForState(
+                        new int[] {android.R.attr.state_enabled}, tint.getDefaultColor());
+                if (isValidToolbarChipBg(tintColor, fg, barBg)) {
+                    return Integer.valueOf(opaque(tintColor));
+                }
+            }
+            Integer solid = extractSolidColor(view.getBackground());
+            if (solid != null && isValidToolbarChipBg(solid.intValue(), fg, barBg)) {
+                return Integer.valueOf(opaque(solid.intValue()));
+            }
+        }
+        if (view instanceof ViewGroup group) {
+            int count = group.getChildCount();
+            for (int i = 0; i < count; i++) {
+                Integer found = inspectNativeChipBackground(
+                        group.getChildAt(i), depth + 1, fg, barBg, density);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static boolean isValidToolbarChipBg(int color, int fg, int barBg) {

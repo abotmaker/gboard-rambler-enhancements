@@ -658,32 +658,119 @@ public class RamblerPostDictationAndGesturesTest {
                 }
             };
 
+            // 1. Stacked KeyboardHolder path (primary): inserts temporary row above headerHolder
+            //    without hiding Undo/Screenshot chips, and matches live rendered chip color.
+            android.widget.LinearLayout holder = new android.widget.LinearLayout(themedContext);
+            holder.setOrientation(android.widget.LinearLayout.VERTICAL);
+            activity.setContentView(holder);
+
+            FrameLayout headerHolder = new FrameLayout(themedContext);
+            FrameLayout header = new FrameLayout(themedContext);
+            headerHolder.addView(header, new FrameLayout.LayoutParams(400, 50));
+            holder.addView(headerHolder, new android.widget.LinearLayout.LayoutParams(400, 50));
+
+            android.view.View liveUndoChip = new android.view.View(themedContext);
+            android.graphics.drawable.GradientDrawable liveChipBg =
+                    new android.graphics.drawable.GradientDrawable();
+            liveChipBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            liveChipBg.setColor(0xFF232427);
+            liveUndoChip.setBackground(liveChipBg);
+            header.addView(liveUndoChip, new FrameLayout.LayoutParams(80, 34));
+
+            FrameLayout bodyHolder = new FrameLayout(themedContext);
+            FrameLayout body = new FrameLayout(themedContext);
+            bodyHolder.addView(body, new FrameLayout.LayoutParams(400, 300));
+            holder.addView(bodyHolder, new android.widget.LinearLayout.LayoutParams(400, 300));
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(350, exact));
+            holder.layout(0, 0, 400, 350);
+
+            // Simulate Spacebar dictation reporting the tall QWERTY body view.
+            RamblerPostDictationUndoChip.rememberKeyboardView(body);
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Arrays.asList(
+                            new RamblerPostDictationUndoChip.ChipItem("tr_french", "French"),
+                            new RamblerPostDictationUndoChip.ChipItem("cp_genz", "genz"),
+                            new RamblerPostDictationUndoChip.ChipItem("builtin_grammar", "Fix grammar")),
+                    "cp_genz",
+                    null,
+                    true,
+                    null,
+                    id -> {
+                    },
+                    null);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            assertEquals(3, holder.getChildCount());
+            android.widget.LinearLayout stackedWrapper =
+                    (android.widget.LinearLayout) holder.getChildAt(0);
+            assertEquals("rambler_post_ai_undo_chip", stackedWrapper.getTag());
+            org.junit.Assert.assertSame(headerHolder, holder.getChildAt(1));
+            assertEquals(android.view.View.VISIBLE, headerHolder.getVisibility());
+
+            android.widget.LinearLayout capsule =
+                    stackedWrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            assertNotNull(capsule);
+            android.graphics.drawable.GradientDrawable capsuleBg =
+                    (android.graphics.drawable.GradientDrawable) capsule.getBackground();
+            assertEquals(0xFF121212, capsuleBg.getColor().getDefaultColor());
+
+            android.widget.HorizontalScrollView stackedScroll =
+                    (android.widget.HorizontalScrollView) capsule.getChildAt(1);
+            android.widget.LinearLayout stackedRow =
+                    (android.widget.LinearLayout) stackedScroll.getChildAt(0);
+            assertEquals(4, stackedRow.getChildCount());
+            android.widget.TextView sOrig = (android.widget.TextView) stackedRow.getChildAt(0);
+            android.widget.TextView sFr = (android.widget.TextView) stackedRow.getChildAt(1);
+            android.widget.TextView sGenz = (android.widget.TextView) stackedRow.getChildAt(2);
+            android.widget.TextView sGrammar = (android.widget.TextView) stackedRow.getChildAt(3);
+
+            assertEquals(0xFF232427, rippleFillColor(sFr));
+            assertEquals(0xFFE3E3E3, sFr.getCurrentTextColor());
+            assertEquals(0xFFD2E3FC, rippleFillColor(sGenz));
+            assertEquals(0xFF181B22, sGenz.getCurrentTextColor());
+
+            for (android.widget.TextView tv : Arrays.asList(sOrig, sFr, sGenz, sGrammar)) {
+                String txt = tv.getText().toString();
+                assertFalse("Unexpected tick/arrow symbol in chip: " + txt,
+                        txt.contains("\u2713") || txt.contains("\u2192")
+                                || txt.contains("\u21BA") || txt.contains("\u21BB"));
+            }
+
+            RamblerPostDictationUndoChip.dismiss();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            assertEquals(2, holder.getChildCount());
+            org.junit.Assert.assertSame(headerHolder, holder.getChildAt(0));
+
+            // 2. Overlay fallback path (no vertical LinearLayout wrapping header).
+            RamblerPostDictationUndoChip.clearForTesting();
             FrameLayout root = new FrameLayout(themedContext);
             activity.setContentView(root);
-            FrameLayout header = new FrameLayout(themedContext);
-            FrameLayout.LayoutParams headerLp = new FrameLayout.LayoutParams(400, 50);
-            headerLp.topMargin = 200;
-            root.addView(header, headerLp);
+            FrameLayout ovHeader = new FrameLayout(themedContext);
+            FrameLayout.LayoutParams ovHeaderLp = new FrameLayout.LayoutParams(400, 50);
+            ovHeaderLp.topMargin = 200;
+            root.addView(ovHeader, ovHeaderLp);
 
             android.view.View leftEdge = new android.view.View(themedContext);
-            header.addView(leftEdge, new FrameLayout.LayoutParams(48, 50));
+            ovHeader.addView(leftEdge, new FrameLayout.LayoutParams(48, 50));
             android.view.View rightEdge = new android.view.View(themedContext);
             FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(48, 50);
             rightLp.leftMargin = 352;
-            header.addView(rightEdge, rightLp);
+            ovHeader.addView(rightEdge, rightLp);
 
-            FrameLayout body = new FrameLayout(themedContext);
-            FrameLayout.LayoutParams bodyLp = new FrameLayout.LayoutParams(400, 300);
-            bodyLp.topMargin = 250;
-            root.addView(body, bodyLp);
+            FrameLayout ovBody = new FrameLayout(themedContext);
+            FrameLayout.LayoutParams ovBodyLp = new FrameLayout.LayoutParams(400, 300);
+            ovBodyLp.topMargin = 250;
+            root.addView(ovBody, ovBodyLp);
 
-            int exact = android.view.View.MeasureSpec.EXACTLY;
             root.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
                     android.view.View.MeasureSpec.makeMeasureSpec(600, exact));
             root.layout(0, 0, 400, 600);
 
-            // Simulate Spacebar dictation reporting the tall QWERTY body view.
-            RamblerPostDictationUndoChip.rememberKeyboardView(body);
+            RamblerPostDictationUndoChip.rememberKeyboardView(ovBody);
             RamblerPostDictationUndoChip.showActionBar(
                     themedContext,
                     Arrays.asList(
@@ -717,23 +804,10 @@ public class RamblerPostDictationAndGesturesTest {
                     (android.widget.HorizontalScrollView) tray.getChildAt(1);
             android.widget.LinearLayout row = (android.widget.LinearLayout) scroll.getChildAt(0);
             assertEquals(4, row.getChildCount());
-
-            android.widget.TextView origChip = (android.widget.TextView) row.getChildAt(0);
-            android.widget.TextView frChip = (android.widget.TextView) row.getChildAt(1);
-            android.widget.TextView genzChip = (android.widget.TextView) row.getChildAt(2);
-            android.widget.TextView grammarChip = (android.widget.TextView) row.getChildAt(3);
-
-            assertEquals(0xFF2B2C2F, rippleFillColor(frChip));
-            assertEquals(0xFFE3E3E3, frChip.getCurrentTextColor());
-            assertEquals(0xFFD2E3FC, rippleFillColor(genzChip));
-            assertEquals(0xFF181B22, genzChip.getCurrentTextColor());
-
-            for (android.widget.TextView tv : Arrays.asList(origChip, frChip, genzChip, grammarChip)) {
-                String txt = tv.getText().toString();
-                assertFalse("Unexpected tick/arrow symbol in chip: " + txt,
-                        txt.contains("\u2713") || txt.contains("\u2192")
-                                || txt.contains("\u21BA") || txt.contains("\u21BB"));
-            }
+            assertEquals(0xFF2B2C2F, rippleFillColor(row.getChildAt(1)));
+            assertEquals(0xFFE3E3E3, ((android.widget.TextView) row.getChildAt(1)).getCurrentTextColor());
+            assertEquals(0xFFD2E3FC, rippleFillColor(row.getChildAt(2)));
+            assertEquals(0xFF181B22, ((android.widget.TextView) row.getChildAt(2)).getCurrentTextColor());
         } finally {
             RamblerPostDictationUndoChip.clearForTesting();
             RamblerWidgetThemeHelper.clearForTesting();
