@@ -160,7 +160,7 @@ public class RamblerAdvancedFoldTest {
         String[] oldNames = {
                 "voice snippet", "send suffix", "search suffix", "auto-search", "auto-sync contact",
                 "auto-learn", "waveform presets", "find & replace", "smart hybrid", "strict word guard",
-                "survive rotation", "max duration", "export", "sandbox",
+                "survive rotation", "max duration", "export", "sandbox", "report a problem",
                 "\u0441\u043d\u0438\u043f\u043f\u0435\u0442", "\u0441\u043d\u0456\u043f\u0435\u0442"};
         boolean[] saved = {
                 RamblerDynamicConfig.FEATURE_WAVEFORM,

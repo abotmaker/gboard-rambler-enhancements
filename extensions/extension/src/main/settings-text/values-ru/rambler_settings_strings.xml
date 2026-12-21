@@ -1100,8 +1100,8 @@
     <string name="rambler_pd_chips_custom_hint">Опишите правку…</string>
     <string name="rambler_pd_chips_custom_back_cd">Назад к быстрым действиям</string>
     <string name="rambler_pd_chips_custom_send_cd">Применить промпт</string>
-    <string name="rambler_report_title">Сообщить о проблеме</string>
-    <string name="rambler_report_summary">Отправить настройки и события. Ваш текст не включается.</string>
+    <string name="rambler_report_title">Что-то не работает?</string>
+    <string name="rambler_report_summary">Отправьте отчёт, чтобы получить помощь. Вашего текста в нём нет.</string>
     <string name="rambler_report_badge">Отчёт</string>
     <string name="rambler_report_notice">Ничего не отправляется без вашего выбора. Отчёт содержит модель телефона, настройки, количество сохранённых элементов и названия приложений, где использовалась клавиатура. Набранный и продиктованный текст, промпты, правила и API-ключ не включаются.</string>
     <string name="rambler_report_share">Поделиться</string>

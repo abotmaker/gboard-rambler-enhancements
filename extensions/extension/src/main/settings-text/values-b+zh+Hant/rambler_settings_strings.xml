@@ -35,8 +35,8 @@
     <string name="rambler_pd_chips_custom_hint">描述你要的修改…</string>
     <string name="rambler_pd_chips_custom_back_cd">返回快捷動作</string>
     <string name="rambler_pd_chips_custom_send_cd">套用自訂提示</string>
-    <string name="rambler_report_title">回報問題</string>
-    <string name="rambler_report_summary">分享設定與近期事件，絕不包含您的文字。</string>
+    <string name="rambler_report_title">遇到問題嗎？</string>
+    <string name="rambler_report_summary">傳送報告以取得協助，絕不包含您的文字。</string>
     <string name="rambler_report_badge">回報</string>
     <string name="rambler_report_notice">在您選擇之前不會傳送任何內容。此報告包含手機型號、設定、已儲存項目的數量，以及使用過鍵盤的應用程式名稱。不包含您輸入或聽寫的文字、提示詞、規則或 API 金鑰。</string>
     <string name="rambler_report_share">分享</string>

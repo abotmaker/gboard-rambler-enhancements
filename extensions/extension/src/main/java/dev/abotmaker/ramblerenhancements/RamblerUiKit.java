@@ -51,6 +51,7 @@ final class RamblerUiKit {
         WAVEFORM,
         INSTRUCTIONS,
         AI_REWRITE,
+        AI_ACTIONS,
         LLM_API,
         BEHAVIOR,
         PRODUCTIVITY,
@@ -66,7 +67,8 @@ final class RamblerUiKit {
         EXPAND_UP,
         GITHUB,
         X_SOCIAL,
-        LANGUAGE
+        LANGUAGE,
+        HELP
     }
 
     interface IntSelectionConsumer {
@@ -1141,6 +1143,10 @@ final class RamblerUiKit {
             fillPaint.setColor(color);
         }
 
+        IconType getIconType() {
+            return iconType;
+        }
+
         void setIconColor(int nextColor) {
             this.color = nextColor;
             paint.setColor(nextColor);
@@ -1217,6 +1223,41 @@ final class RamblerUiKit {
                     path.quadTo(cx2, cy2, cx2, cy2 + r2);
                     path.quadTo(cx2, cy2, cx2 - r2, cy2);
                     path.quadTo(cx2, cy2, cx2, cy2 - r2);
+                    path.close();
+                    canvas.drawPath(path, fillPaint);
+                    break;
+                }
+                case AI_ACTIONS: {
+                    // Speech bubble with a sparkle: what you said, changed by AI
+                    float l = ox + s * 0.10f;
+                    float t = oy + s * 0.14f;
+                    float r = ox + s * 0.90f;
+                    float b = oy + s * 0.72f;
+                    float c = s * 0.16f;
+                    path.reset();
+                    path.moveTo(l + c, t);
+                    path.lineTo(r - c, t);
+                    path.quadTo(r, t, r, t + c);
+                    path.lineTo(r, b - c);
+                    path.quadTo(r, b, r - c, b);
+                    path.lineTo(ox + s * 0.46f, b);
+                    path.lineTo(ox + s * 0.26f, oy + s * 0.90f);
+                    path.lineTo(ox + s * 0.26f, b);
+                    path.quadTo(l, b, l, b - c);
+                    path.lineTo(l, t + c);
+                    path.quadTo(l, t, l + c, t);
+                    path.close();
+                    canvas.drawPath(path, paint);
+
+                    float cx = ox + s * 0.50f;
+                    float cy = oy + s * 0.43f;
+                    float sr = s * 0.20f;
+                    path.reset();
+                    path.moveTo(cx, cy - sr);
+                    path.quadTo(cx, cy, cx + sr, cy);
+                    path.quadTo(cx, cy, cx, cy + sr);
+                    path.quadTo(cx, cy, cx - sr, cy);
+                    path.quadTo(cx, cy, cx, cy - sr);
                     path.close();
                     canvas.drawPath(path, fillPaint);
                     break;
@@ -1357,6 +1398,17 @@ final class RamblerUiKit {
                     path.close();
                     canvas.drawPath(path, paint);
                     canvas.drawLine(ox + s * 0.84f, oy + s * 0.14f, ox + s * 0.16f, oy + s * 0.86f, paint);
+                    break;
+                }
+                case HELP: {
+                    // Question mark, without a circle so it differs from its neighbours
+                    float cx = ox + s * 0.50f;
+                    rect.set(cx - s * 0.21f, oy + s * 0.10f, cx + s * 0.21f, oy + s * 0.52f);
+                    path.reset();
+                    path.arcTo(rect, 180f, 225f, true);
+                    path.quadTo(cx, oy + s * 0.54f, cx, oy + s * 0.66f);
+                    canvas.drawPath(path, paint);
+                    canvas.drawCircle(cx, oy + s * 0.86f, s * 0.07f, fillPaint);
                     break;
                 }
                 case LANGUAGE: {

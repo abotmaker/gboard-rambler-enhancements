@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 
 /**
  * The only logger in the extension. Every event goes to logcat and to a small on-device buffer
- * that the user can read and share from "Report a problem".
+ * that the user can read and share from "Something not working?".
  *
  * <p>This runs inside a keyboard, so messages must never contain anything the user typed,
  * dictated or configured: log names of events, lengths, timings, status codes and package names.

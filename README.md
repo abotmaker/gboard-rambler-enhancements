@@ -5,53 +5,42 @@
 [![Total Downloads](https://img.shields.io/github/downloads/abotmaker/gboard-rambler-enhancements/total?style=for-the-badge&color=FBBC05&label=Downloads)](https://github.com/abotmaker/gboard-rambler-enhancements/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 
-Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **AI Rewrite V2**: **[Hex](https://github.com/anomalyco/hex)** custom waveforms, procedural dictation sounds, **AI Rewrite V2 saved prompts & optional BYOK Custom LLM API**, Material You M3 Expressive Settings Hub, and voice productivity tools. Stacks cleanly with **[GboardWu](https://github.com/jasonwu1994/Gboard-patches)** (`v5.0.0+` on Gboard `18.8.3` & `v4.5.0+` on `18.5.4`).
+Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **AI Rewrite V2**: **[Hex](https://github.com/anomalyco/hex)** custom waveforms, procedural dictation sounds, **saved prompts for AI Rewrite**, **voice translation and quick AI edits with your own AI key**, writing styles for each app, and voice shortcuts, all in one simple settings screen. Stacks cleanly with **[GboardWu](https://github.com/jasonwu1994/Gboard-patches)** (`v5.0.0+` on Gboard `18.8.3` & `v4.5.0+` on `18.5.4`).
 
 <p align="center">
   <img src="assets/rambler-hex-waveforms-demo.gif" alt="Hex waveform animations demo" width="840" />
 </p>
 
-<details open>
-  <summary>v3.0.0 Showcase: AI Rewrite V2, Custom LLM API (BYOK) &amp; Material You Hub</summary>
+<p align="center">
+  <img src="assets/rambler-settings-main.png" alt="Rambler Enhancements main screen with dictation stats on top, the grouped settings list, and the Dictation page" width="840" />
+</p>
+
+<details>
+  <summary>More pictures: AI tools, waveforms, writing style and voice actions</summary>
   <p align="center">
-    <img src="assets/rambler-v3-ai-rewrite-showcase.png" alt="Gboard Rambler Enhancements v3.0.0 AI Rewrite and BYOK showcase" width="840" />
+    <img src="assets/rambler-settings-ai.png" alt="AI Rewrite with saved prompts, the AI service window, and Translate &amp; AI actions" width="840" />
   </p>
   <p align="center">
-    <img src="assets/rambler-v3-byok-comparison.png" alt="Stock Gboard Server vs Custom LLM API BYOK comparison" width="840" />
+    <img src="assets/rambler-settings-voice.png" alt="Waveform animation, Writing style by app, and Voice actions and replacements" width="840" />
   </p>
 </details>
 
-<details>
-  <summary>Settings Hub, Smart Search Bars &amp; Spacebar Quick Access preview</summary>
-  <p align="center">
-    <img src="assets/rambler-settings-and-rules-showcase.png" alt="Rambler Enhancements settings and rules showcase" width="840" />
-  </p>
-</details>
-
-<details>
-  <summary>v2.0.0 Showcase: Custom Waveforms, Dictation Sounds &amp; Feature Overview</summary>
-  <p align="center">
-    <img src="assets/rambler-v2-waveforms-and-sounds.png" alt="Gboard Rambler Custom Waveforms and Dictation Sounds v2.0.0" width="840" />
-  </p>
-  <p align="center">
-    <img src="assets/rambler-v2-features-showcase.png" alt="Gboard Rambler Enhancements v2.0.0 feature overview" width="840" />
-  </p>
-</details>
+<sub>Drawn by the app's own settings screens, filled with sample data.</sub>
 
 ## Features (8 Patches)
 
 | Patch | What it adds |
 |---|---|
-| **AI Write & Saved Prompts** | Fixes **"Describe your edit"** on Gboard 18.8.3 (compacted v10 prompt, `<DRAFT>` prefill & truncated draft recovery), adds a `☆` quick-save button and **1-tap saved prompt pills** on the AI Rewrite bar, lets you hide/restore built-in styles, and adds an optional 1-tap **Custom LLM API (BYOK)** backend with presets for **Groq free tier (~250-600 ms default)**, **Gemini (Free)**, **OpenRouter (Free)**, **OpenAI**, and local **Ollama** (direct API key links, live connection tester, Android Keystore AES-256-GCM encrypted per-provider keys excluded from backups, and automatic Gboard Server fallback with toast alert) |
-| **Waveform Animation** | Hex Dot Scope & Android Wave *(listening)*, Flow / Pulse / Sweep *(processing)*, Insert Text **Commit Sweep** animation, live **Commit stage preview & 5 curated presets**, custom colors & glow tuning, plus opt-in **Dictation Sounds** *(5 procedural styles, Start & Commit cues, 3 volume tiers, headphones-only mode, Silent/Vibrate protection & stock beep preserved when OFF; requires Productivity Tools)* |
-| **Productivity Tools** | **Minimize keyboard button** *(on by default: `⌄⌄` collapse, `⌨️` expand, `✕` cancel & dark/AMOLED contrast fix)*, **Survive screen rotation** *(on by default, 2.5s reconnect + opt-in clipboard rescue)*, **Material You Settings Hub** *(Monet colors, live search, Try Rambler sandbox, starter templates & History Undo)*, Long-press Spacebar trigger *(Smart Hybrid / Hold / Toggle)*, **Dictation Haptics** *(opt-in)*, **Auto-Learn From Fixes** *(opt-in Beta, with toast, review UI & cursor-drag fix)*, **Smart Search Bars** *(auto-strip trailing period including CJK/Hindi/Urdu `。`, `．`, `｡`, `।`, `۔` & per-app Auto-Search)*, Rambler toolbar button, Voice Send/Search, Snippets, Find & Replace, private Stats & History, Auto Retry, Longer Sessions & JSON Backup |
-| **Custom Instructions** | Default, per-app & **per-language (BCP-47 locale)** prompts, starter templates, named rules, searchable app picker, disabled apps, and per-app behavior overrides |
-| **Personal Dictionary** | Live `MUSE_STATS` voice dictionary with add, `.txt` import/export, remove & clear, bidirectional sync with Gboard's native **"Remember corrected words"** switch, **Strict name & word guard**, and experimental **Dual-stream phonetic arbitration** |
-| **Contact Names** | Auto-seeds up to 1,000 phone contacts into `MUSE_STATS` *(requires Personal Dictionary)* |
-| **Cursor-Aware Editing** | Cursor/selection edits, **Smart cursor after mid-text edits** *(18.8+)*, **Keep transcript on undo** *(ping-pong "Full transcript" ↔ "Cleaned up")*, Re-select after edit *(off by default)*, and Append-only dictation |
-| **App Context** | Shares active app name, input type & field hint with Rambler |
+| **AI Write & Saved Prompts** | **Describe your edit:** fixed on Gboard 18.8.3, including edits that were cut off<br>**Saved prompts:** tap `☆` to save an edit, then reuse it with one tap in AI Rewrite. You can also hide built-in styles<br>**AI service:** optionally use your own key from **Groq (free, default)**, **Gemini (free)**, **OpenRouter (free)** or **OpenAI**, or your own server such as Ollama<br>**When a service fails:** clear error messages, an optional spare service, and Gboard's own AI as the last backup<br>**Privacy:** keys are encrypted on your phone and never included in backups |
+| **Waveform Animation** | **Listening:** Hex Dot Scope or Android Wave<br>**Processing:** Flow, Pulse or Sweep, plus a finishing sweep when text is inserted<br>**Looks:** 5 ready-made looks, custom colors, glow tuning and a live preview |
+| **Productivity Tools** | **Start your way:** hold the space bar *(Both / Hold / Toggle)*, slide left to cancel or up to lock, or use the toolbar button<br>**While speaking:** minimize the keyboard, pause and resume *(experimental)*, longer dictations, and keep going when the screen rotates<br>**Translate & AI actions:** translate what you say, run custom prompts, or tap **Quick actions** to polish, shorten or translate, with **Original** to go back *(needs an AI service)*<br>**Voice actions:** send or search by voice, shortcuts that expand into longer text, find & replace, smart search bars, and auto-learn from your fixes *(Beta)*<br>**Feedback:** optional vibration and 5 sound styles with volume and headphones-only choices<br>**Your data:** private stats and history, plus backup and restore |
+| **Custom Instructions** | **Writing style by app:** one style for all apps, and different ones for each app or keyboard language, with examples to start from |
+| **Personal Dictionary** | **Voice dictionary:** names and words Rambler should spell correctly, with `.txt` import and export. Optional name checking is under **Advanced** |
+| **Contact Names** | Adds up to 1,000 contact names to the voice dictionary, if you allow it *(requires Personal Dictionary)* |
+| **Cursor-Aware Editing** | Edit selected text by voice, keep the cursor in the right place *(18.8+)*, keep your full transcript when you undo, or only ever add new words |
+| **App Context** | Lets the AI see which app and type of text box you're in, so the text fits |
 
-> Settings live at the top of **GboardWu Patches**, in **Gboard Settings → Voice typing → Rambler voice typing**, and via the **Rambler** toolbar icon.
+> Settings live at the top of **GboardWu Patches**, in **Gboard Settings → Voice typing → Rambler voice typing**, and via the **Rambler** toolbar icon. Can't find something? Use the search bar at the top.
 
 ## Quick Setup
 
@@ -65,15 +54,15 @@ Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **
 
 ## FAQ & Troubleshooting
 
-Running into issues with Writing Tools V2, BYOK API keys, Rambler speed or languages, on-device AICore/Gemini Nano, or work apps like Microsoft Teams? Check the **[FAQ & Troubleshooting Guide](TROUBLESHOOTING.md)**.
+Trouble with AI Rewrite, API keys, slow dictation, languages or work apps like Microsoft Teams? Check the **[FAQ & Troubleshooting Guide](TROUBLESHOOTING.md)**.
 
 ## Translations
 
-Bundled UI languages currently include **English**, **Russian (`ru`)**, **Ukrainian (`uk`)** (contributed by `@MANCrimSon`), and partial **Traditional Chinese (`zh-Hant`)**, selectable from **Data & backup -> UI language** on the Settings Hub. Want to add another language? See [`TRANSLATING.md`](TRANSLATING.md) — you only need to add one XML file under `extensions/extension/src/main/settings-text/values-<locale>/` with no Java/Kotlin edits required.
+Bundled UI languages currently include **English**, **Russian (`ru`)**, **Ukrainian (`uk`)** (contributed by `@MANCrimSon`), and partial **Traditional Chinese (`zh-Hant`)**, which you can change under **Rambler Enhancements -> Help -> UI language**. Want to add another language? See [`TRANSLATING.md`](TRANSLATING.md) — you only need to add one XML file under `extensions/extension/src/main/settings-text/values-<locale>/` with no Java/Kotlin edits required.
 
 ## Feedback & Issues
 
-If you find these patches useful, consider giving the repo a ⭐, and feel free to open an [issue](https://github.com/abotmaker/gboard-rambler-enhancements/issues) anytime for bug reports, improvements, or feature requests.
+If you find these patches useful, consider giving the repo a ⭐, and feel free to open an [issue](https://github.com/abotmaker/gboard-rambler-enhancements/issues) anytime for bug reports, improvements, or feature requests. For bugs, open **Rambler Enhancements -> Help -> Something not working?** and attach the report. It never includes your text.
 
 ## Credits & License
 

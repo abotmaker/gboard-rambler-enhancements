@@ -1100,8 +1100,8 @@
     <string name="rambler_pd_chips_custom_hint">Опишіть редагування…</string>
     <string name="rambler_pd_chips_custom_back_cd">Назад до швидких дій</string>
     <string name="rambler_pd_chips_custom_send_cd">Застосувати запит</string>
-    <string name="rambler_report_title">Повідомити про проблему</string>
-    <string name="rambler_report_summary">Надіслати налаштування та події. Ваш текст не включається.</string>
+    <string name="rambler_report_title">Щось не працює?</string>
+    <string name="rambler_report_summary">Надішліть звіт, щоб отримати допомогу. Вашого тексту в ньому немає.</string>
     <string name="rambler_report_badge">Звіт</string>
     <string name="rambler_report_notice">Нічого не надсилається без вашого вибору. Звіт містить модель телефона, налаштування, кількість збережених елементів і назви додатків, де використовувалася клавіатура. Набраний і продиктований текст, запити, правила та ключ API не додаються.</string>
     <string name="rambler_report_share">Поділитися</string>

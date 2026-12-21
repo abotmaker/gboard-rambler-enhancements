@@ -210,8 +210,9 @@ final class RamblerSettingsCatalog {
                 KEY_REPORT_PROBLEM, null, null, hubLabel,
                 RamblerText.get(context, R.string.rambler_report_title),
                 RamblerText.get(context, R.string.rambler_report_summary),
-                "report problem bug debug log logs diagnostics support issue",
-                RamblerUiKit.IconType.HISTORY));
+                "report a problem bug debug log logs diagnostics support issue help broken "
+                        + "сообщить о проблеме повідомити про проблему 回報問題",
+                RamblerUiKit.IconType.HELP));
 
         if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
             String sec = RamblerEnhancementsActivity.SECTION_WAVEFORM;
@@ -519,28 +520,28 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_pd_translate_enable_title),
                     RamblerText.get(context, R.string.rambler_cat_translate_summary),
                     "translate language hindi english french spanish bilingual ai post post-processing post processing ai actions",
-                    RamblerUiKit.IconType.AI_REWRITE));
+                    RamblerUiKit.IconType.AI_ACTIONS));
             items.add(new SettingSearchItem(
                     "custom_post_prompts", null, RamblerEnhancementsActivity.SECTION_POST_AI,
                     RamblerText.get(context, R.string.rambler_section_post_ai),
                     RamblerText.get(context, R.string.rambler_pd_cp_enable_title),
                     RamblerText.get(context, R.string.rambler_cat_templates_summary),
                     "custom prompt post ai rewrite bullet points email meeting summary trigger post-processing post processing ai actions",
-                    RamblerUiKit.IconType.AI_REWRITE));
+                    RamblerUiKit.IconType.AI_ACTIONS));
             items.add(new SettingSearchItem(
                     "spoken_templates", null, RamblerEnhancementsActivity.SECTION_POST_AI,
                     RamblerText.get(context, R.string.rambler_section_post_ai),
                     RamblerText.get(context, R.string.rambler_pd_templates_enable_title),
                     RamblerText.get(context, R.string.rambler_pd_templates_enable_summary),
                     "dynamic templates placeholders meeting summary stand-up bug report trigger",
-                    RamblerUiKit.IconType.AI_REWRITE));
+                    RamblerUiKit.IconType.AI_ACTIONS));
             items.add(new SettingSearchItem(
                     "post_action_chips", null, RamblerEnhancementsActivity.SECTION_POST_AI,
                     RamblerText.get(context, R.string.rambler_section_post_ai),
                     RamblerText.get(context, R.string.rambler_pd_chips_enable_title),
                     RamblerText.get(context, R.string.rambler_cat_chips_summary),
                     "quick action chips toolbar button on demand sticky post dictation translate polish shorten undo pill bar post-processing post processing ai actions",
-                    RamblerUiKit.IconType.AI_REWRITE));
+                    RamblerUiKit.IconType.AI_ACTIONS));
             items.add(new SettingSearchItem(
                     "auto_learn", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_prod_autolearn_title),

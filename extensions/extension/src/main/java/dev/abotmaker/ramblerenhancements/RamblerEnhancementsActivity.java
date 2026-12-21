@@ -796,7 +796,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     || RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
             addHubCategoryRow(
                     ai,
-                    RamblerUiKit.IconType.AI_REWRITE,
+                    RamblerUiKit.IconType.AI_ACTIONS,
                     RamblerText.get(this, R.string.rambler_section_post_ai),
                     RamblerText.get(this, R.string.rambler_hub_post_ai_summary),
                     RamblerText.get(this, on
@@ -845,7 +845,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         registerRowKey(RamblerSettingsCatalog.KEY_UI_LANGUAGE, uiLangRow);
         LinearLayout reportRow = addHubCategoryRow(
                 help,
-                RamblerUiKit.IconType.HISTORY,
+                RamblerUiKit.IconType.HELP,
                 RamblerText.get(this, R.string.rambler_report_title),
                 RamblerText.get(this, R.string.rambler_report_summary),
                 RamblerText.get(this, R.string.rambler_report_badge),

@@ -1056,8 +1056,8 @@
     <string name="rambler_pd_chips_custom_hint">Describe your edit…</string>
     <string name="rambler_pd_chips_custom_back_cd">Back to quick actions</string>
     <string name="rambler_pd_chips_custom_send_cd">Apply custom prompt</string>
-    <string name="rambler_report_title">Report a problem</string>
-    <string name="rambler_report_summary">Share settings and recent events. Never your text.</string>
+    <string name="rambler_report_title">Something not working?</string>
+    <string name="rambler_report_summary">Send a report to get help. It never includes your text.</string>
     <string name="rambler_report_badge">Report</string>
     <string name="rambler_report_notice">Nothing is sent until you choose. This report includes your phone model, settings, counts of your saved items, and the names of apps where the keyboard was used. It does not include what you typed or dictated, your prompts, rules or API key.</string>
     <string name="rambler_report_share">Share</string>

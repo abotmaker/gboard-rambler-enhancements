@@ -10,7 +10,7 @@ import java.util.concurrent.Callable;
 import java.util.regex.Pattern;
 
 /**
- * Builds the plain-text report behind "Report a problem": setup, settings and recent events.
+ * Builds the plain-text report behind "Something not working?": setup, settings and recent events.
  * Always in English, because it is read by whoever fixes the bug.
  *
  * <p>Settings are listed one by one on purpose. A new setting stays out of the report until it is
