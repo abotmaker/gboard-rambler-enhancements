@@ -1052,8 +1052,10 @@ public class RamblerPostDictationAndGesturesTest {
                     android.graphics.Color.red(siblingPal.chipBg) == android.graphics.Color.green(siblingPal.chipBg)
                             && android.graphics.Color.green(siblingPal.chipBg) == android.graphics.Color.blue(siblingPal.chipBg));
 
-            // 4. Translucent dark-glass surface (0x801E1E1E) composites over Color.BLACK -> ~0xFF0F0F0F.
+            // 4. Translucent dark-glass surface (0x801E1E1E) composites over Color.BLACK -> ~0xFF0F0F0F,
+            //    while stackedBarBg/stackedChipBg preserve raw translucent ARGB for HWUI parity.
             inflater.bgColors.put(".keyboard-header-area", 0xFF1E1E1E);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0x1AFFFFFF);
             FrameLayout translucentHeader = new FrameLayout(themedContext);
             translucentHeader.setBackground(new android.graphics.drawable.ColorDrawable(0x801E1E1E));
             activity.setContentView(translucentHeader);
@@ -1068,6 +1070,14 @@ public class RamblerPostDictationAndGesturesTest {
                     Math.abs(android.graphics.Color.red(translucentPal.barBg) - 0x0F) <= 1
                             && Math.abs(android.graphics.Color.green(translucentPal.barBg) - 0x0F) <= 1
                             && Math.abs(android.graphics.Color.blue(translucentPal.barBg) - 0x0F) <= 1);
+            assertEquals(0x80, android.graphics.Color.alpha(translucentPal.stackedBarBg));
+            assertTrue("Expected raw translucent stackedBarBg RGB near 0x1E, got #"
+                    + Integer.toHexString(translucentPal.stackedBarBg),
+                    Math.abs(android.graphics.Color.red(translucentPal.stackedBarBg) - 0x1E) <= 1
+                            && Math.abs(android.graphics.Color.green(translucentPal.stackedBarBg) - 0x1E) <= 1
+                            && Math.abs(android.graphics.Color.blue(translucentPal.stackedBarBg) - 0x1E) <= 1);
+            assertEquals(0xFF, android.graphics.Color.alpha(translucentPal.chipBg));
+            assertEquals(0x1AFFFFFF, translucentPal.stackedChipBg);
 
             // 5. Deeply nested live Undo chip at depth 8 (matching res/a4X.xml -> res/Y-P.xml).
             inflater.bgColors.put(".bg-chip-item-suggestion", 0xFF2B2C2F);
@@ -1094,6 +1104,8 @@ public class RamblerPostDictationAndGesturesTest {
             RamblerWidgetThemeHelper.ToolbarChipPalette deepPal =
                     RamblerWidgetThemeHelper.resolveToolbarChipColors(deepHeader);
             assertEquals(0xFF232427, deepPal.chipBg);
+            assertEquals(0xFF121212, deepPal.stackedBarBg);
+            assertEquals(0xFF232427, deepPal.stackedChipBg);
         } finally {
             RamblerWidgetThemeHelper.clearForTesting();
             RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;

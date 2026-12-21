@@ -580,9 +580,9 @@ final class RamblerPostDictationUndoChip {
                     ViewGroup.LayoutParams.MATCH_PARENT, capsuleH));
         }
 
-        activeBarBg = pal.barBg;
-        activeChipBg = pal.chipBg;
-        applyTrayBackground(capsule, pal.barBg, capsuleH);
+        activeBarBg = pal.stackedBarBg;
+        activeChipBg = pal.stackedChipBg;
+        applyTrayBackground(capsule, pal.stackedBarBg, capsuleH);
         populateTray(
                 capsule, uiCtx, density, pal,
                 chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss, true);
@@ -855,6 +855,7 @@ final class RamblerPostDictationUndoChip {
             Runnable onDismiss,
             boolean isStacked) {
         final boolean anyBusy = busyId != null;
+        final int idleChipBg = isStacked ? pal.stackedChipBg : pal.chipBg;
         final int chipH = Math.round(34f * density);
         final int gapPx = Math.round(6f * density);
 
@@ -863,7 +864,7 @@ final class RamblerPostDictationUndoChip {
         onDismissCallback = onDismiss;
 
         // Pinned circular close (×) button on the left matching Gboard's native toolbar button.
-        CloseGlyphView closeBtn = new CloseGlyphView(uiCtx, pal.chipBg, pal.chipFg, pal.rippleColor, density);
+        CloseGlyphView closeBtn = new CloseGlyphView(uiCtx, idleChipBg, pal.chipFg, pal.rippleColor, density);
         closeBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_pd_undo_chip_dismiss));
         closeBtn.setOnClickListener(v -> dismissOnMain(true, true));
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(chipH, chipH);
@@ -885,7 +886,7 @@ final class RamblerPostDictationUndoChip {
             TextView origBtn = createChipButton(
                     uiCtx, density,
                     RamblerText.get(uiCtx, R.string.rambler_pd_undo_chip_original),
-                    pal.chipBg, pal.chipFg, pal.rippleColor);
+                    idleChipBg, pal.chipFg, pal.rippleColor);
             origBtn.setAlpha(anyBusy ? 0.45f : 1f);
             origBtn.setEnabled(!anyBusy);
             origBtn.setOnClickListener(v -> {
@@ -899,7 +900,7 @@ final class RamblerPostDictationUndoChip {
         if (autoResumeLabel != null && !autoResumeLabel.isEmpty()) {
             TextView resumeBtn = createChipButton(
                     uiCtx, density, autoResumeLabel,
-                    pal.chipBg, pal.chipFg, pal.rippleColor);
+                    idleChipBg, pal.chipFg, pal.rippleColor);
             resumeBtn.setAlpha(anyBusy ? 0.45f : 1f);
             resumeBtn.setEnabled(!anyBusy);
             resumeBtn.setOnClickListener(v -> {
@@ -923,7 +924,7 @@ final class RamblerPostDictationUndoChip {
                     busyPill.setGravity(Gravity.CENTER_VERTICAL);
                     busyPill.setPadding(
                             Math.round(12f * density), 0, Math.round(13f * density), 0);
-                    busyPill.setBackground(chipPillBg(pal.chipBg, pal.rippleColor, 999f * density));
+                    busyPill.setBackground(chipPillBg(idleChipBg, pal.rippleColor, 999f * density));
 
                     ProgressBar spinner = new ProgressBar(uiCtx, null, android.R.attr.progressBarStyleSmall);
                     spinner.setIndeterminate(true);
@@ -945,7 +946,7 @@ final class RamblerPostDictationUndoChip {
                     itemsRow.addView(busyPill, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, chipH));
                 } else {
-                    int fill = isActive ? pal.selectedChipBg : pal.chipBg;
+                    int fill = isActive ? pal.selectedChipBg : idleChipBg;
                     int fg = isActive ? pal.selectedChipFg : pal.chipFg;
                     TextView chipBtn = createChipButton(
                             uiCtx, density, chip.label, fill, fg, pal.rippleColor);
@@ -1033,10 +1034,12 @@ final class RamblerPostDictationUndoChip {
             }
             RamblerWidgetThemeHelper.ToolbarChipPalette fresh =
                     RamblerWidgetThemeHelper.resolveToolbarChipColors(header);
-            if (fresh.barBg != activeBarBg || fresh.chipBg != activeChipBg) {
-                activeBarBg = fresh.barBg;
-                activeChipBg = fresh.chipBg;
-                applyTrayBackground(capsule, fresh.barBg, targetHeight);
+            int freshBar = isStacked ? fresh.stackedBarBg : fresh.barBg;
+            int freshChip = isStacked ? fresh.stackedChipBg : fresh.chipBg;
+            if (freshBar != activeBarBg || freshChip != activeChipBg) {
+                activeBarBg = freshBar;
+                activeChipBg = freshChip;
+                applyTrayBackground(capsule, freshBar, targetHeight);
                 populateTray(
                         capsule, uiCtx, density, fresh,
                         chips, activeId, null, showOriginal, autoResumeLabel,

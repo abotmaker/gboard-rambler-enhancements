@@ -528,7 +528,8 @@ public final class RamblerWidgetThemeHelper {
             int offsetY,
             int fg,
             boolean isDarkTheme,
-            String[] outDiag) {
+            String[] outDiag,
+            int[] outRaw) {
         int w = targetView.getWidth();
         int h = targetView.getHeight();
         int[] xs = new int[] {
@@ -594,6 +595,7 @@ public final class RamblerWidgetThemeHelper {
         }
         int validCount = 0;
         int bestColor = 0;
+        int bestRaw = 0;
         int bestCount = 0;
         for (int i = 0; i < resolved.length; i++) {
             Integer cand = resolved[i];
@@ -611,6 +613,7 @@ public final class RamblerWidgetThemeHelper {
             if (count > bestCount) {
                 bestCount = count;
                 bestColor = c;
+                bestRaw = probes[i];
             }
         }
         if (outDiag != null) {
@@ -621,11 +624,17 @@ public final class RamblerWidgetThemeHelper {
             }
             outDiag[0] = diag;
         }
-        return bestCount >= 3 ? Integer.valueOf(bestColor) : null;
+        if (bestCount >= 3) {
+            if (outRaw != null) {
+                outRaw[0] = bestRaw;
+            }
+            return Integer.valueOf(bestColor);
+        }
+        return null;
     }
 
     private static Integer sampleViewSurfaceByDraw(
-            View view, int fg, boolean isDarkTheme, String[] outDiag) {
+            View view, int fg, boolean isDarkTheme, String[] outDiag, int[] outRaw) {
         if (samplingViewDraw
                 || view == null
                 || !view.isAttachedToWindow()
@@ -661,10 +670,13 @@ public final class RamblerWidgetThemeHelper {
         }
         String[] firstDiag = new String[1];
         Integer result = probeSurfaceByDraw(
-                drawRoot, view, offsetX, offsetY, fg, isDarkTheme, firstDiag);
+                drawRoot, view, offsetX, offsetY, fg, isDarkTheme, firstDiag, outRaw);
         if (result == null && drawRoot != view) {
+            if (outRaw != null) {
+                outRaw[0] = 0;
+            }
             String[] retryDiag = new String[1];
-            result = probeSurfaceByDraw(view, view, 0, 0, fg, isDarkTheme, retryDiag);
+            result = probeSurfaceByDraw(view, view, 0, 0, fg, isDarkTheme, retryDiag, outRaw);
             if (outDiag != null) {
                 outDiag[0] = firstDiag[0] + ";retry(" + retryDiag[0] + ")";
             }
@@ -706,14 +718,18 @@ public final class RamblerWidgetThemeHelper {
 
     /** Resolves the pill surface color matching Gboard's normal header bar without tint shift. */
     static int resolveHeaderPillColor(View view, boolean isDarkTheme) {
-        return resolveHeaderPillColorWithSource(view, isDarkTheme, null, null);
+        return resolveHeaderPillColorWithSource(view, isDarkTheme, null, null, null);
     }
 
     private static int resolveHeaderPillColorWithSource(
-            View view, boolean isDarkTheme, String[] outSource, String[] outDrawDiag) {
+            View view,
+            boolean isDarkTheme,
+            String[] outSource,
+            String[] outDrawDiag,
+            int[] outRawBar) {
         Context context = view.getContext();
         int fg = resolveHeaderIconColor(view);
-        Integer drawnBg = sampleViewSurfaceByDraw(view, fg, isDarkTheme, outDrawDiag);
+        Integer drawnBg = sampleViewSurfaceByDraw(view, fg, isDarkTheme, outDrawDiag, outRawBar);
         if (drawnBg != null) {
             if (outSource != null) {
                 outSource[0] = "compositeDraw";
@@ -727,6 +743,9 @@ public final class RamblerWidgetThemeHelper {
                 if (outSource != null) {
                     outSource[0] = "viewBg";
                 }
+                if (outRawBar != null) {
+                    outRawBar[0] = directBg.intValue();
+                }
                 return candidate.intValue();
             }
         }
@@ -738,12 +757,15 @@ public final class RamblerWidgetThemeHelper {
                     if (outSource != null) {
                         outSource[0] = "parentBg";
                     }
+                    if (outRawBar != null) {
+                        outRawBar[0] = parentBg.intValue();
+                    }
                     return candidate.intValue();
                 }
             }
         }
         if (view instanceof ViewGroup && view.getWidth() > 0 && view.getHeight() > 0) {
-            Integer renderedBg = inspectRenderedHeaderSurface(view, fg, isDarkTheme);
+            Integer renderedBg = inspectRenderedHeaderSurface(view, fg, isDarkTheme, outRawBar);
             if (renderedBg != null) {
                 if (outSource != null) {
                     outSource[0] = "childBg";
@@ -767,6 +789,9 @@ public final class RamblerWidgetThemeHelper {
                         if (outSource != null) {
                             outSource[0] = "inflater:" + tag;
                         }
+                        if (outRawBar != null) {
+                            outRawBar[0] = candidate;
+                        }
                         return candidate;
                     }
                 }
@@ -775,20 +800,31 @@ public final class RamblerWidgetThemeHelper {
         if (outSource != null) {
             outSource[0] = "fallback";
         }
-        return isDarkTheme ? 0xFF121212 : 0xFFF2F4F8;
+        int fallback = isDarkTheme ? 0xFF121212 : 0xFFF2F4F8;
+        if (outRawBar != null) {
+            outRawBar[0] = fallback;
+        }
+        return fallback;
     }
 
-    private static Integer inspectRenderedHeaderSurface(View root, int fg, boolean isDarkTheme) {
+    private static Integer inspectRenderedHeaderSurface(
+            View root, int fg, boolean isDarkTheme, int[] outRaw) {
         if (!(root instanceof ViewGroup group) || root.getWidth() <= 0 || root.getHeight() <= 0) {
             return null;
         }
         int minW = Math.round(root.getWidth() * 0.85f);
         int minH = Math.round(root.getHeight() * 0.60f);
-        return inspectRenderedHeaderSurfaceRecursive(group, fg, isDarkTheme, minW, minH, 0);
+        return inspectRenderedHeaderSurfaceRecursive(group, fg, isDarkTheme, minW, minH, 0, outRaw);
     }
 
     private static Integer inspectRenderedHeaderSurfaceRecursive(
-            ViewGroup group, int fg, boolean isDarkTheme, int minW, int minH, int depth) {
+            ViewGroup group,
+            int fg,
+            boolean isDarkTheme,
+            int minW,
+            int minH,
+            int depth,
+            int[] outRaw) {
         if (depth > 4) {
             return null;
         }
@@ -805,7 +841,7 @@ public final class RamblerWidgetThemeHelper {
             }
             if (child instanceof ViewGroup nested) {
                 Integer deeper = inspectRenderedHeaderSurfaceRecursive(
-                        nested, fg, isDarkTheme, minW, minH, depth + 1);
+                        nested, fg, isDarkTheme, minW, minH, depth + 1, outRaw);
                 if (deeper != null) {
                     return deeper;
                 }
@@ -816,6 +852,9 @@ public final class RamblerWidgetThemeHelper {
                     Integer candidate = resolveHeaderSurfaceCandidate(
                             surface.intValue(), fg, isDarkTheme);
                     if (candidate != null) {
+                        if (outRaw != null) {
+                            outRaw[0] = surface.intValue();
+                        }
                         return candidate;
                     }
                 }
@@ -827,6 +866,8 @@ public final class RamblerWidgetThemeHelper {
     static final class ToolbarChipPalette {
         final int barBg;
         final int chipBg;
+        final int stackedBarBg;
+        final int stackedChipBg;
         final int chipFg;
         final int selectedChipBg;
         final int selectedChipFg;
@@ -836,6 +877,8 @@ public final class RamblerWidgetThemeHelper {
         ToolbarChipPalette(
                 int barBg,
                 int chipBg,
+                int stackedBarBg,
+                int stackedChipBg,
                 int chipFg,
                 int selectedChipBg,
                 int selectedChipFg,
@@ -843,6 +886,8 @@ public final class RamblerWidgetThemeHelper {
                 boolean darkTheme) {
             this.barBg = barBg;
             this.chipBg = chipBg;
+            this.stackedBarBg = stackedBarBg;
+            this.stackedChipBg = stackedChipBg;
             this.chipFg = chipFg;
             this.selectedChipBg = selectedChipBg;
             this.selectedChipFg = selectedChipFg;
@@ -861,9 +906,10 @@ public final class RamblerWidgetThemeHelper {
         boolean darkTheme = relativeLuminance(baseFg) >= 0.45;
         String[] barSourceHolder = new String[] {"fallback"};
         String[] drawDiagHolder = new String[] {"none"};
+        int[] rawBarHolder = new int[] {0};
         int barBg = headerView != null
                 ? resolveHeaderPillColorWithSource(
-                        headerView, darkTheme, barSourceHolder, drawDiagHolder)
+                        headerView, darkTheme, barSourceHolder, drawDiagHolder, rawBarHolder)
                 : (darkTheme ? 0xFF121212 : 0xFFF2F4F8);
         String barSource = barSourceHolder[0];
 
@@ -891,10 +937,11 @@ public final class RamblerWidgetThemeHelper {
 
         Integer chipBg = null;
         String chipSource = "fallback";
+        int[] rawChipHolder = new int[] {0};
         if (headerView != null) {
             float density = safeDensity(context);
             chipBg = inspectNativeChipBackground(
-                    headerView, 0, chipFg, barBg, density, headerView.getWidth());
+                    headerView, 0, chipFg, barBg, density, headerView.getWidth(), rawChipHolder);
             if (chipBg != null) {
                 chipSource = "liveChip";
             }
@@ -911,6 +958,7 @@ public final class RamblerWidgetThemeHelper {
                     Integer resolved = resolveValidToolbarChipBg(candidate.intValue(), chipFg, barBg);
                     if (resolved != null) {
                         chipBg = resolved;
+                        rawChipHolder[0] = candidate.intValue();
                         chipSource = "inflaterChip";
                         break;
                     }
@@ -955,6 +1003,14 @@ public final class RamblerWidgetThemeHelper {
         if (chipBg == null) {
             chipBg = Integer.valueOf(darkTheme ? 0xFF242528 : 0xFFE4E7EC);
         }
+        int rawBar = rawBarHolder[0];
+        int rawChip = rawChipHolder[0];
+        int stackedBarBg = (Color.alpha(rawBar) >= 48 && Color.alpha(rawBar) < 250)
+                ? rawBar
+                : barBg;
+        int stackedChipBg = (Color.alpha(rawChip) >= 16 && Color.alpha(rawChip) < 250)
+                ? rawChip
+                : chipBg.intValue();
         try {
             String viewSummary = headerView == null
                     ? "null"
@@ -965,7 +1021,9 @@ public final class RamblerWidgetThemeHelper {
                                     : headerView.getBackground().getClass().getSimpleName()) + ")";
             Log.i(TAG, "toolbarPalette barBg=#" + Integer.toHexString(barBg)
                     + " (" + barSource + ") chipBg=#" + Integer.toHexString(chipBg.intValue())
-                    + " (" + chipSource + ") fg=#" + Integer.toHexString(chipFg)
+                    + " (" + chipSource + ") stackedBar=#" + Integer.toHexString(stackedBarBg)
+                    + " stackedChip=#" + Integer.toHexString(stackedChipBg)
+                    + " fg=#" + Integer.toHexString(chipFg)
                     + " dark=" + darkTheme
                     + " v=" + viewSummary
                     + " draw=[" + drawDiagHolder[0] + "]");
@@ -1025,11 +1083,25 @@ public final class RamblerWidgetThemeHelper {
 
         int rippleColor = (chipFg & 0x00FFFFFF) | 0x26000000;
         return new ToolbarChipPalette(
-                barBg, chipBg.intValue(), chipFg, finalSelBg, finalSelFg, rippleColor, darkTheme);
+                barBg,
+                chipBg.intValue(),
+                stackedBarBg,
+                stackedChipBg,
+                chipFg,
+                finalSelBg,
+                finalSelFg,
+                rippleColor,
+                darkTheme);
     }
 
     private static Integer inspectNativeChipBackground(
-            View view, int depth, int fg, int barBg, float density, int headerW) {
+            View view,
+            int depth,
+            int fg,
+            int barBg,
+            float density,
+            int headerW,
+            int[] outRawChip) {
         if (view == null || depth > 12 || !view.isShown()) {
             return null;
         }
@@ -1050,6 +1122,9 @@ public final class RamblerWidgetThemeHelper {
             if (surface != null) {
                 Integer resolved = resolveValidToolbarChipBg(surface.intValue(), fg, barBg);
                 if (resolved != null) {
+                    if (outRawChip != null) {
+                        outRawChip[0] = surface.intValue();
+                    }
                     return resolved;
                 }
             }
@@ -1058,7 +1133,7 @@ public final class RamblerWidgetThemeHelper {
             int count = group.getChildCount();
             for (int i = 0; i < count; i++) {
                 Integer found = inspectNativeChipBackground(
-                        group.getChildAt(i), depth + 1, fg, barBg, density, headerW);
+                        group.getChildAt(i), depth + 1, fg, barBg, density, headerW, outRawChip);
                 if (found != null) {
                     return found;
                 }
