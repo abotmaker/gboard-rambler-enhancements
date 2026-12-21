@@ -41,6 +41,7 @@ final class RamblerPostDictationUndoChip {
     static final long AUTO_DISMISS_MS = 7000L;
     private static final long SHOW_ANIM_MS = 140L;
     private static final long HIDE_ANIM_MS = 120L;
+    private static final long THEME_REFRESH_DELAY_MS = 180L;
     private static final String CHIP_TAG = "rambler_post_ai_undo_chip";
     private static final String INNER_CAPSULE_TAG = "rambler_post_ai_undo_capsule";
     private static final String WIDGET_SOFT_KEYBOARD_VIEW_CLASS =
@@ -91,7 +92,10 @@ final class RamblerPostDictationUndoChip {
     private static View.OnLayoutChangeListener trackedHeaderLayoutListener;
     private static View.OnAttachStateChangeListener trackedHeaderAttachListener;
     private static volatile String activeBusyId;
+    private static int activeBarBg;
+    private static int activeChipBg;
     private static Runnable dismissRunnable;
+    private static Runnable themeRefreshRunnable;
     private static Runnable onDismissCallback;
     private static boolean showingOriginalState;
 
@@ -219,10 +223,13 @@ final class RamblerPostDictationUndoChip {
 
     static void clearForTesting() {
         cancelTimer();
+        cancelThemeRefresh();
         clearTrackedHeaderListeners();
         activeHostRef = null;
         activeChipRef = null;
         activeBusyId = null;
+        activeBarBg = 0;
+        activeChipBg = 0;
         headerViewRef = null;
         bodyViewRef = null;
         ramblerHeaderRef = null;
@@ -404,6 +411,7 @@ final class RamblerPostDictationUndoChip {
             String autoResumeLabel,
             ActionCallback callback,
             Runnable onDismiss) {
+        cancelThemeRefresh();
         View toolbarHeader = resolveToolbarHeaderView();
         if (toolbarHeader == null) {
             return;
@@ -448,10 +456,12 @@ final class RamblerPostDictationUndoChip {
             tray = createTrayContainer(uiCtx, pal.barBg, trayLp.height);
         }
 
+        activeBarBg = pal.barBg;
+        activeChipBg = pal.chipBg;
         applyTrayBackground(tray, pal.barBg, trayLp.height);
         populateTray(
                 tray, uiCtx, density, pal,
-                chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss);
+                chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss, false);
 
         if (!reusing) {
             tray.setAlpha(0f);
@@ -472,7 +482,32 @@ final class RamblerPostDictationUndoChip {
             cancelTimer();
         } else {
             scheduleAutoDismiss();
+            scheduleThemeRefresh(
+                    tray, tray, trayLp.height, toolbarHeader, uiCtx, density,
+                    chips, activeId, showOriginal, autoResumeLabel, callback, onDismiss, false);
         }
+    }
+
+    private static int computeStackedSideInsetPx(View toolbarHeader, float density) {
+        if (toolbarHeader == null) {
+            return 0;
+        }
+        int pad = Math.min(toolbarHeader.getPaddingLeft(), toolbarHeader.getPaddingRight());
+        int margin = 0;
+        if (toolbarHeader.getLayoutParams() instanceof ViewGroup.MarginLayoutParams mlp) {
+            margin = Math.min(Math.max(0, mlp.leftMargin), Math.max(0, mlp.rightMargin));
+        }
+        return Math.max(0, Math.min(Math.round(8f * density), Math.max(pad, margin)));
+    }
+
+    private static int computeStackedCapsuleHeightPx(View toolbarHeader, float density) {
+        int h = toolbarHeader != null ? toolbarHeader.getHeight() : 0;
+        int minH = Math.round(42f * density);
+        int maxH = Math.round(48f * density);
+        if (h >= Math.round(40f * density) && h <= Math.round(54f * density)) {
+            return Math.max(minH, Math.min(maxH, h - Math.round(2f * density)));
+        }
+        return Math.round(44f * density);
     }
 
     private static void showStackedAboveToolbar(
@@ -488,7 +523,8 @@ final class RamblerPostDictationUndoChip {
             String autoResumeLabel,
             ActionCallback callback,
             Runnable onDismiss) {
-        final int capsuleH = Math.round(42f * density);
+        final int sideInset = computeStackedSideInsetPx(toolbarHeader, density);
+        final int capsuleH = computeStackedCapsuleHeightPx(toolbarHeader, density);
         LinearLayout wrapper = null;
         LinearLayout capsule = null;
         View existingChip = activeChipRef != null ? activeChipRef.get() : null;
@@ -503,6 +539,16 @@ final class RamblerPostDictationUndoChip {
                 capsule = innerLl;
                 wrapper.animate().cancel();
                 wrapper.setAlpha(1f);
+                wrapper.setPadding(
+                        sideInset,
+                        Math.round(4f * density),
+                        sideInset,
+                        Math.round(2f * density));
+                ViewGroup.LayoutParams capLp = capsule.getLayoutParams();
+                if (capLp != null && capLp.height != capsuleH) {
+                    capLp.height = capsuleH;
+                    capsule.setLayoutParams(capLp);
+                }
                 reusing = true;
             }
         }
@@ -517,9 +563,9 @@ final class RamblerPostDictationUndoChip {
             wrapper.setOrientation(LinearLayout.HORIZONTAL);
             wrapper.setGravity(Gravity.CENTER_VERTICAL);
             wrapper.setPadding(
-                    Math.round(8f * density),
-                    Math.round(6f * density),
-                    Math.round(8f * density),
+                    sideInset,
+                    Math.round(4f * density),
+                    sideInset,
                     Math.round(2f * density));
             wrapper.setClickable(true);
             wrapper.setFocusable(false);
@@ -528,16 +574,18 @@ final class RamblerPostDictationUndoChip {
             capsule.setTag(INNER_CAPSULE_TAG);
             capsule.setOrientation(LinearLayout.HORIZONTAL);
             capsule.setGravity(Gravity.CENTER_VERTICAL);
-            capsule.setPadding(Math.round(4f * density), 0, Math.round(8f * density), 0);
+            capsule.setPadding(Math.round(6f * density), 0, Math.round(6f * density), 0);
             capsule.setElevation(0f);
             wrapper.addView(capsule, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, capsuleH));
         }
 
+        activeBarBg = pal.barBg;
+        activeChipBg = pal.chipBg;
         applyTrayBackground(capsule, pal.barBg, capsuleH);
         populateTray(
                 capsule, uiCtx, density, pal,
-                chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss);
+                chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss, true);
 
         if (!reusing) {
             wrapper.setAlpha(0f);
@@ -560,6 +608,9 @@ final class RamblerPostDictationUndoChip {
             cancelTimer();
         } else {
             scheduleAutoDismiss();
+            scheduleThemeRefresh(
+                    wrapper, capsule, capsuleH, toolbarHeader, uiCtx, density,
+                    chips, activeId, showOriginal, autoResumeLabel, callback, onDismiss, true);
         }
     }
 
@@ -573,6 +624,7 @@ final class RamblerPostDictationUndoChip {
             public void onViewDetachedFromWindow(View v) {
                 if (activeChipRef != null && activeChipRef.get() == v) {
                     cancelTimer();
+                    cancelThemeRefresh();
                     clearTrackedHeaderListeners();
                     activeChipRef = null;
                     activeHostRef = null;
@@ -800,7 +852,8 @@ final class RamblerPostDictationUndoChip {
             boolean showOriginal,
             String autoResumeLabel,
             ActionCallback callback,
-            Runnable onDismiss) {
+            Runnable onDismiss,
+            boolean isStacked) {
         final boolean anyBusy = busyId != null;
         final int chipH = Math.round(34f * density);
         final int gapPx = Math.round(6f * density);
@@ -817,7 +870,7 @@ final class RamblerPostDictationUndoChip {
         closeLp.rightMargin = gapPx;
         tray.addView(closeBtn, closeLp);
 
-        HorizontalScrollView scroll = new HorizontalScrollView(uiCtx);
+        BalanceScrollView scroll = new BalanceScrollView(uiCtx, isStacked ? (chipH + gapPx) : 0);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setFillViewport(true);
@@ -948,6 +1001,58 @@ final class RamblerPostDictationUndoChip {
         }
     }
 
+    private static void scheduleThemeRefresh(
+            View rootTray,
+            LinearLayout targetCapsule,
+            int targetHeight,
+            View toolbarHeader,
+            Context uiCtx,
+            float density,
+            List<ChipItem> chips,
+            String activeId,
+            boolean showOriginal,
+            String autoResumeLabel,
+            ActionCallback callback,
+            Runnable onDismiss,
+            boolean isStacked) {
+        cancelThemeRefresh();
+        final WeakReference<View> rootRef = new WeakReference<View>(rootTray);
+        final WeakReference<LinearLayout> capsuleRef = new WeakReference<LinearLayout>(targetCapsule);
+        final WeakReference<View> headerRef = new WeakReference<View>(toolbarHeader);
+        themeRefreshRunnable = () -> {
+            themeRefreshRunnable = null;
+            View root = rootRef.get();
+            LinearLayout capsule = capsuleRef.get();
+            View header = headerRef.get();
+            if (root == null || capsule == null || header == null
+                    || activeChipRef == null || activeChipRef.get() != root
+                    || !root.isAttachedToWindow()
+                    || !header.isAttachedToWindow() || !header.isShown()
+                    || activeBusyId != null) {
+                return;
+            }
+            RamblerWidgetThemeHelper.ToolbarChipPalette fresh =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(header);
+            if (fresh.barBg != activeBarBg || fresh.chipBg != activeChipBg) {
+                activeBarBg = fresh.barBg;
+                activeChipBg = fresh.chipBg;
+                applyTrayBackground(capsule, fresh.barBg, targetHeight);
+                populateTray(
+                        capsule, uiCtx, density, fresh,
+                        chips, activeId, null, showOriginal, autoResumeLabel,
+                        callback, onDismiss, isStacked);
+            }
+        };
+        MAIN.postDelayed(themeRefreshRunnable, THEME_REFRESH_DELAY_MS);
+    }
+
+    private static void cancelThemeRefresh() {
+        if (themeRefreshRunnable != null) {
+            MAIN.removeCallbacks(themeRefreshRunnable);
+            themeRefreshRunnable = null;
+        }
+    }
+
     private static void scheduleAutoDismiss() {
         cancelTimer();
         dismissRunnable = () -> dismissOnMain(true, true);
@@ -959,10 +1064,12 @@ final class RamblerPostDictationUndoChip {
             MAIN.removeCallbacks(dismissRunnable);
             dismissRunnable = null;
         }
+        cancelThemeRefresh();
     }
 
     private static void dismissOnMain(boolean animate, boolean notifyCallback) {
         cancelTimer();
+        cancelThemeRefresh();
         clearTrackedHeaderListeners();
         Runnable cb = notifyCallback ? onDismissCallback : null;
         onDismissCallback = null;
@@ -1066,6 +1173,48 @@ final class RamblerPostDictationUndoChip {
         mask.setCornerRadius(radiusPx);
         mask.setColor(Color.WHITE);
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
+    }
+
+    private static final class BalanceScrollView extends HorizontalScrollView {
+        private final int balanceRightPadPx;
+
+        BalanceScrollView(Context context, int balanceRightPadPx) {
+            super(context);
+            this.balanceRightPadPx = Math.max(0, balanceRightPadPx);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (balanceRightPadPx > 0
+                    && getChildCount() > 0
+                    && getChildAt(0) instanceof LinearLayout row) {
+                if (row.getPaddingRight() != 0) {
+                    row.setPadding(0, 0, 0, 0);
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                int contentW = 0;
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View child = row.getChildAt(i);
+                    if (child.getVisibility() == View.GONE) {
+                        continue;
+                    }
+                    contentW += child.getMeasuredWidth();
+                    if (child.getLayoutParams() instanceof ViewGroup.MarginLayoutParams mlp) {
+                        contentW += mlp.leftMargin + mlp.rightMargin;
+                    }
+                }
+                int availW = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+                int idealRightPad = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                        ? 0
+                        : Math.max(0, Math.min(balanceRightPadPx, availW - contentW));
+                if (row.getPaddingRight() != idealRightPad) {
+                    row.setPadding(0, 0, idealRightPad, 0);
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                }
+                return;
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
     }
 
     private static final class CloseGlyphView extends View {

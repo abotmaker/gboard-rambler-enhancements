@@ -8,6 +8,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.os.Build;
@@ -211,6 +212,15 @@ public final class RamblerWidgetThemeHelper {
         if (drawable instanceof RippleDrawable rd && rd.getNumberOfLayers() > 0) {
             return extractSolidColor(rd.getDrawable(0));
         }
+        if (drawable instanceof LayerDrawable ld) {
+            for (int i = ld.getNumberOfLayers() - 1; i >= 0; i--) {
+                Integer c = extractSolidColor(ld.getDrawable(i));
+                if (c != null && Color.alpha(c.intValue()) >= 16) {
+                    return c;
+                }
+            }
+            return null;
+        }
         if (drawable instanceof ColorDrawable) {
             return Integer.valueOf(((ColorDrawable) drawable).getColor());
         }
@@ -290,19 +300,67 @@ public final class RamblerWidgetThemeHelper {
         return isDarkTheme ? 0xFF000000 : 0xFFECEFF4;
     }
 
+    private static Integer extractViewSurfaceColor(View view) {
+        if (view == null || view.getBackground() == null) {
+            return null;
+        }
+        ColorStateList tint = view.getBackgroundTintList();
+        if (tint != null) {
+            int tintColor = tint.getColorForState(
+                    new int[] {android.R.attr.state_enabled}, tint.getDefaultColor());
+            if (Color.alpha(tintColor) >= 16) {
+                return Integer.valueOf(tintColor);
+            }
+        }
+        return extractSolidColor(view.getBackground());
+    }
+
+    static int compositeOver(int fgColor, int bgColor) {
+        int a = Color.alpha(fgColor);
+        if (a >= 250) {
+            return opaque(fgColor);
+        }
+        int inv = 255 - a;
+        int r = (Color.red(fgColor) * a + Color.red(bgColor) * inv + 127) / 255;
+        int g = (Color.green(fgColor) * a + Color.green(bgColor) * inv + 127) / 255;
+        int b = (Color.blue(fgColor) * a + Color.blue(bgColor) * inv + 127) / 255;
+        return Color.rgb(r, g, b);
+    }
+
+    private static int blendRgb(int from, int to, float ratio) {
+        float inv = 1f - ratio;
+        int r = Math.round(Color.red(from) * inv + Color.red(to) * ratio);
+        int g = Math.round(Color.green(from) * inv + Color.green(to) * ratio);
+        int b = Math.round(Color.blue(from) * inv + Color.blue(to) * ratio);
+        return Color.rgb(r, g, b);
+    }
+
     /** Resolves the pill surface color matching Gboard's normal header bar without tint shift. */
     static int resolveHeaderPillColor(View view, boolean isDarkTheme) {
         Context context = view.getContext();
         int fg = resolveHeaderIconColor(view);
-        Integer directBg = extractSolidColor(view.getBackground());
-        if (directBg == null && view.getParent() instanceof View parent) {
-            directBg = extractSolidColor(parent.getBackground());
-        }
+        Integer directBg = extractViewSurfaceColor(view);
         if (directBg != null && Color.alpha(directBg.intValue()) >= 200) {
             int candidate = opaque(directBg.intValue());
             if ((!isDarkTheme || candidate != Color.WHITE)
                     && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
                 return candidate;
+            }
+        }
+        if (view.getParent() instanceof View parent) {
+            Integer parentBg = extractViewSurfaceColor(parent);
+            if (parentBg != null && Color.alpha(parentBg.intValue()) >= 200) {
+                int candidate = opaque(parentBg.intValue());
+                if ((!isDarkTheme || candidate != Color.WHITE)
+                        && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+                    return candidate;
+                }
+            }
+        }
+        if (view instanceof ViewGroup && view.getWidth() > 0 && view.getHeight() > 0) {
+            Integer renderedBg = inspectRenderedHeaderSurface(view, fg, isDarkTheme);
+            if (renderedBg != null) {
+                return renderedBg.intValue();
             }
         }
         Object inflater = getLayoutInflaterSafely(context);
@@ -324,6 +382,52 @@ public final class RamblerWidgetThemeHelper {
             }
         }
         return isDarkTheme ? 0xFF121212 : 0xFFF2F4F8;
+    }
+
+    private static Integer inspectRenderedHeaderSurface(View root, int fg, boolean isDarkTheme) {
+        if (!(root instanceof ViewGroup group) || root.getWidth() <= 0 || root.getHeight() <= 0) {
+            return null;
+        }
+        int minW = Math.round(root.getWidth() * 0.85f);
+        int minH = Math.round(root.getHeight() * 0.70f);
+        return inspectRenderedHeaderSurfaceRecursive(group, fg, isDarkTheme, minW, minH, 0);
+    }
+
+    private static Integer inspectRenderedHeaderSurfaceRecursive(
+            ViewGroup group, int fg, boolean isDarkTheme, int minW, int minH, int depth) {
+        if (depth > 4) {
+            return null;
+        }
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            View child = group.getChildAt(i);
+            if (child == null || !child.isShown()) {
+                continue;
+            }
+            Object tag = child.getTag();
+            if ("rambler_post_ai_undo_chip".equals(tag)
+                    || "rambler_pause_resume_bar".equals(tag)
+                    || ".background-icon.for-mic".equals(tag)) {
+                continue;
+            }
+            if (child instanceof ViewGroup nested) {
+                Integer deeper = inspectRenderedHeaderSurfaceRecursive(
+                        nested, fg, isDarkTheme, minW, minH, depth + 1);
+                if (deeper != null) {
+                    return deeper;
+                }
+            }
+            if (child.getWidth() >= minW && child.getHeight() >= minH) {
+                Integer surface = extractViewSurfaceColor(child);
+                if (surface != null && Color.alpha(surface.intValue()) >= 200) {
+                    int candidate = opaque(surface.intValue());
+                    if ((!isDarkTheme || candidate != Color.WHITE)
+                            && contrastRatio(candidate, fg) >= MIN_CANDIDATE_CONTRAST) {
+                        return Integer.valueOf(candidate);
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     static final class ToolbarChipPalette {
@@ -393,21 +497,44 @@ public final class RamblerWidgetThemeHelper {
                     && context.getResources().getDisplayMetrics() != null
                     ? Math.max(1f, context.getResources().getDisplayMetrics().density)
                     : 1f;
-            chipBg = inspectNativeChipBackground(headerView, 0, chipFg, barBg, density);
+            chipBg = inspectNativeChipBackground(
+                    headerView, 0, chipFg, barBg, density, headerView.getWidth());
         }
         if (chipBg == null && inflater != null) {
             ColorStateList bgCsl = queryInflaterColorStateList(
                     inflater, ".bg-chip-item-suggestion", true);
-            Integer[] candidates = new Integer[] {
+            Integer[] chipCandidates = new Integer[] {
                     colorForState(bgCsl, enabledState),
-                    queryInflaterColor(inflater, ".bg-chip-item-suggestion:enabled", true),
-                    queryInflaterColor(inflater, ".keytop.dark", true),
-                    queryInflaterColor(inflater, ".keytop", true)
+                    queryInflaterColor(inflater, ".bg-chip-item-suggestion:enabled", true)
             };
-            for (Integer candidate : candidates) {
-                if (candidate != null && isValidToolbarChipBg(candidate.intValue(), chipFg, barBg)) {
-                    chipBg = Integer.valueOf(opaque(candidate.intValue()));
-                    break;
+            for (Integer candidate : chipCandidates) {
+                if (candidate != null) {
+                    Integer resolved = resolveValidToolbarChipBg(candidate.intValue(), chipFg, barBg);
+                    if (resolved != null) {
+                        chipBg = resolved;
+                        break;
+                    }
+                }
+            }
+            if (chipBg == null) {
+                Integer[] keytopCandidates = new Integer[] {
+                        queryInflaterColor(inflater, ".keytop.dark", true),
+                        queryInflaterColor(inflater, ".keytop", true)
+                };
+                for (Integer candidate : keytopCandidates) {
+                    if (candidate != null) {
+                        Integer resolved = resolveValidToolbarChipBg(candidate.intValue(), chipFg, barBg);
+                        if (resolved != null) {
+                            if (darkTheme) {
+                                int blended = blendRgb(resolved.intValue(), barBg, 0.30f);
+                                Integer validBlended = resolveValidToolbarChipBg(blended, chipFg, barBg);
+                                chipBg = validBlended != null ? validBlended : resolved;
+                            } else {
+                                chipBg = resolved;
+                            }
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -416,10 +543,7 @@ public final class RamblerWidgetThemeHelper {
                 int resId = darkTheme
                         ? android.R.color.system_neutral1_800
                         : android.R.color.system_neutral1_100;
-                int sysColor = opaque(context.getColor(resId));
-                if (isValidToolbarChipBg(sysColor, chipFg, barBg)) {
-                    chipBg = Integer.valueOf(sysColor);
-                }
+                chipBg = resolveValidToolbarChipBg(context.getColor(resId), chipFg, barBg);
             } catch (Throwable ignored) {
                 // Fall back to static surface color.
             }
@@ -484,37 +608,45 @@ public final class RamblerWidgetThemeHelper {
     }
 
     private static Integer inspectNativeChipBackground(
-            View view, int depth, int fg, int barBg, float density) {
+            View view, int depth, int fg, int barBg, float density, int headerW) {
         if (view == null || depth > 6 || !view.isShown()) {
             return null;
         }
         Object tag = view.getTag();
-        if (".background-icon.for-mic".equals(tag) || "rambler_post_ai_undo_chip".equals(tag)) {
+        if (".background-icon.for-mic".equals(tag)
+                || "rambler_post_ai_undo_chip".equals(tag)
+                || "rambler_pause_resume_bar".equals(tag)) {
             return null;
         }
-        int minSize = Math.round(24f * density);
+        int minH = Math.round(24f * density);
         int maxH = Math.round(44f * density);
+        int minW = Math.round(48f * density);
+        int maxW = headerW > 0 ? Math.round(headerW * 0.75f) : Integer.MAX_VALUE;
         int h = view.getHeight();
         int w = view.getWidth();
-        if (h >= minSize && h <= maxH && w >= minSize) {
+        if (h >= minH && h <= maxH && w > h && w >= minW && w < maxW) {
             ColorStateList tint = view.getBackgroundTintList();
             if (tint != null) {
                 int tintColor = tint.getColorForState(
                         new int[] {android.R.attr.state_enabled}, tint.getDefaultColor());
-                if (isValidToolbarChipBg(tintColor, fg, barBg)) {
-                    return Integer.valueOf(opaque(tintColor));
+                Integer resolved = resolveValidToolbarChipBg(tintColor, fg, barBg);
+                if (resolved != null) {
+                    return resolved;
                 }
             }
             Integer solid = extractSolidColor(view.getBackground());
-            if (solid != null && isValidToolbarChipBg(solid.intValue(), fg, barBg)) {
-                return Integer.valueOf(opaque(solid.intValue()));
+            if (solid != null) {
+                Integer resolved = resolveValidToolbarChipBg(solid.intValue(), fg, barBg);
+                if (resolved != null) {
+                    return resolved;
+                }
             }
         }
         if (view instanceof ViewGroup group) {
             int count = group.getChildCount();
             for (int i = 0; i < count; i++) {
                 Integer found = inspectNativeChipBackground(
-                        group.getChildAt(i), depth + 1, fg, barBg, density);
+                        group.getChildAt(i), depth + 1, fg, barBg, density, headerW);
                 if (found != null) {
                     return found;
                 }
@@ -523,12 +655,16 @@ public final class RamblerWidgetThemeHelper {
         return null;
     }
 
-    private static boolean isValidToolbarChipBg(int color, int fg, int barBg) {
-        if (Color.alpha(color) < 180) {
-            return false;
+    private static Integer resolveValidToolbarChipBg(int rawColor, int fg, int barBg) {
+        if (Color.alpha(rawColor) < 16) {
+            return null;
         }
-        int c = opaque(color);
-        return contrastRatio(c, fg) >= 3.0 && contrastRatio(c, barBg) >= 1.12;
+        int effective = Color.alpha(rawColor) >= 250
+                ? opaque(rawColor)
+                : compositeOver(rawColor, barBg);
+        return (contrastRatio(effective, fg) >= 3.0 && contrastRatio(effective, barBg) >= 1.12)
+                ? Integer.valueOf(effective)
+                : null;
     }
 
     private static int fallbackSelectedChipBg(

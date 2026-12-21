@@ -714,6 +714,9 @@ public class RamblerPostDictationAndGesturesTest {
             android.widget.LinearLayout capsule =
                     stackedWrapper.findViewWithTag("rambler_post_ai_undo_capsule");
             assertNotNull(capsule);
+            assertEquals(0, stackedWrapper.getPaddingLeft());
+            assertEquals(0, stackedWrapper.getPaddingRight());
+            assertEquals(48, capsule.getLayoutParams().height);
             android.graphics.drawable.GradientDrawable capsuleBg =
                     (android.graphics.drawable.GradientDrawable) capsule.getBackground();
             assertEquals(0xFF121212, capsuleBg.getColor().getDefaultColor());
@@ -744,6 +747,115 @@ public class RamblerPostDictationAndGesturesTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             assertEquals(2, holder.getChildCount());
             org.junit.Assert.assertSame(headerHolder, holder.getChildAt(0));
+
+            // 1b. Measure BalanceScrollView symmetry padding (40px when fitting, 0px when overflowing)
+            //     and verify deferred live Undo chip theme refresh at +180 ms.
+            header.removeView(liveUndoChip);
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Arrays.asList(
+                            new RamblerPostDictationUndoChip.ChipItem("tr_fr", "Fr"),
+                            new RamblerPostDictationUndoChip.ChipItem("tr_de", "De")),
+                    null,
+                    null,
+                    false,
+                    null,
+                    id -> {
+                    },
+                    null);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(400, exact));
+            holder.layout(0, 0, 400, 400);
+
+            android.widget.LinearLayout fitWrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            android.widget.LinearLayout fitCapsule =
+                    fitWrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            android.widget.HorizontalScrollView fitScroll =
+                    (android.widget.HorizontalScrollView) fitCapsule.getChildAt(1);
+            android.widget.LinearLayout fitRow = (android.widget.LinearLayout) fitScroll.getChildAt(0);
+            assertEquals(40, fitRow.getPaddingRight());
+            assertEquals(0xFF2B2C2F, rippleFillColor(fitRow.getChildAt(0)));
+
+            // Add live Undo chip after initial mount -> +200 ms refresh updates chip shade in place.
+            header.addView(liveUndoChip, new FrameLayout.LayoutParams(80, 34));
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(400, exact));
+            holder.layout(0, 0, 400, 400);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(200));
+
+            fitWrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            fitCapsule = fitWrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            fitScroll = (android.widget.HorizontalScrollView) fitCapsule.getChildAt(1);
+            fitRow = (android.widget.LinearLayout) fitScroll.getChildAt(0);
+            assertEquals(0xFF232427, rippleFillColor(fitRow.getChildAt(0)));
+
+            // 6 long chips overflowing 400px -> BalanceScrollView drops trailing padding to 0.
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Arrays.asList(
+                            new RamblerPostDictationUndoChip.ChipItem("c1", "Translate this message into French now"),
+                            new RamblerPostDictationUndoChip.ChipItem("c2", "Translate this message into German now"),
+                            new RamblerPostDictationUndoChip.ChipItem("c3", "Fix grammar and spelling carefully now"),
+                            new RamblerPostDictationUndoChip.ChipItem("c4", "Rewrite in a professional tone today"),
+                            new RamblerPostDictationUndoChip.ChipItem("c5", "Shorten this message concisely today"),
+                            new RamblerPostDictationUndoChip.ChipItem("c6", "Make this sound casual and friendly")),
+                    null,
+                    null,
+                    false,
+                    null,
+                    id -> {
+                    },
+                    null);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            holder.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(400, exact));
+            holder.layout(0, 0, 400, 400);
+            android.widget.LinearLayout overWrapper = (android.widget.LinearLayout) holder.getChildAt(0);
+            android.widget.LinearLayout overCapsule =
+                    overWrapper.findViewWithTag("rambler_post_ai_undo_capsule");
+            android.widget.HorizontalScrollView overScroll =
+                    (android.widget.HorizontalScrollView) overCapsule.getChildAt(1);
+            android.widget.LinearLayout overRow = (android.widget.LinearLayout) overScroll.getChildAt(0);
+            assertEquals(0, overRow.getPaddingRight());
+
+            RamblerPostDictationUndoChip.dismiss();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            // 1c. Full-width tinted child surface beats stale inflater .keyboard-header-area,
+            //     and translucent .bg-chip-item-suggestion composites over barBg.
+            inflater.bgColors.put(".keyboard-header-area", 0xFF282828);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0x24FFFFFF);
+            FrameLayout tintedHeader = new FrameLayout(themedContext);
+            android.view.View tintedPill = new android.view.View(themedContext);
+            android.graphics.drawable.GradientDrawable whitePill =
+                    new android.graphics.drawable.GradientDrawable();
+            whitePill.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            whitePill.setColor(0xFFFFFFFF);
+            tintedPill.setBackground(whitePill);
+            tintedPill.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF121212));
+            tintedHeader.addView(tintedPill, new FrameLayout.LayoutParams(400, 50));
+            activity.setContentView(tintedHeader);
+            tintedHeader.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(50, exact));
+            tintedHeader.layout(0, 0, 400, 50);
+
+            RamblerWidgetThemeHelper.ToolbarChipPalette tintedPal =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(tintedHeader);
+            assertEquals(0xFF121212, tintedPal.barBg);
+            int expectedR = (255 * 0x24 + 0x12 * (255 - 0x24) + 127) / 255;
+            assertTrue("Expected composited chip channel near " + expectedR + ", got "
+                    + android.graphics.Color.red(tintedPal.chipBg),
+                    Math.abs(android.graphics.Color.red(tintedPal.chipBg) - expectedR) <= 1);
+            assertTrue("Expected neutral grey chip, got #" + Integer.toHexString(tintedPal.chipBg),
+                    android.graphics.Color.red(tintedPal.chipBg) == android.graphics.Color.green(tintedPal.chipBg)
+                            && android.graphics.Color.green(tintedPal.chipBg) == android.graphics.Color.blue(tintedPal.chipBg));
+
+            // Restore inflater colors for overlay fallback assertions.
+            inflater.bgColors.put(".keyboard-header-area", 0xFF121212);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0xFF2B2C2F);
 
             // 2. Overlay fallback path (no vertical LinearLayout wrapping header).
             RamblerPostDictationUndoChip.clearForTesting();
