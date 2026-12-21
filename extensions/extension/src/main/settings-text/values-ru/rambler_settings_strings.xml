@@ -1151,4 +1151,8 @@
     <string name="rambler_pd_chips_failed">Ошибка действия (%1$s) — оставлен оригинал.</string>
     <string name="rambler_hub_post_ai_summary_chips">Быстрых кнопок: %1$d</string>
     <string name="rambler_cat_chips_summary">Закрепите до 3 ИИ-действий по нажатию (перевод, улучшение, сокращение или свои промпты) на панели после диктовки.</string>
+    <string name="rambler_pd_chips_toast_applied">Применено: %1$s</string>
+    <string name="rambler_pd_chips_toast_unchanged">Изменения не требуются</string>
+    <string name="rambler_pd_chips_toast_restored">Восстановлен оригинал</string>
+    <string name="rambler_pd_cp_badge_manual">Вручную</string>
 </resources>

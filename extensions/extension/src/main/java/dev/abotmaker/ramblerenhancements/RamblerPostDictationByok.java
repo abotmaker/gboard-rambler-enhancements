@@ -11,6 +11,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -227,17 +228,29 @@ public final class RamblerPostDictationByok {
         final String userMessage;
         final String label;
         final boolean includedAppRules;
+        final String sourceId;
 
         Task(String kind, String systemPrompt, String userMessage, String label) {
-            this(kind, systemPrompt, userMessage, label, false);
+            this(kind, systemPrompt, userMessage, label, false, null);
         }
 
         Task(String kind, String systemPrompt, String userMessage, String label, boolean includedAppRules) {
+            this(kind, systemPrompt, userMessage, label, includedAppRules, null);
+        }
+
+        Task(
+                String kind,
+                String systemPrompt,
+                String userMessage,
+                String label,
+                boolean includedAppRules,
+                String sourceId) {
             this.kind = kind;
             this.systemPrompt = systemPrompt;
             this.userMessage = userMessage;
             this.label = label;
             this.includedAppRules = includedAppRules;
+            this.sourceId = sourceId;
         }
     }
 
@@ -273,6 +286,7 @@ public final class RamblerPostDictationByok {
             (config, task) -> RamblerWritingToolsByokClient.callCustom(
                     config, task.systemPrompt, task.userMessage);
     private static final EditorBridge DEFAULT_EDITOR_BRIDGE = new ReflectiveEditorBridge();
+    private static WeakReference<Toast> activeToastRef;
     private static final ToastNotifier DEFAULT_TOAST = (ctx, msg) -> {
         if (ctx == null || msg == null || msg.isEmpty()) {
             return;
@@ -280,7 +294,13 @@ public final class RamblerPostDictationByok {
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         MAIN.post(() -> {
             try {
-                Toast.makeText(app, msg, Toast.LENGTH_SHORT).show();
+                Toast prev = activeToastRef != null ? activeToastRef.get() : null;
+                if (prev != null) {
+                    prev.cancel();
+                }
+                Toast toast = Toast.makeText(app, msg, Toast.LENGTH_SHORT);
+                activeToastRef = new WeakReference<Toast>(toast);
+                toast.show();
             } catch (Throwable ignored) {
                 // Never crash on toast failure.
             }
@@ -593,6 +613,9 @@ public final class RamblerPostDictationByok {
         final Context appCtx = context.getApplicationContext() != null
                 ? context.getApplicationContext()
                 : context;
+        ToastNotifier toast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
 
         // 1. Revert to Original (0 ms, no API call).
         if (chipId == null) {
@@ -604,6 +627,7 @@ public final class RamblerPostDictationByok {
                 return false;
             }
             session.activeChipId = null;
+            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_restored));
             showSessionBar(appCtx, session);
             return true;
         }
@@ -622,6 +646,14 @@ public final class RamblerPostDictationByok {
             }
             session.activeChipId = chipId;
             session.lastAppliedChipId = chipId;
+            ActionChip cachedChip = findChipById(session.chips, chipId);
+            String cachedLabel = cachedChip != null
+                    ? cachedChip.label
+                    : (session.autoLabel != null && !session.autoLabel.isEmpty()
+                            ? session.autoLabel
+                            : RamblerText.get(appCtx, R.string.rambler_pd_undo_chip_ai));
+            toast.show(appCtx, RamblerText.format(
+                    appCtx, R.string.rambler_pd_chips_toast_applied, cachedLabel));
             showSessionBar(appCtx, session);
             return true;
         }
@@ -720,7 +752,8 @@ public final class RamblerPostDictationByok {
             session.exactOriginalCaptured = true;
         }
 
-        if (!finalText.equals(session.currentText)) {
+        boolean changed = !finalText.equals(session.currentText);
+        if (changed) {
             if (!bridge.replaceBeforeCursor(session.pcn, deleteLen, finalText)) {
                 logInfo("chip fail: replaceBeforeCursor returned false");
                 toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
@@ -733,7 +766,13 @@ public final class RamblerPostDictationByok {
         session.cache.put(chipId, finalText);
         session.activeChipId = chipId;
         session.lastAppliedChipId = chipId;
-        logInfo("chip ok: id=" + chipId + " gen=" + session.gen + " ms=" + result.elapsedMs);
+        ActionChip appliedChip = findChipById(session.chips, chipId);
+        String appliedLabel = appliedChip != null ? appliedChip.label : chipId;
+        toast.show(context, changed
+                ? RamblerText.format(context, R.string.rambler_pd_chips_toast_applied, appliedLabel)
+                : RamblerText.get(context, R.string.rambler_pd_chips_toast_unchanged));
+        logInfo("chip ok: id=" + chipId + " changed=" + changed + " gen=" + session.gen
+                + " ms=" + result.elapsedMs);
         showSessionBar(context, session);
     }
 
@@ -776,10 +815,7 @@ public final class RamblerPostDictationByok {
         List<RamblerPostDictationUndoChip.ChipItem> items =
                 new ArrayList<RamblerPostDictationUndoChip.ChipItem>(session.chips.size());
         for (ActionChip chip : session.chips) {
-            String display = ActionChip.KIND_TRANSLATE.equals(chip.kind)
-                    ? ("\u2192 " + chip.label)
-                    : chip.label;
-            items.add(new RamblerPostDictationUndoChip.ChipItem(chip.id, display));
+            items.add(new RamblerPostDictationUndoChip.ChipItem(chip.id, chip.label));
         }
         boolean showOriginal = session.activeChipId != null;
         String autoResumeLabel = (session.activeChipId == null && session.cache.containsKey(AUTO_CHIP_ID))
@@ -962,7 +998,8 @@ public final class RamblerPostDictationByok {
                         sys,
                         matchedPrompt.spokenBody.trim(),
                         label,
-                        hasAppRules);
+                        hasAppRules,
+                        matchedPrompt.customPrompt.id);
             }
         }
 
@@ -1733,17 +1770,28 @@ public final class RamblerPostDictationByok {
     }
 
     private static String matchInitialChipId(List<ActionChip> chips, Task task) {
-        if (chips != null && task != null && task.label != null && !task.label.isEmpty()) {
-            for (ActionChip chip : chips) {
-                if (Task.KIND_TRANSLATE.equals(task.kind)
-                        && ActionChip.KIND_TRANSLATE.equals(chip.kind)
-                        && chip.value.equalsIgnoreCase(task.label)) {
-                    return chip.id;
+        if (chips != null && task != null) {
+            if (Task.KIND_CUSTOM_PROMPT.equals(task.kind)
+                    && task.sourceId != null && !task.sourceId.isEmpty()) {
+                for (ActionChip chip : chips) {
+                    if (ActionChip.KIND_CUSTOM_PROMPT.equals(chip.kind)
+                            && task.sourceId.equals(chip.value)) {
+                        return chip.id;
+                    }
                 }
-                if (Task.KIND_CUSTOM_PROMPT.equals(task.kind)
-                        && ActionChip.KIND_CUSTOM_PROMPT.equals(chip.kind)
-                        && chip.label.equalsIgnoreCase(task.label)) {
-                    return chip.id;
+            }
+            if (task.label != null && !task.label.isEmpty()) {
+                for (ActionChip chip : chips) {
+                    if (Task.KIND_TRANSLATE.equals(task.kind)
+                            && ActionChip.KIND_TRANSLATE.equals(chip.kind)
+                            && chip.value.equalsIgnoreCase(task.label)) {
+                        return chip.id;
+                    }
+                    if (Task.KIND_CUSTOM_PROMPT.equals(task.kind)
+                            && ActionChip.KIND_CUSTOM_PROMPT.equals(chip.kind)
+                            && chip.label.equalsIgnoreCase(task.label)) {
+                        return chip.id;
+                    }
                 }
             }
         }

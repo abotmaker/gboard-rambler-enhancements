@@ -507,6 +507,8 @@ public class RamblerPostDictationAndGesturesTest {
 
         AtomicReference<String> buffer = new AtomicReference<>("Hi, hello everyone ");
         AtomicInteger runnerCalls = new AtomicInteger();
+        AtomicReference<String> lastToast = new AtomicReference<>();
+        AtomicBoolean returnUnchanged = new AtomicBoolean(false);
         List<String> userMessages = new ArrayList<>();
         RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
             @Override
@@ -532,14 +534,16 @@ public class RamblerPostDictationAndGesturesTest {
                 (cfg, task) -> {
                     runnerCalls.incrementAndGet();
                     userMessages.add(task.userMessage);
+                    if (returnUnchanged.get()) {
+                        return RamblerWritingToolsByokClient.CallResult.ok(task.userMessage, 200, 40);
+                    }
                     if ("French".equals(task.label)) {
                         return RamblerWritingToolsByokClient.CallResult.ok("Bonjour tout le monde", 200, 70);
                     }
                     return RamblerWritingToolsByokClient.CallResult.ok("Hi all", 200, 60);
                 },
                 bridge,
-                (ctx, msg) -> {
-                },
+                (ctx, msg) -> lastToast.set(msg),
                 true);
 
         // 1. Skipped on password field.
@@ -568,17 +572,20 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals(1, runnerCalls.get());
         assertEquals("hello everyone", userMessages.get(0));
         assertEquals("Hi, Bonjour tout le monde", buffer.get());
+        assertEquals("Applied French", lastToast.get());
         assertTrue(RamblerPostDictationByok.hasPendingUndo());
 
         // 5. Revert to Original -> 0 calls, restores exact original including trailing space.
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
         assertEquals(1, runnerCalls.get());
         assertEquals("Hi, hello everyone ", buffer.get());
+        assertEquals("Restored original", lastToast.get());
 
         // 6. Re-trigger French -> 0 calls (cache hit).
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
         assertEquals(1, runnerCalls.get());
         assertEquals("Hi, Bonjour tout le monde", buffer.get());
+        assertEquals("Applied French", lastToast.get());
 
         // 7. Trigger Shorten -> transforms original text (NOT French).
         assertTrue(RamblerPostDictationByok.triggerActionChip(
@@ -586,28 +593,162 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals(2, runnerCalls.get());
         assertEquals("hello everyone", userMessages.get(1));
         assertEquals("Hi, Hi all", buffer.get());
+        assertEquals("Applied Shorten", lastToast.get());
 
         // 8. Revert restores exact original again.
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
         assertEquals("Hi, hello everyone ", buffer.get());
+        assertEquals("Restored original", lastToast.get());
 
         // 9. Re-apply Shorten, then manual edit -> refuses overwrite and clears session.
         assertTrue(RamblerPostDictationByok.triggerActionChip(
                 context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
         assertEquals(2, runnerCalls.get());
         assertEquals("Hi, Hi all", buffer.get());
+        assertEquals("Applied Shorten", lastToast.get());
         buffer.set("Hi, Hi all folks");
         assertFalse(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
         assertEquals("Hi, Hi all folks", buffer.get());
         assertFalse(RamblerPostDictationByok.hasActiveActionBar());
 
-        // 10. onNewDictationStarted() clears active session.
+        // 10. Unchanged output shows "No changes needed".
         buffer.set("hello everyone");
+        returnUnchanged.set(true);
         assertFalse(RamblerPostDictationByok.maybeRunAsync(
                 context, new Object(), editor, "com.whatsapp", "hello everyone", 0));
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("No changes needed", lastToast.get());
+
+        // 11. onNewDictationStarted() clears active session.
         assertTrue(RamblerPostDictationByok.hasActiveActionBar());
         RamblerPostDictationByok.onNewDictationStarted();
         assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+    }
+
+    @Test
+    public void actionChipsBarMountsInToolbarWithGboardThemeAndNoEmojis() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        String prevBgMethod = RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD;
+        String prevFgMethod = RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD;
+        RamblerWidgetThemeHelper.clearForTesting();
+        RamblerPostDictationUndoChip.clearForTesting();
+
+        try {
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = "bg";
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = "fg";
+            RamblerFlagRuntime.seedApplicationContext(activity);
+
+            RamblerEnhancementsTest.FakeStyledLayoutInflater inflater =
+                    new RamblerEnhancementsTest.FakeStyledLayoutInflater();
+            inflater.bgColors.put(".keyboard-header-area", 0xFF121212);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0xFF2B2C2F);
+            inflater.bgColors.put(".bg-chip-item-suggestion:selected", 0xFFD2E3FC);
+            inflater.fgColors.put(".chip-item-suggestion-text", 0xFFE3E3E3);
+            inflater.fgColors.put(".chip-item-suggestion-text:selected", 0xFF181B22);
+            inflater.fgColors.put(".icon.for-header-icon", 0xFFE3E3E3);
+
+            Context themedContext = new android.content.ContextWrapper(activity) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return inflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+
+            FrameLayout root = new FrameLayout(themedContext);
+            activity.setContentView(root);
+            FrameLayout header = new FrameLayout(themedContext);
+            FrameLayout.LayoutParams headerLp = new FrameLayout.LayoutParams(400, 50);
+            headerLp.topMargin = 200;
+            root.addView(header, headerLp);
+
+            android.view.View leftEdge = new android.view.View(themedContext);
+            header.addView(leftEdge, new FrameLayout.LayoutParams(48, 50));
+            android.view.View rightEdge = new android.view.View(themedContext);
+            FrameLayout.LayoutParams rightLp = new FrameLayout.LayoutParams(48, 50);
+            rightLp.leftMargin = 352;
+            header.addView(rightEdge, rightLp);
+
+            FrameLayout body = new FrameLayout(themedContext);
+            FrameLayout.LayoutParams bodyLp = new FrameLayout.LayoutParams(400, 300);
+            bodyLp.topMargin = 250;
+            root.addView(body, bodyLp);
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(600, exact));
+            root.layout(0, 0, 400, 600);
+
+            // Simulate Spacebar dictation reporting the tall QWERTY body view.
+            RamblerPostDictationUndoChip.rememberKeyboardView(body);
+            RamblerPostDictationUndoChip.showActionBar(
+                    themedContext,
+                    Arrays.asList(
+                            new RamblerPostDictationUndoChip.ChipItem("tr_french", "French"),
+                            new RamblerPostDictationUndoChip.ChipItem("cp_genz", "genz"),
+                            new RamblerPostDictationUndoChip.ChipItem("builtin_grammar", "Fix grammar")),
+                    "cp_genz",
+                    null,
+                    true,
+                    null,
+                    id -> {
+                    },
+                    null);
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
+            FrameLayout content = activity.findViewById(android.R.id.content);
+            android.widget.LinearLayout tray = content.findViewWithTag("rambler_post_ai_undo_chip");
+            assertNotNull(tray);
+            FrameLayout.LayoutParams trayLp = (FrameLayout.LayoutParams) tray.getLayoutParams();
+            assertTrue("Expected tray topMargin in header band [200..210], got " + trayLp.topMargin,
+                    trayLp.topMargin >= 200 && trayLp.topMargin <= 210);
+            assertTrue("Expected leftMargin >= 46, got " + trayLp.leftMargin, trayLp.leftMargin >= 46);
+            assertTrue("Expected right edge <= 352, got " + (trayLp.leftMargin + trayLp.width),
+                    trayLp.leftMargin + trayLp.width <= 352);
+
+            android.graphics.drawable.GradientDrawable trayBg =
+                    (android.graphics.drawable.GradientDrawable) tray.getBackground();
+            assertEquals(0xFF121212, trayBg.getColor().getDefaultColor());
+
+            android.widget.HorizontalScrollView scroll =
+                    (android.widget.HorizontalScrollView) tray.getChildAt(1);
+            android.widget.LinearLayout row = (android.widget.LinearLayout) scroll.getChildAt(0);
+            assertEquals(4, row.getChildCount());
+
+            android.widget.TextView origChip = (android.widget.TextView) row.getChildAt(0);
+            android.widget.TextView frChip = (android.widget.TextView) row.getChildAt(1);
+            android.widget.TextView genzChip = (android.widget.TextView) row.getChildAt(2);
+            android.widget.TextView grammarChip = (android.widget.TextView) row.getChildAt(3);
+
+            assertEquals(0xFF2B2C2F, rippleFillColor(frChip));
+            assertEquals(0xFFE3E3E3, frChip.getCurrentTextColor());
+            assertEquals(0xFFD2E3FC, rippleFillColor(genzChip));
+            assertEquals(0xFF181B22, genzChip.getCurrentTextColor());
+
+            for (android.widget.TextView tv : Arrays.asList(origChip, frChip, genzChip, grammarChip)) {
+                String txt = tv.getText().toString();
+                assertFalse("Unexpected tick/arrow symbol in chip: " + txt,
+                        txt.contains("\u2713") || txt.contains("\u2192")
+                                || txt.contains("\u21BA") || txt.contains("\u21BB"));
+            }
+        } finally {
+            RamblerPostDictationUndoChip.clearForTesting();
+            RamblerWidgetThemeHelper.clearForTesting();
+            RamblerFlagRuntime.clearForTesting();
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
+        }
+    }
+
+    private static int rippleFillColor(android.view.View view) {
+        android.graphics.drawable.RippleDrawable rd =
+                (android.graphics.drawable.RippleDrawable) view.getBackground();
+        android.graphics.drawable.GradientDrawable gd =
+                (android.graphics.drawable.GradientDrawable) rd.getDrawable(0);
+        return gd.getColor().getDefaultColor();
     }
 
     @Test

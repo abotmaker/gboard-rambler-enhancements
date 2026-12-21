@@ -1151,4 +1151,8 @@
     <string name="rambler_pd_chips_failed">Помилка дії (%1$s) — залишено оригінал.</string>
     <string name="rambler_hub_post_ai_summary_chips">Швидких кнопок: %1$d</string>
     <string name="rambler_cat_chips_summary">Закріпіть до 3 ШІ-дій за запитом (переклад, покращення, скорочення або власні запити) на панелі після диктування.</string>
+    <string name="rambler_pd_chips_toast_applied">Застосовано: %1$s</string>
+    <string name="rambler_pd_chips_toast_unchanged">Зміни не потрібні</string>
+    <string name="rambler_pd_chips_toast_restored">Відновлено оригінал</string>
+    <string name="rambler_pd_cp_badge_manual">Вручну</string>
 </resources>

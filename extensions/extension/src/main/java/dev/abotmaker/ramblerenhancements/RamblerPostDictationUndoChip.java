@@ -2,7 +2,9 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -14,7 +16,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -22,22 +23,26 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Compact floating pill shown briefly after dictation finishes.
+ * Native-styled post-dictation action chip tray mounted over the center slot of Gboard's
+ * keyboard toolbar header (leaving the left grid and right microphone icons visible and
+ * clickable).
  *
- * <p>Supports both the legacy 1-tap ping-pong undo pill (after automatic AI post-processing) and
- * the opt-in on-demand quick-action bar (up to 3 pinned actions + instant {@code Original}
- * revert), sharing the exact same monochrome pill layout and color palette. Floats over Gboard's
- * keyboard window without mutating Gboard's layout hierarchy or depending on Android Toast
- * notifications.</p>
+ * <p>Colors are resolved dynamically from Gboard's active theme via
+ * {@link RamblerWidgetThemeHelper#resolveToolbarChipColors(View)}, with plain text labels (no
+ * ticks, arrows, or emojis) and an opaque center mask so underlying toolbar icons never bleed
+ * through.</p>
  */
 final class RamblerPostDictationUndoChip {
     static final long AUTO_DISMISS_MS = 7000L;
-    private static final long SHOW_ANIM_MS = 170L;
-    private static final long HIDE_ANIM_MS = 150L;
+    private static final long SHOW_ANIM_MS = 140L;
+    private static final long HIDE_ANIM_MS = 120L;
     private static final String CHIP_TAG = "rambler_post_ai_undo_chip";
+    private static final String WIDGET_SOFT_KEYBOARD_VIEW_CLASS =
+            "com.google.android.libraries.inputmethod.companionwidget.widget.WidgetSoftKeyboardView";
 
     interface ToggleAction {
         /**
@@ -64,10 +69,15 @@ final class RamblerPostDictationUndoChip {
     }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static volatile WeakReference<View> keyboardViewRef;
+    private static volatile WeakReference<View> headerViewRef;
+    private static volatile WeakReference<View> bodyViewRef;
+    private static volatile WeakReference<View> ramblerHeaderRef;
     private static volatile WeakReference<View> fallbackHostRef;
     private static WeakReference<ViewGroup> activeHostRef;
     private static WeakReference<View> activeChipRef;
+    private static WeakReference<View> trackedHeaderRef;
+    private static View.OnLayoutChangeListener trackedHeaderLayoutListener;
+    private static View.OnAttachStateChangeListener trackedHeaderAttachListener;
     private static volatile String activeBusyId;
     private static Runnable dismissRunnable;
     private static Runnable onDismissCallback;
@@ -76,16 +86,34 @@ final class RamblerPostDictationUndoChip {
     private RamblerPostDictationUndoChip() {
     }
 
+    private static boolean isWidgetRoot(View view) {
+        return view != null && WIDGET_SOFT_KEYBOARD_VIEW_CLASS.equals(view.getClass().getName());
+    }
+
     static void rememberKeyboardView(View view) {
-        if (view != null) {
-            keyboardViewRef = new WeakReference<View>(view);
+        if (view == null || isWidgetRoot(view)) {
+            return;
+        }
+        float density = safeDensity(view.getContext());
+        int maxHeaderH = Math.round(96f * density);
+        int h = view.getHeight();
+        if (h > 0 && h <= maxHeaderH) {
+            headerViewRef = new WeakReference<View>(view);
+        } else if (h > maxHeaderH) {
+            bodyViewRef = new WeakReference<View>(view);
+        } else if (fallbackHostRef == null || fallbackHostRef.get() == null) {
+            fallbackHostRef = new WeakReference<View>(view);
         }
     }
 
     static void rememberFallbackHost(View view) {
-        if (view != null) {
-            fallbackHostRef = new WeakReference<View>(view);
+        if (view == null) {
+            return;
         }
+        if (!isWidgetRoot(view)) {
+            ramblerHeaderRef = new WeakReference<View>(view);
+        }
+        fallbackHostRef = new WeakReference<View>(view);
     }
 
     static void show(
@@ -96,7 +124,41 @@ final class RamblerPostDictationUndoChip {
         if (context == null || onToggle == null) {
             return;
         }
-        MAIN.post(() -> showOnMain(context, initialShowingOriginal, onToggle, onDismiss));
+        MAIN.post(() -> showLegacyOnMain(context, initialShowingOriginal, onToggle, onDismiss));
+    }
+
+    private static void showLegacyOnMain(
+            Context context,
+            boolean initialShowingOriginal,
+            ToggleAction onToggle,
+            Runnable onDismiss) {
+        showingOriginalState = initialShowingOriginal;
+        String autoLabel = initialShowingOriginal
+                ? RamblerText.get(context, R.string.rambler_pd_undo_chip_ai)
+                : null;
+        ActionCallback callback = chipId -> {
+            boolean swapped = false;
+            try {
+                swapped = onToggle.run();
+            } catch (Throwable ignored) {
+                swapped = false;
+            }
+            if (!swapped) {
+                dismissOnMain(true, true);
+                return;
+            }
+            showingOriginalState = !showingOriginalState;
+            showLegacyOnMain(context, showingOriginalState, onToggle, onDismiss);
+        };
+        showActionBarOnMain(
+                context,
+                Collections.<ChipItem>emptyList(),
+                null,
+                null,
+                !initialShowingOriginal,
+                autoLabel,
+                callback,
+                onDismiss);
     }
 
     static void showActionBar(
@@ -145,13 +207,153 @@ final class RamblerPostDictationUndoChip {
 
     static void clearForTesting() {
         cancelTimer();
+        clearTrackedHeaderListeners();
         activeHostRef = null;
         activeChipRef = null;
         activeBusyId = null;
-        keyboardViewRef = null;
+        headerViewRef = null;
+        bodyViewRef = null;
+        ramblerHeaderRef = null;
         fallbackHostRef = null;
         onDismissCallback = null;
         showingOriginalState = false;
+    }
+
+    static View resolveToolbarHeaderView() {
+        View header = pickView(headerViewRef);
+        if (header != null && isValidToolbarHeader(header)) {
+            return header;
+        }
+
+        View body = pickAttachedView(bodyViewRef);
+        View scanRoot = findAnyAttachedRoot(bodyViewRef, ramblerHeaderRef, headerViewRef, fallbackHostRef);
+        if (scanRoot != null) {
+            View found = findVisibleToolbarHeader(scanRoot, body);
+            if (found != null) {
+                headerViewRef = new WeakReference<View>(found);
+                return found;
+            }
+        }
+
+        View ramblerHeader = pickAttachedView(ramblerHeaderRef);
+        if (ramblerHeader != null) {
+            if (isValidToolbarHeader(ramblerHeader)) {
+                return ramblerHeader;
+            }
+            if (ramblerHeader.getParent() instanceof ViewGroup parent
+                    && isValidToolbarHeader(parent)) {
+                return parent;
+            }
+        }
+
+        // Synthetic/test fallback only — never return bodyViewRef so chips never cover QWERTY keys.
+        View fallback = pickAttachedView(fallbackHostRef);
+        if (fallback != null && !isWidgetRoot(fallback) && fallback != body) {
+            return fallback;
+        }
+        return null;
+    }
+
+    private static boolean isValidToolbarHeader(View view) {
+        if (view == null || !view.isAttachedToWindow() || !view.isShown() || isWidgetRoot(view)) {
+            return false;
+        }
+        float density = safeDensity(view.getContext());
+        int minH = Math.round(28f * density);
+        int maxH = Math.round(96f * density);
+        int h = view.getHeight();
+        return view.getWidth() > 0 && h >= minH && h <= maxH;
+    }
+
+    private static View findAnyAttachedRoot(
+            WeakReference<View> r1,
+            WeakReference<View> r2,
+            WeakReference<View> r3,
+            WeakReference<View> r4) {
+        View[] candidates = new View[] {
+                pickAttachedView(r1),
+                pickAttachedView(r2),
+                pickAttachedView(r3),
+                pickAttachedView(r4)
+        };
+        for (View v : candidates) {
+            if (v != null && v.getRootView() != null) {
+                return v.getRootView();
+            }
+        }
+        return null;
+    }
+
+    private static View findVisibleToolbarHeader(View root, View body) {
+        float density = safeDensity(root.getContext());
+        int minH = Math.round(28f * density);
+        int maxH = Math.round(96f * density);
+        int[] bodyLoc = new int[2];
+        boolean hasBody = body != null && body.isAttachedToWindow()
+                && body.getWidth() > 0 && body.getHeight() > maxH;
+        if (hasBody) {
+            body.getLocationInWindow(bodyLoc);
+        }
+
+        HeaderSearchResult result = new HeaderSearchResult();
+        scanForToolbarHeader(root, body, hasBody, bodyLoc[1], minH, maxH, density, 0, result);
+        if (result.softKeyboardHeader != null) {
+            return result.softKeyboardHeader;
+        }
+        return result.aboveBodyHeader;
+    }
+
+    private static final class HeaderSearchResult {
+        View softKeyboardHeader;
+        int bestSoftDist = Integer.MAX_VALUE;
+        View aboveBodyHeader;
+        int bestAboveDist = Integer.MAX_VALUE;
+    }
+
+    private static void scanForToolbarHeader(
+            View view,
+            View body,
+            boolean hasBody,
+            int bodyTop,
+            int minH,
+            int maxH,
+            float density,
+            int depth,
+            HeaderSearchResult result) {
+        if (view == null || depth > 16 || !(view instanceof ViewGroup group)
+                || view == body || CHIP_TAG.equals(view.getTag())) {
+            return;
+        }
+        if (!view.isAttachedToWindow() || !view.isShown() || view.getWidth() <= 0) {
+            return;
+        }
+        int h = view.getHeight();
+        if (!isWidgetRoot(view) && h >= minH && h <= maxH) {
+            String clsName = view.getClass().getName();
+            int[] loc = new int[2];
+            view.getLocationInWindow(loc);
+            int dist = hasBody ? Math.abs(bodyTop - (loc[1] + h)) : 0;
+            if (clsName.endsWith(".SoftKeyboardView")) {
+                if (dist < result.bestSoftDist || result.softKeyboardHeader == null) {
+                    result.softKeyboardHeader = view;
+                    result.bestSoftDist = dist;
+                }
+            } else if (hasBody
+                    && view.getWidth() >= body.getWidth() * 0.75f
+                    && loc[1] + h <= bodyTop + Math.round(16f * density)
+                    && loc[1] >= bodyTop - Math.round(110f * density)) {
+                int gap = Math.abs(bodyTop - (loc[1] + h));
+                if (gap < result.bestAboveDist || result.aboveBodyHeader == null) {
+                    result.aboveBodyHeader = view;
+                    result.bestAboveDist = gap;
+                }
+            }
+        }
+        int count = group.getChildCount();
+        for (int i = 0; i < count; i++) {
+            scanForToolbarHeader(
+                    group.getChildAt(i), body, hasBody, bodyTop, minH, maxH, density, depth + 1, result);
+        }
     }
 
     private static void showActionBarOnMain(
@@ -163,28 +365,28 @@ final class RamblerPostDictationUndoChip {
             String autoResumeLabel,
             ActionCallback callback,
             Runnable onDismiss) {
-        View anchor = pickAttachedView(keyboardViewRef);
-        if (anchor == null) {
-            anchor = pickAttachedView(fallbackHostRef);
-        }
-        FrameLayout host = findOverlayFrame(anchor);
-        if (host == null || anchor == null) {
+        View toolbarHeader = resolveToolbarHeaderView();
+        FrameLayout host = findOverlayFrame(toolbarHeader);
+        if (host == null || toolbarHeader == null) {
             return;
         }
 
         final Context uiCtx = host.getContext() != null ? host.getContext() : context;
-        final float density = uiCtx.getResources().getDisplayMetrics().density;
-        final boolean darkTheme = isDarkKeyboard(anchor);
+        final float density = safeDensity(uiCtx);
+        final RamblerWidgetThemeHelper.ToolbarChipPalette pal =
+                RamblerWidgetThemeHelper.resolveToolbarChipColors(toolbarHeader);
 
-        LinearLayout pill = null;
+        FrameLayout.LayoutParams trayLp = computeTrayLayoutParams(host, toolbarHeader, density);
+
+        LinearLayout tray = null;
         View existingChip = activeChipRef != null ? activeChipRef.get() : null;
         ViewGroup existingHost = activeHostRef != null ? activeHostRef.get() : null;
         boolean reusing = false;
         if (existingChip instanceof LinearLayout && existingHost == host && existingChip.isAttachedToWindow()) {
-            pill = (LinearLayout) existingChip;
-            pill.animate().cancel();
-            pill.setAlpha(1f);
-            pill.setTranslationY(0f);
+            tray = (LinearLayout) existingChip;
+            tray.animate().cancel();
+            tray.setAlpha(1f);
+            tray.setLayoutParams(trayLp);
             reusing = true;
         } else {
             dismissOnMain(false, false);
@@ -192,29 +394,18 @@ final class RamblerPostDictationUndoChip {
             if (stale != null) {
                 host.removeView(stale);
             }
-            pill = createPillContainer(uiCtx, density, darkTheme);
+            tray = createTrayContainer(uiCtx, pal.barBg, trayLp.height);
         }
 
-        populateActionPill(
-                pill, uiCtx, density, darkTheme,
+        applyTrayBackground(tray, pal.barBg, trayLp.height);
+        populateTray(
+                tray, uiCtx, density, pal,
                 chips, activeId, busyId, showOriginal, autoResumeLabel, callback, onDismiss);
 
         if (!reusing) {
-            int topMargin = computeTopMargin(host, anchor, density);
-            int hMargin = Math.round(8f * density);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            lp.topMargin = topMargin;
-            lp.leftMargin = hMargin;
-            lp.rightMargin = hMargin;
-
-            pill.setAlpha(0f);
-            pill.setTranslationY(-8f * density);
-            host.addView(pill, lp);
-
-            pill.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            tray.setAlpha(0f);
+            host.addView(tray, trayLp);
+            tray.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(View v) {
                 }
@@ -223,23 +414,23 @@ final class RamblerPostDictationUndoChip {
                 public void onViewDetachedFromWindow(View v) {
                     if (activeChipRef != null && activeChipRef.get() == v) {
                         cancelTimer();
+                        clearTrackedHeaderListeners();
                         activeChipRef = null;
                         activeHostRef = null;
                         activeBusyId = null;
                     }
                 }
             });
-
             activeHostRef = new WeakReference<ViewGroup>(host);
-            activeChipRef = new WeakReference<View>(pill);
+            activeChipRef = new WeakReference<View>(tray);
 
-            pill.animate()
+            tray.animate()
                     .alpha(1f)
-                    .translationY(0f)
                     .setDuration(SHOW_ANIM_MS)
-                    .setInterpolator(new DecelerateInterpolator())
                     .start();
         }
+
+        trackToolbarHeader(toolbarHeader, host, tray, density);
 
         if (busyId != null) {
             cancelTimer();
@@ -248,32 +439,215 @@ final class RamblerPostDictationUndoChip {
         }
     }
 
-    private static LinearLayout createPillContainer(Context uiCtx, float density, boolean darkTheme) {
-        final int bgColor = darkTheme ? 0xEB1B1F27 : 0xF5FFFFFF;
-        final int strokeColor = darkTheme ? 0x33FFFFFF : 0x1F000000;
+    private static void trackToolbarHeader(
+            View toolbarHeader, FrameLayout host, LinearLayout tray, float density) {
+        clearTrackedHeaderListeners();
+        View.OnLayoutChangeListener layoutListener = new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(
+                    View v, int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (trackedHeaderLayoutListener != this) {
+                    v.removeOnLayoutChangeListener(this);
+                    return;
+                }
+                if (activeChipRef == null || activeChipRef.get() != tray) {
+                    clearTrackedHeaderListeners();
+                    return;
+                }
+                if (!v.isAttachedToWindow() || !v.isShown() || v.getWidth() <= 0) {
+                    dismissOnMain(false, true);
+                    return;
+                }
+                FrameLayout.LayoutParams updated = computeTrayLayoutParams(host, v, density);
+                ViewGroup.LayoutParams cur = tray.getLayoutParams();
+                if (!(cur instanceof FrameLayout.LayoutParams curLp)
+                        || curLp.leftMargin != updated.leftMargin
+                        || curLp.topMargin != updated.topMargin
+                        || curLp.width != updated.width
+                        || curLp.height != updated.height) {
+                    tray.setLayoutParams(updated);
+                    int barBg = RamblerWidgetThemeHelper.resolveToolbarChipColors(v).barBg;
+                    applyTrayBackground(tray, barBg, updated.height);
+                }
+            }
+        };
+        View.OnAttachStateChangeListener attachListener = new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+            }
 
-        LinearLayout pill = new LinearLayout(uiCtx);
-        pill.setTag(CHIP_TAG);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setElevation(12f * density);
-        pill.setClickable(true);
-        pill.setFocusable(false);
-
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setShape(GradientDrawable.RECTANGLE);
-        pillBg.setCornerRadius(999f * density);
-        pillBg.setColor(bgColor);
-        pillBg.setStroke(Math.max(1, Math.round(1f * density)), strokeColor);
-        pill.setBackground(pillBg);
-        return pill;
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                if (trackedHeaderAttachListener == this) {
+                    dismissOnMain(false, true);
+                }
+            }
+        };
+        trackedHeaderRef = new WeakReference<View>(toolbarHeader);
+        trackedHeaderLayoutListener = layoutListener;
+        trackedHeaderAttachListener = attachListener;
+        toolbarHeader.addOnLayoutChangeListener(layoutListener);
+        toolbarHeader.addOnAttachStateChangeListener(attachListener);
     }
 
-    private static void populateActionPill(
-            LinearLayout pill,
+    private static void clearTrackedHeaderListeners() {
+        View header = trackedHeaderRef != null ? trackedHeaderRef.get() : null;
+        View.OnLayoutChangeListener layoutListener = trackedHeaderLayoutListener;
+        View.OnAttachStateChangeListener attachListener = trackedHeaderAttachListener;
+        trackedHeaderRef = null;
+        trackedHeaderLayoutListener = null;
+        trackedHeaderAttachListener = null;
+        if (header != null) {
+            if (layoutListener != null) {
+                header.removeOnLayoutChangeListener(layoutListener);
+            }
+            if (attachListener != null) {
+                header.removeOnAttachStateChangeListener(attachListener);
+            }
+        }
+    }
+
+    private static FrameLayout.LayoutParams computeTrayLayoutParams(
+            FrameLayout host, View header, float density) {
+        int[] hostLoc = new int[2];
+        int[] headerLoc = new int[2];
+        host.getLocationInWindow(hostLoc);
+        header.getLocationInWindow(headerLoc);
+        int relLeft = headerLoc[0] - hostLoc[0];
+        int relTop = headerLoc[1] - hostLoc[1];
+        int headerW = header.getWidth();
+        int headerH = header.getHeight();
+
+        int[] insets = new int[2];
+        computeToolbarSideInsets(header, density, insets);
+        int trayW = Math.max(0, headerW - insets[0] - insets[1]);
+        int trayH = Math.min(
+                headerH,
+                Math.max(Math.round(36f * density),
+                        Math.min(Math.round(44f * density), headerH - Math.round(4f * density))));
+        if (trayH <= 0) {
+            trayH = Math.max(Math.round(36f * density), headerH);
+        }
+        int trayLeft = relLeft + insets[0];
+        int trayTop = relTop + Math.max(0, (headerH - trayH) / 2);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                trayW, trayH, Gravity.TOP | Gravity.LEFT);
+        lp.leftMargin = trayLeft;
+        lp.topMargin = trayTop;
+        return lp;
+    }
+
+    static void computeToolbarSideInsets(View header, float density, int[] out) {
+        int headerW = header.getWidth();
+        int left = Math.round(52f * density);
+        int right = Math.round(56f * density);
+
+        int[] headerLoc = new int[2];
+        header.getLocationInWindow(headerLoc);
+        int minEdgeW = Math.round(32f * density);
+        int maxEdgeW = Math.round(68f * density);
+        int minEdgeH = Math.round(28f * density);
+        int edgeSlop = Math.round(18f * density);
+        int minLeftBound = Math.round(42f * density);
+        int maxLeftBound = Math.round(70f * density);
+        int minRightBound = Math.round(44f * density);
+        int maxRightBound = Math.round(72f * density);
+
+        if (header instanceof ViewGroup group) {
+            int[] found = new int[] {left, right};
+            inspectEdgeButtons(
+                    group, headerLoc[0], headerW,
+                    minEdgeW, maxEdgeW, minEdgeH, edgeSlop,
+                    minLeftBound, maxLeftBound, minRightBound, maxRightBound,
+                    0, found);
+            left = Math.max(Math.round(46f * density), Math.min(Math.round(68f * density), found[0]));
+            right = Math.max(Math.round(50f * density), Math.min(Math.round(72f * density), found[1]));
+        }
+
+        if (headerW - left - right < Math.round(140f * density)) {
+            left = Math.round(6f * density);
+            right = Math.round(6f * density);
+        }
+        out[0] = left;
+        out[1] = right;
+    }
+
+    private static void inspectEdgeButtons(
+            ViewGroup group,
+            int headerWinLeft,
+            int headerW,
+            int minEdgeW,
+            int maxEdgeW,
+            int minEdgeH,
+            int edgeSlop,
+            int minLeftBound,
+            int maxLeftBound,
+            int minRightBound,
+            int maxRightBound,
+            int depth,
+            int[] out) {
+        if (depth > 5) {
+            return;
+        }
+        int count = group.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = group.getChildAt(i);
+            if (child == null || !child.isShown() || CHIP_TAG.equals(child.getTag())) {
+                continue;
+            }
+            int cw = child.getWidth();
+            int ch = child.getHeight();
+            if (cw >= minEdgeW && cw <= maxEdgeW && ch >= minEdgeH) {
+                int[] loc = new int[2];
+                child.getLocationInWindow(loc);
+                int relL = loc[0] - headerWinLeft;
+                int relR = relL + cw;
+                if (relL <= edgeSlop && relR >= minLeftBound && relR <= maxLeftBound) {
+                    out[0] = Math.max(out[0], relR);
+                }
+                int distFromRight = headerW - relL;
+                if (relR >= headerW - edgeSlop
+                        && distFromRight >= minRightBound && distFromRight <= maxRightBound) {
+                    out[1] = Math.max(out[1], distFromRight);
+                }
+            }
+            if (child instanceof ViewGroup nested) {
+                inspectEdgeButtons(
+                        nested, headerWinLeft, headerW,
+                        minEdgeW, maxEdgeW, minEdgeH, edgeSlop,
+                        minLeftBound, maxLeftBound, minRightBound, maxRightBound,
+                        depth + 1, out);
+            }
+        }
+    }
+
+    private static LinearLayout createTrayContainer(Context uiCtx, int barBg, int heightPx) {
+        LinearLayout tray = new LinearLayout(uiCtx);
+        tray.setTag(CHIP_TAG);
+        tray.setOrientation(LinearLayout.HORIZONTAL);
+        tray.setGravity(Gravity.CENTER_VERTICAL);
+        tray.setElevation(0f);
+        tray.setClickable(true);
+        tray.setFocusable(false);
+        applyTrayBackground(tray, barBg, heightPx);
+        return tray;
+    }
+
+    private static void applyTrayBackground(LinearLayout tray, int barBg, int heightPx) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(Math.max(1f, heightPx * 0.5f));
+        bg.setColor(barBg);
+        tray.setBackground(bg);
+    }
+
+    private static void populateTray(
+            LinearLayout tray,
             Context uiCtx,
             float density,
-            boolean darkTheme,
+            RamblerWidgetThemeHelper.ToolbarChipPalette pal,
             List<ChipItem> chips,
             String activeId,
             String busyId,
@@ -281,61 +655,60 @@ final class RamblerPostDictationUndoChip {
             String autoResumeLabel,
             ActionCallback callback,
             Runnable onDismiss) {
-        final int fgColor = darkTheme ? 0xFFF2F4F8 : 0xFF181B22;
-        final int mutedFg = darkTheme ? 0xB3F2F4F8 : 0x99181B22;
-        final int dividerColor = darkTheme ? 0x26FFFFFF : 0x18000000;
-        final int rippleColor = darkTheme ? 0x26FFFFFF : 0x18000000;
-        final int activeBgColor = darkTheme ? 0x1FFFFFFF : 0x12000000;
         final boolean anyBusy = busyId != null;
+        final int chipH = Math.round(34f * density);
+        final int gapPx = Math.round(6f * density);
 
-        pill.removeAllViews();
+        tray.removeAllViews();
         activeBusyId = busyId;
         onDismissCallback = onDismiss;
+
+        // Pinned circular close (×) button on the left matching Gboard's native toolbar button.
+        CloseGlyphView closeBtn = new CloseGlyphView(uiCtx, pal.chipBg, pal.chipFg, pal.rippleColor, density);
+        closeBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_pd_undo_chip_dismiss));
+        closeBtn.setOnClickListener(v -> dismissOnMain(true, true));
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(chipH, chipH);
+        closeLp.rightMargin = gapPx;
+        tray.addView(closeBtn, closeLp);
 
         HorizontalScrollView scroll = new HorizontalScrollView(uiCtx);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setFillViewport(false);
+        scroll.setFillViewport(true);
 
         LinearLayout itemsRow = new LinearLayout(uiCtx);
         itemsRow.setOrientation(LinearLayout.HORIZONTAL);
-        itemsRow.setGravity(Gravity.CENTER_VERTICAL);
+        itemsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.CENTER_HORIZONTAL);
         scroll.addView(itemsRow, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        int itemCount = 0;
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         if (showOriginal) {
-            TextView origBtn = createChipTextView(
-                    uiCtx, density, "\u21BA " + RamblerText.get(uiCtx, R.string.rambler_pd_undo_chip_original),
-                    anyBusy ? mutedFg : fgColor, true, rippleColor, 0, false);
-            origBtn.setAlpha(anyBusy ? 0.5f : 1f);
+            TextView origBtn = createChipButton(
+                    uiCtx, density,
+                    RamblerText.get(uiCtx, R.string.rambler_pd_undo_chip_original),
+                    pal.chipBg, pal.chipFg, pal.rippleColor);
+            origBtn.setAlpha(anyBusy ? 0.45f : 1f);
             origBtn.setEnabled(!anyBusy);
             origBtn.setOnClickListener(v -> {
                 performTick(v);
                 callback.onSelectChip(null);
             });
             itemsRow.addView(origBtn, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            itemCount++;
+                    ViewGroup.LayoutParams.WRAP_CONTENT, chipH));
         }
 
         if (autoResumeLabel != null && !autoResumeLabel.isEmpty()) {
-            if (itemCount > 0) {
-                itemsRow.addView(createDivider(uiCtx, density, dividerColor), dividerLayoutParams(density));
-            }
-            TextView resumeBtn = createChipTextView(
-                    uiCtx, density, "\u21BB " + autoResumeLabel,
-                    anyBusy ? mutedFg : fgColor, itemCount == 0, rippleColor, 0, false);
-            resumeBtn.setAlpha(anyBusy ? 0.5f : 1f);
+            TextView resumeBtn = createChipButton(
+                    uiCtx, density, autoResumeLabel,
+                    pal.chipBg, pal.chipFg, pal.rippleColor);
+            resumeBtn.setAlpha(anyBusy ? 0.45f : 1f);
             resumeBtn.setEnabled(!anyBusy);
             resumeBtn.setOnClickListener(v -> {
                 performTick(v);
                 callback.onSelectChip(RamblerPostDictationByok.AUTO_CHIP_ID);
             });
             itemsRow.addView(resumeBtn, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            itemCount++;
+                    ViewGroup.LayoutParams.WRAP_CONTENT, chipH));
         }
 
         if (chips != null) {
@@ -343,54 +716,41 @@ final class RamblerPostDictationUndoChip {
                 if (chip == null || chip.label.isEmpty()) {
                     continue;
                 }
-                if (itemCount > 0) {
-                    itemsRow.addView(createDivider(uiCtx, density, dividerColor), dividerLayoutParams(density));
-                }
                 boolean isBusy = chip.id != null && chip.id.equals(busyId);
                 boolean isActive = !isBusy && chip.id != null && chip.id.equals(activeId);
-                boolean isFirst = itemCount == 0;
                 if (isBusy) {
-                    LinearLayout busyRow = new LinearLayout(uiCtx);
-                    busyRow.setOrientation(LinearLayout.HORIZONTAL);
-                    busyRow.setGravity(Gravity.CENTER_VERTICAL);
-                    busyRow.setPadding(
-                            Math.round((isFirst ? 14f : 12f) * density),
-                            Math.round(8f * density),
-                            Math.round(12f * density),
-                            Math.round(8f * density));
-                    busyRow.setBackground(activePillBg(activeBgColor, rippleColor, 999f * density));
+                    LinearLayout busyPill = new LinearLayout(uiCtx);
+                    busyPill.setOrientation(LinearLayout.HORIZONTAL);
+                    busyPill.setGravity(Gravity.CENTER_VERTICAL);
+                    busyPill.setPadding(
+                            Math.round(12f * density), 0, Math.round(13f * density), 0);
+                    busyPill.setBackground(chipPillBg(pal.chipBg, pal.rippleColor, 999f * density));
 
                     ProgressBar spinner = new ProgressBar(uiCtx, null, android.R.attr.progressBarStyleSmall);
                     spinner.setIndeterminate(true);
-                    spinner.setIndeterminateTintList(ColorStateList.valueOf(fgColor));
+                    spinner.setIndeterminateTintList(ColorStateList.valueOf(pal.chipFg));
                     int spinSize = Math.round(12f * density);
                     LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(spinSize, spinSize);
                     spinLp.rightMargin = Math.round(6f * density);
-                    busyRow.addView(spinner, spinLp);
+                    busyPill.addView(spinner, spinLp);
 
                     TextView busyLabel = new TextView(uiCtx);
                     busyLabel.setText(chip.label);
                     busyLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                     busyLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                    busyLabel.setTextColor(fgColor);
+                    busyLabel.setTextColor(pal.chipFg);
                     busyLabel.setSingleLine(true);
-                    busyRow.addView(busyLabel, new LinearLayout.LayoutParams(
+                    busyPill.addView(busyLabel, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    busyRow.setEnabled(false);
-                    itemsRow.addView(busyRow, new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    busyPill.setEnabled(false);
+                    itemsRow.addView(busyPill, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, chipH));
                 } else {
-                    String text = isActive ? ("\u2713 " + chip.label) : chip.label;
-                    TextView chipBtn = createChipTextView(
-                            uiCtx,
-                            density,
-                            text,
-                            anyBusy ? mutedFg : fgColor,
-                            isFirst,
-                            rippleColor,
-                            activeBgColor,
-                            isActive);
-                    chipBtn.setAlpha(anyBusy ? 0.5f : 1f);
+                    int fill = isActive ? pal.selectedChipBg : pal.chipBg;
+                    int fg = isActive ? pal.selectedChipFg : pal.chipFg;
+                    TextView chipBtn = createChipButton(
+                            uiCtx, density, chip.label, fill, fg, pal.rippleColor);
+                    chipBtn.setAlpha(anyBusy ? 0.45f : 1f);
                     chipBtn.setEnabled(!anyBusy);
                     final String selectedId = chip.id;
                     chipBtn.setOnClickListener(v -> {
@@ -398,28 +758,30 @@ final class RamblerPostDictationUndoChip {
                         callback.onSelectChip(selectedId);
                     });
                     itemsRow.addView(chipBtn, new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                            ViewGroup.LayoutParams.WRAP_CONTENT, chipH));
                 }
-                itemCount++;
             }
         }
 
-        pill.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        pill.addView(createDivider(uiCtx, density, dividerColor), dividerLayoutParams(density));
-        pill.addView(createCloseButton(uiCtx, density, mutedFg, rippleColor), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int childCount = itemsRow.getChildCount();
+        for (int i = 0; i < childCount - 1; i++) {
+            View child = itemsRow.getChildAt(i);
+            if (child.getLayoutParams() instanceof LinearLayout.LayoutParams clp) {
+                clp.rightMargin = gapPx;
+            }
+        }
+
+        tray.addView(scroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     }
 
-    private static TextView createChipTextView(
+    private static TextView createChipButton(
             Context uiCtx,
             float density,
             String text,
+            int fillColor,
             int textColor,
-            boolean isFirst,
-            int rippleColor,
-            int activeBgColor,
-            boolean isActive) {
+            int rippleColor) {
         TextView btn = new TextView(uiCtx);
         btn.setText(text);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -427,44 +789,9 @@ final class RamblerPostDictationUndoChip {
         btn.setTextColor(textColor);
         btn.setSingleLine(true);
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(
-                Math.round((isFirst ? 14f : 12f) * density),
-                Math.round(8f * density),
-                Math.round(12f * density),
-                Math.round(8f * density));
-        btn.setBackground(isActive
-                ? activePillBg(activeBgColor, rippleColor, 999f * density)
-                : pillRipple(rippleColor, 999f * density));
+        btn.setPadding(Math.round(13f * density), 0, Math.round(13f * density), 0);
+        btn.setBackground(chipPillBg(fillColor, rippleColor, 999f * density));
         return btn;
-    }
-
-    private static View createDivider(Context uiCtx, float density, int dividerColor) {
-        View divider = new View(uiCtx);
-        divider.setBackgroundColor(dividerColor);
-        return divider;
-    }
-
-    private static LinearLayout.LayoutParams dividerLayoutParams(float density) {
-        return new LinearLayout.LayoutParams(
-                Math.max(1, Math.round(1f * density)), Math.round(16f * density));
-    }
-
-    private static TextView createCloseButton(
-            Context uiCtx, float density, int mutedFg, int rippleColor) {
-        TextView closeBtn = new TextView(uiCtx);
-        closeBtn.setText("\u00D7");
-        closeBtn.setContentDescription(RamblerText.get(uiCtx, R.string.rambler_pd_undo_chip_dismiss));
-        closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        closeBtn.setTextColor(mutedFg);
-        closeBtn.setGravity(Gravity.CENTER);
-        closeBtn.setPadding(
-                Math.round(10f * density),
-                Math.round(6f * density),
-                Math.round(12f * density),
-                Math.round(6f * density));
-        closeBtn.setBackground(pillRipple(rippleColor, 999f * density));
-        closeBtn.setOnClickListener(v -> dismissOnMain(true, true));
-        return closeBtn;
     }
 
     private static void performTick(View v) {
@@ -472,128 +799,6 @@ final class RamblerPostDictationUndoChip {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         } catch (Throwable ignored) {
             // Haptics are optional.
-        }
-    }
-
-    private static void showOnMain(
-            Context context,
-            boolean initialShowingOriginal,
-            ToggleAction onToggle,
-            Runnable onDismiss) {
-        dismissOnMain(false, false);
-
-        View anchor = pickAttachedView(keyboardViewRef);
-        if (anchor == null) {
-            anchor = pickAttachedView(fallbackHostRef);
-        }
-        FrameLayout host = findOverlayFrame(anchor);
-        if (host == null || anchor == null) {
-            return;
-        }
-
-        // Remove any stale chip previously attached to the same host.
-        View stale = host.findViewWithTag(CHIP_TAG);
-        if (stale != null) {
-            host.removeView(stale);
-        }
-
-        final Context uiCtx = host.getContext() != null ? host.getContext() : context;
-        final float density = uiCtx.getResources().getDisplayMetrics().density;
-        final boolean darkTheme = isDarkKeyboard(anchor);
-
-        final int fgColor = darkTheme ? 0xFFF2F4F8 : 0xFF181B22;
-        final int mutedFg = darkTheme ? 0xB3F2F4F8 : 0x99181B22;
-        final int dividerColor = darkTheme ? 0x26FFFFFF : 0x18000000;
-        final int rippleColor = darkTheme ? 0x26FFFFFF : 0x18000000;
-
-        LinearLayout pill = createPillContainer(uiCtx, density, darkTheme);
-
-        showingOriginalState = initialShowingOriginal;
-        onDismissCallback = onDismiss;
-        activeBusyId = null;
-
-        TextView actionBtn = new TextView(uiCtx);
-        actionBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        actionBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        actionBtn.setTextColor(fgColor);
-        actionBtn.setSingleLine(true);
-        actionBtn.setPadding(
-                Math.round(14f * density),
-                Math.round(8f * density),
-                Math.round(12f * density),
-                Math.round(8f * density));
-        actionBtn.setGravity(Gravity.CENTER);
-        actionBtn.setBackground(pillRipple(rippleColor, 999f * density));
-        applyActionLabel(actionBtn, uiCtx, showingOriginalState);
-        pill.addView(actionBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        pill.addView(createDivider(uiCtx, density, dividerColor), dividerLayoutParams(density));
-        pill.addView(createCloseButton(uiCtx, density, mutedFg, rippleColor), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        actionBtn.setOnClickListener(v -> {
-            boolean swapped = false;
-            try {
-                swapped = onToggle.run();
-            } catch (Throwable ignored) {
-                swapped = false;
-            }
-            if (!swapped) {
-                dismissOnMain(true, true);
-                return;
-            }
-            showingOriginalState = !showingOriginalState;
-            applyActionLabel(actionBtn, uiCtx, showingOriginalState);
-            performTick(v);
-            scheduleAutoDismiss();
-        });
-
-        int topMargin = computeTopMargin(host, anchor, density);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        lp.topMargin = topMargin;
-
-        pill.setAlpha(0f);
-        pill.setTranslationY(-8f * density);
-        host.addView(pill, lp);
-
-        pill.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override
-            public void onViewAttachedToWindow(View v) {
-            }
-
-            @Override
-            public void onViewDetachedFromWindow(View v) {
-                if (activeChipRef != null && activeChipRef.get() == v) {
-                    cancelTimer();
-                    activeChipRef = null;
-                    activeHostRef = null;
-                    activeBusyId = null;
-                }
-            }
-        });
-
-        activeHostRef = new WeakReference<ViewGroup>(host);
-        activeChipRef = new WeakReference<View>(pill);
-
-        pill.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(SHOW_ANIM_MS)
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
-
-        scheduleAutoDismiss();
-    }
-
-    private static void applyActionLabel(TextView view, Context ctx, boolean showingOriginal) {
-        if (showingOriginal) {
-            view.setText("\u21BB " + RamblerText.get(ctx, R.string.rambler_pd_undo_chip_ai));
-        } else {
-            view.setText("\u21BA " + RamblerText.get(ctx, R.string.rambler_pd_undo_chip_original));
         }
     }
 
@@ -612,6 +817,7 @@ final class RamblerPostDictationUndoChip {
 
     private static void dismissOnMain(boolean animate, boolean notifyCallback) {
         cancelTimer();
+        clearTrackedHeaderListeners();
         Runnable cb = notifyCallback ? onDismissCallback : null;
         onDismissCallback = null;
 
@@ -628,7 +834,6 @@ final class RamblerPostDictationUndoChip {
                 c.animate().cancel();
                 c.animate()
                         .alpha(0f)
-                        .translationY(-6f * c.getResources().getDisplayMetrics().density)
                         .setDuration(HIDE_ANIM_MS)
                         .withEndAction(() -> {
                             try {
@@ -654,6 +859,10 @@ final class RamblerPostDictationUndoChip {
                 // Safe callback.
             }
         }
+    }
+
+    private static View pickView(WeakReference<View> ref) {
+        return ref == null ? null : ref.get();
     }
 
     private static View pickAttachedView(WeakReference<View> ref) {
@@ -692,47 +901,16 @@ final class RamblerPostDictationUndoChip {
         return best;
     }
 
-    private static int computeTopMargin(FrameLayout host, View anchor, float density) {
-        int pad = Math.round(8f * density);
-        try {
-            if (anchor == host || anchor.getHeight() <= 0) {
-                return pad;
-            }
-            int[] hostLoc = new int[2];
-            int[] anchorLoc = new int[2];
-            host.getLocationInWindow(hostLoc);
-            anchor.getLocationInWindow(anchorLoc);
-            int relativeTop = anchorLoc[1] - hostLoc[1];
-            int maxTop = Math.max(0, host.getHeight() - Math.round(52f * density));
-            return Math.max(pad, Math.min(relativeTop + pad, maxTop));
-        } catch (Throwable ignored) {
-            return pad;
+    private static float safeDensity(Context ctx) {
+        if (ctx == null || ctx.getResources() == null
+                || ctx.getResources().getDisplayMetrics() == null) {
+            return 1f;
         }
+        float d = ctx.getResources().getDisplayMetrics().density;
+        return d > 0f ? d : 1f;
     }
 
-    private static boolean isDarkKeyboard(View anchor) {
-        try {
-            int fg = RamblerWidgetThemeHelper.resolveControlColor(anchor);
-            double r = Color.red(fg) / 255.0;
-            double g = Color.green(fg) / 255.0;
-            double b = Color.blue(fg) / 255.0;
-            double lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            // Light foreground icons indicate a dark keyboard theme.
-            return lum >= 0.5;
-        } catch (Throwable ignored) {
-            return true;
-        }
-    }
-
-    private static RippleDrawable pillRipple(int color, float radiusPx) {
-        GradientDrawable mask = new GradientDrawable();
-        mask.setShape(GradientDrawable.RECTANGLE);
-        mask.setCornerRadius(radiusPx);
-        mask.setColor(Color.WHITE);
-        return new RippleDrawable(ColorStateList.valueOf(color), null, mask);
-    }
-
-    private static RippleDrawable activePillBg(int fillColor, int rippleColor, float radiusPx) {
+    private static RippleDrawable chipPillBg(int fillColor, int rippleColor, float radiusPx) {
         GradientDrawable content = new GradientDrawable();
         content.setShape(GradientDrawable.RECTANGLE);
         content.setCornerRadius(radiusPx);
@@ -742,5 +920,44 @@ final class RamblerPostDictationUndoChip {
         mask.setCornerRadius(radiusPx);
         mask.setColor(Color.WHITE);
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
+    }
+
+    private static final class CloseGlyphView extends View {
+        private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+
+        CloseGlyphView(Context ctx, int fillColor, int fgColor, int rippleColor, float density) {
+            super(ctx);
+            this.density = density;
+            icon.setColor(fgColor);
+            icon.setStyle(Paint.Style.STROKE);
+            icon.setStrokeWidth(2f * density);
+            icon.setStrokeCap(Paint.Cap.ROUND);
+
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(fillColor);
+            GradientDrawable mask = new GradientDrawable();
+            mask.setShape(GradientDrawable.OVAL);
+            mask.setColor(Color.WHITE);
+            setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), circle, mask));
+            setFocusable(true);
+            setClickable(true);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() * 0.5f;
+            float cy = getHeight() * 0.5f;
+            float arm = 5f * density;
+            canvas.drawLine(cx - arm, cy - arm, cx + arm, cy + arm, icon);
+            canvas.drawLine(cx + arm, cy - arm, cx - arm, cy + arm, icon);
+        }
+
+        @Override
+        public CharSequence getAccessibilityClassName() {
+            return "android.widget.Button";
+        }
     }
 }

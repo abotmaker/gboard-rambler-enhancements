@@ -3518,7 +3518,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         List<RamblerPostDictationByok.CustomPrompt> customPrompts =
                 RamblerPostDictationByok.readCustomPrompts(this);
-        if (cpOn || !customPrompts.isEmpty()) {
+        boolean chipsOn = RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
+        if (cpOn || chipsOn || !customPrompts.isEmpty()) {
             for (RamblerPostDictationByok.CustomPrompt cp : customPrompts) {
                 String scope = cp.packages.isEmpty()
                         ? RamblerText.get(this, R.string.rambler_pd_tr_scope_all)
@@ -3527,16 +3528,15 @@ public final class RamblerEnhancementsActivity extends Activity {
                 String triggerPart = cp.trigger.isEmpty()
                         ? RamblerText.get(this, R.string.rambler_pd_cp_meta_always)
                         : RamblerText.format(this, R.string.rambler_pd_cp_meta_trigger, cp.trigger);
+                int cpBadgeRes = !cp.enabled
+                        ? R.string.rambler_stats_badge_paused
+                        : (cpOn ? R.string.rambler_prod_badge_active : R.string.rambler_pd_cp_badge_manual);
                 addGroupRow(
                         cpGroup,
                         null,
                         cp.name,
                         triggerPart + " · " + scope,
-                        RamblerText.get(
-                                this,
-                                cp.enabled
-                                        ? R.string.rambler_prod_badge_active
-                                        : R.string.rambler_stats_badge_paused),
+                        RamblerText.get(this, cpBadgeRes),
                         true,
                         () -> withInstalledApps((apps, map) ->
                                 RamblerPostDictationDialogs.showCustomPromptEditorDialog(
@@ -3599,7 +3599,6 @@ public final class RamblerEnhancementsActivity extends Activity {
         // Group 3: On-demand quick action chips (floating bar after dictation)
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_action_chips));
         LinearLayout chipsGroup = RamblerUiKit.createCardGroup(this, false);
-        boolean chipsOn = RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
         addGroupToggleRow(
                 chipsGroup,
                 "post_action_chips",

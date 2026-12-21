@@ -1099,4 +1099,8 @@
     <string name="rambler_pd_chips_failed">Action failed (%1$s) — kept original.</string>
     <string name="rambler_hub_post_ai_summary_chips">%1$d quick chip(s)</string>
     <string name="rambler_cat_chips_summary">Pin up to 3 on-demand AI actions (translate, polish, shorten, or custom prompts) on the post-dictation bar.</string>
+    <string name="rambler_pd_chips_toast_applied">Applied %1$s</string>
+    <string name="rambler_pd_chips_toast_unchanged">No changes needed</string>
+    <string name="rambler_pd_chips_toast_restored">Restored original</string>
+    <string name="rambler_pd_cp_badge_manual">Manual</string>
 </resources>
