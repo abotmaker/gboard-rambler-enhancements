@@ -929,6 +929,103 @@ public class RamblerPostDictationAndGesturesTest {
         }
     }
 
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void toolbarThemeSamplingHonorsColorFilterAndCustomDraw() {
+        android.app.Activity activity = org.robolectric.Robolectric
+                .buildActivity(android.app.Activity.class).setup().get();
+        String prevBgMethod = RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD;
+        String prevFgMethod = RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD;
+        RamblerWidgetThemeHelper.clearForTesting();
+
+        try {
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = "bg";
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = "fg";
+
+            RamblerEnhancementsTest.FakeStyledLayoutInflater inflater =
+                    new RamblerEnhancementsTest.FakeStyledLayoutInflater();
+            inflater.fgColors.put(".icon.for-header-icon", 0xFFE3E3E3);
+            inflater.bgColors.put(".keyboard-header-area", 0xFF282828);
+            inflater.bgColors.put(".bg-chip-item-suggestion", 0x24FFFFFF);
+
+            Context themedContext = new android.content.ContextWrapper(activity) {
+                @Override
+                public Object getSystemService(String name) {
+                    if (Context.LAYOUT_INFLATER_SERVICE.equals(name)) {
+                        return inflater;
+                    }
+                    return super.getSystemService(name);
+                }
+            };
+
+            int exact = android.view.View.MeasureSpec.EXACTLY;
+            int expectedR = (255 * 0x24 + 0x12 * (255 - 0x24) + 127) / 255;
+
+            // 1. ColorFilter-tinted RippleDrawable + LayerDrawable (mask at layer 0, background at layer 1).
+            android.graphics.drawable.GradientDrawable innerWhite =
+                    new android.graphics.drawable.GradientDrawable();
+            innerWhite.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            innerWhite.setColor(0xFFFFFFFF);
+            android.graphics.drawable.LayerDrawable layerBg =
+                    new android.graphics.drawable.LayerDrawable(
+                            new android.graphics.drawable.Drawable[] {innerWhite});
+            layerBg.setLayerInset(0, 2, 2, 2, 2);
+            layerBg.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    0xFF121212, android.graphics.PorterDuff.Mode.SRC_IN));
+            android.graphics.drawable.GradientDrawable maskShape =
+                    new android.graphics.drawable.GradientDrawable();
+            maskShape.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            maskShape.setColor(0xFFFFFFFF);
+            android.graphics.drawable.RippleDrawable filteredRipple =
+                    new android.graphics.drawable.RippleDrawable(
+                            android.content.res.ColorStateList.valueOf(0x26FFFFFF), null, null);
+            filteredRipple.addLayer(maskShape);
+            filteredRipple.setId(0, android.R.id.mask);
+            filteredRipple.addLayer(layerBg);
+            filteredRipple.setId(1, android.R.id.background);
+
+            FrameLayout filteredHeader = new FrameLayout(themedContext);
+            android.view.View filteredBgView = new android.view.View(themedContext);
+            filteredBgView.setBackground(filteredRipple);
+            filteredHeader.addView(filteredBgView, new FrameLayout.LayoutParams(400, 50));
+            activity.setContentView(filteredHeader);
+            filteredHeader.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(50, exact));
+            filteredHeader.layout(0, 0, 400, 50);
+
+            RamblerWidgetThemeHelper.ToolbarChipPalette filteredPal =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(filteredHeader);
+            assertEquals(0xFF121212, filteredPal.barBg);
+            assertTrue("Expected composited chip channel near " + expectedR + ", got "
+                    + android.graphics.Color.red(filteredPal.chipBg),
+                    Math.abs(android.graphics.Color.red(filteredPal.chipBg) - expectedR) <= 1);
+            assertTrue("Expected neutral grey chip, got #" + Integer.toHexString(filteredPal.chipBg),
+                    android.graphics.Color.red(filteredPal.chipBg) == android.graphics.Color.green(filteredPal.chipBg)
+                            && android.graphics.Color.green(filteredPal.chipBg) == android.graphics.Color.blue(filteredPal.chipBg));
+
+            // 2. Custom onDraw-only header surface via sampleViewSurfaceByDraw.
+            FrameLayout customDrawHeader = new FrameLayout(themedContext) {
+                @Override
+                protected void onDraw(android.graphics.Canvas canvas) {
+                    canvas.drawColor(0xFF1A1E24);
+                }
+            };
+            customDrawHeader.setWillNotDraw(false);
+            activity.setContentView(customDrawHeader);
+            customDrawHeader.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, exact),
+                    android.view.View.MeasureSpec.makeMeasureSpec(50, exact));
+            customDrawHeader.layout(0, 0, 400, 50);
+
+            RamblerWidgetThemeHelper.ToolbarChipPalette drawnPal =
+                    RamblerWidgetThemeHelper.resolveToolbarChipColors(customDrawHeader);
+            assertEquals(0xFF1A1E24, drawnPal.barBg);
+        } finally {
+            RamblerWidgetThemeHelper.clearForTesting();
+            RamblerDynamicConfig.STYLED_INFLATER_BG_COLOR_METHOD = prevBgMethod;
+            RamblerDynamicConfig.STYLED_INFLATER_FG_COLOR_METHOD = prevFgMethod;
+        }
+    }
+
     private static int rippleFillColor(android.view.View view) {
         android.graphics.drawable.RippleDrawable rd =
                 (android.graphics.drawable.RippleDrawable) view.getBackground();
