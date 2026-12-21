@@ -381,7 +381,21 @@ public final class RamblerSpacebarTrigger {
             pendingHoldRelease = false;
 
             if (action == MotionEvent.ACTION_CANCEL) {
+                // Android took the touch away, so the real release will never be seen. Finish the
+                // hold as a release would, keeping the words, and ignore a half-made swipe.
                 clearGestureState(false);
+                long heldMs = Math.max(0L, clock.elapsedRealtime() - triggerElapsed);
+                boolean quickHandsFreeStart =
+                        RamblerEnhancementsSettings.SPACEBAR_MODE_HYBRID.equals(mode)
+                                && heldMs < HYBRID_HOLD_THRESHOLD_MS;
+                RamblerLog.i("Spacebar", "hold interrupted: stopping=" + !quickHandsFreeStart);
+                if (!quickHandsFreeStart) {
+                    Object agentic = resolveAgenticExtension(ctx);
+                    if (agentic != null) {
+                        // Posted, because a cancel can arrive while the keyboard view is rebuilt.
+                        scheduleDeferredHoldStop(agentic, generation);
+                    }
+                }
                 return false;
             }
 
@@ -610,7 +624,7 @@ public final class RamblerSpacebarTrigger {
                             return;
                         }
                         String state = readAgenticUiStateName(agentic);
-                        if (isActivelyListeningState(state)) {
+                        if (state == null || isActivelyListeningState(state)) {
                             invokeTrigger(agentic);
                         }
                     } catch (Throwable err) {

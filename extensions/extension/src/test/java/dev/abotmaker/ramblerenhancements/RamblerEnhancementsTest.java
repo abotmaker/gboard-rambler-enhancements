@@ -1719,6 +1719,57 @@ public final class RamblerEnhancementsTest {
                 now[0] += 3000L;
                 RamblerSpacebarTrigger.onKeyboardTouchEvent(upEvent);
                 assertEquals(8, agentic.triggerCount);
+
+                // 6. Android takes the touch away mid-hold: listening must still stop, once.
+                android.view.MotionEvent cancelEvent = android.view.MotionEvent.obtain(
+                        0L, 100L, android.view.MotionEvent.ACTION_CANCEL, 10f, 10f, 0);
+                org.robolectric.shadows.ShadowLooper mainLooper =
+                        Shadows.shadowOf(android.os.Looper.getMainLooper());
+                RamblerEnhancementsSettings.writeSpacebarLongPressMode(
+                        context, RamblerEnhancementsSettings.SPACEBAR_MODE_HOLD);
+                agentic.c.state = FakeRamblerUiState.IDLING;
+                assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(langPicker, spaceEvent));
+                assertEquals(9, agentic.triggerCount);
+                agentic.c.state = FakeRamblerUiState.LISTENING;
+                now[0] += 100L;
+                RamblerSpacebarTrigger.onKeyboardTouchEvent(cancelEvent);
+                mainLooper.idleFor(java.time.Duration.ofSeconds(2));
+                assertEquals(10, agentic.triggerCount);
+                agentic.c.state = FakeRamblerUiState.PROCESSING;
+                RamblerSpacebarTrigger.onKeyboardTouchEvent(upEvent);
+                mainLooper.idleFor(java.time.Duration.ofSeconds(2));
+                assertEquals(10, agentic.triggerCount);
+
+                // 7. Dictation already ended by itself: an interrupted hold must not restart it.
+                agentic.c.state = FakeRamblerUiState.IDLING;
+                assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(langPicker, spaceEvent));
+                assertEquals(11, agentic.triggerCount);
+                agentic.c.state = FakeRamblerUiState.PROCESSING;
+                now[0] += 1500L;
+                RamblerSpacebarTrigger.onKeyboardTouchEvent(cancelEvent);
+                mainLooper.idleFor(java.time.Duration.ofSeconds(2));
+                assertEquals(11, agentic.triggerCount);
+
+                // 8. Both mode: a long hold stops, a quick one stays hands-free as on release.
+                RamblerEnhancementsSettings.writeSpacebarLongPressMode(
+                        context, RamblerEnhancementsSettings.SPACEBAR_MODE_HYBRID);
+                agentic.c.state = FakeRamblerUiState.IDLING;
+                assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(langPicker, spaceEvent));
+                assertEquals(12, agentic.triggerCount);
+                agentic.c.state = FakeRamblerUiState.LISTENING;
+                now[0] += 1500L;
+                RamblerSpacebarTrigger.onKeyboardTouchEvent(cancelEvent);
+                mainLooper.idleFor(java.time.Duration.ofSeconds(2));
+                assertEquals(13, agentic.triggerCount);
+                agentic.c.state = FakeRamblerUiState.IDLING;
+                assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(langPicker, spaceEvent));
+                assertEquals(14, agentic.triggerCount);
+                agentic.c.state = FakeRamblerUiState.LISTENING;
+                now[0] += 250L;
+                RamblerSpacebarTrigger.onKeyboardTouchEvent(cancelEvent);
+                mainLooper.idleFor(java.time.Duration.ofSeconds(2));
+                assertEquals(14, agentic.triggerCount);
+                cancelEvent.recycle();
             } finally {
                 upEvent.recycle();
             }
