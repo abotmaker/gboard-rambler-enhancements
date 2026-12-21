@@ -291,6 +291,7 @@ public final class RamblerDictationStats {
         }
         RamblerLearnedFixesTracker.onVoiceStart();
         RamblerPauseResumeRuntime.onListeningStarted();
+        RamblerPostDictationByok.onNewDictationStarted();
         RamblerWaveformRuntime.onVoiceStart();
         RamblerDictationHaptics.playListeningCue(true);
         RamblerDictationSounds.playCue(RamblerDictationSounds.Cue.START);

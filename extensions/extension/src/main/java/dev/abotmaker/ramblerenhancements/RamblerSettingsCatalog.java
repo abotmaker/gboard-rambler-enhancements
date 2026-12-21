@@ -505,6 +505,13 @@ final class RamblerSettingsCatalog {
                     "custom prompt post ai rewrite bullet points email meeting summary trigger",
                     RamblerUiKit.IconType.AI_REWRITE));
             items.add(new SettingSearchItem(
+                    "post_action_chips", null, RamblerEnhancementsActivity.SECTION_POST_AI,
+                    RamblerText.get(context, R.string.rambler_section_post_ai),
+                    RamblerText.get(context, R.string.rambler_pd_chips_enable_title),
+                    RamblerText.get(context, R.string.rambler_cat_chips_summary),
+                    "quick action chips post dictation translate polish shorten undo pill bar",
+                    RamblerUiKit.IconType.AI_REWRITE));
+            items.add(new SettingSearchItem(
                     "auto_learn", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_prod_autolearn_title),
                     RamblerText.get(context, R.string.rambler_cat_autolearn_summary),

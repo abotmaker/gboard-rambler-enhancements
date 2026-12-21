@@ -123,6 +123,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readByokApplyAppRulesEnabled(context));
             behavior.put("customPostPromptsEnabled",
                     RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
+            behavior.put("postActionChipsEnabled",
+                    RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
             behavior.put("dynamicTemplatesEnabled",
                     RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
             behavior.put("dictationHapticsEnabled",
@@ -201,6 +203,9 @@ public final class RamblerBackupManager {
             root.put("customPrompts", new JSONArray(
                     RamblerPostDictationByok.serializeCustomPromptsJson(
                             RamblerPostDictationByok.readCustomPrompts(context))));
+            root.put("postActionChips", new JSONArray(
+                    RamblerPostDictationByok.serializeActionChipsJson(
+                            RamblerPostDictationByok.readActionChips(context))));
             root.put("dynamicTemplates", new JSONArray(
                     RamblerPostDictationByok.serializeTemplatesJson(
                             RamblerPostDictationByok.readTemplates(context))));
@@ -447,6 +452,13 @@ public final class RamblerBackupManager {
                                     "customPostPromptsEnabled",
                                     RamblerEnhancementsSettings.DEFAULT_CUSTOM_POST_PROMPTS_ENABLED));
                 }
+                if (behavior.has("postActionChipsEnabled")) {
+                    RamblerEnhancementsSettings.writePostActionChipsEnabled(
+                            context,
+                            behavior.optBoolean(
+                                    "postActionChipsEnabled",
+                                    RamblerEnhancementsSettings.DEFAULT_POST_ACTION_CHIPS_ENABLED));
+                }
                 if (behavior.has("dynamicTemplatesEnabled")) {
                     RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(
                             context,
@@ -642,6 +654,14 @@ public final class RamblerBackupManager {
                         context,
                         RamblerPostDictationByok.parseCustomPromptsJson(
                                 customPromptsArr.toString()));
+                restoredSections++;
+            }
+            JSONArray actionChipsArr = root.optJSONArray("postActionChips");
+            if (actionChipsArr != null) {
+                RamblerPostDictationByok.writeActionChips(
+                        context,
+                        RamblerPostDictationByok.parseActionChipsJson(
+                                actionChipsArr.toString()));
                 restoredSections++;
             }
             JSONArray templatesArr = root.optJSONArray("dynamicTemplates");

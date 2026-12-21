@@ -16,8 +16,11 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +50,34 @@ public final class RamblerPostDictationByok {
             "pref_rambler_dynamic_templates_v1";
     public static final String PREF_KEY_CUSTOM_POST_PROMPTS_JSON =
             "pref_rambler_custom_post_prompts_v1";
+    public static final String PREF_KEY_POST_ACTION_CHIPS_JSON =
+            "pref_rambler_post_action_chips_v1";
+    public static final int MAX_ACTION_CHIPS = 3;
+    static final String AUTO_CHIP_ID = "__auto__";
+
+    public static final String CHIP_BUILTIN_POLISH = "builtin_polish";
+    public static final String CHIP_BUILTIN_SHORTEN = "builtin_shorten";
+    public static final String CHIP_BUILTIN_PROFESSIONAL = "builtin_professional";
+    public static final String CHIP_BUILTIN_CASUAL = "builtin_casual";
+    public static final String CHIP_BUILTIN_GRAMMAR = "builtin_grammar";
+
+    public static final class ActionChip {
+        public static final String KIND_TRANSLATE = "translate";
+        public static final String KIND_CUSTOM_PROMPT = "custom_prompt";
+        public static final String KIND_INLINE_PROMPT = "inline_prompt";
+
+        public final String id;
+        public final String kind;
+        public final String label;
+        public final String value;
+
+        public ActionChip(String id, String kind, String label, String value) {
+            this.id = id == null ? "" : id.trim();
+            this.kind = kind == null ? "" : kind.trim();
+            this.label = label == null ? "" : label.trim();
+            this.value = value == null ? "" : value.trim();
+        }
+    }
 
     public static final String STYLE_NATURAL = "natural";
     public static final String STYLE_CASUAL = "casual";
@@ -256,32 +287,45 @@ public final class RamblerPostDictationByok {
         });
     };
 
-    private static final class SwapRecord {
+    private static final class DictationSession {
         final int gen;
         final Object pcn;
         final String expectedPkg;
         final int expectedFieldId;
         final int expectedInputType;
-        final String originalText;
-        final String swappedText;
-        boolean showingOriginal;
+        String originalText;
+        boolean exactOriginalCaptured;
+        String currentText;
+        final List<ActionChip> chips;
+        final Map<String, String> cache = new HashMap<String, String>();
+        String activeChipId;
+        String lastAppliedChipId;
+        String busyChipId;
+        String autoLabel;
 
-        SwapRecord(
+        DictationSession(
                 int gen,
                 Object pcn,
                 String expectedPkg,
                 int expectedFieldId,
                 int expectedInputType,
                 String originalText,
-                String swappedText) {
+                boolean exactOriginalCaptured,
+                String currentText,
+                List<ActionChip> chips,
+                String autoLabel) {
             this.gen = gen;
             this.pcn = pcn;
             this.expectedPkg = expectedPkg;
             this.expectedFieldId = expectedFieldId;
             this.expectedInputType = expectedInputType;
             this.originalText = originalText;
-            this.swappedText = swappedText;
-            this.showingOriginal = false;
+            this.exactOriginalCaptured = exactOriginalCaptured;
+            this.currentText = currentText;
+            this.chips = chips == null
+                    ? Collections.<ActionChip>emptyList()
+                    : Collections.unmodifiableList(new ArrayList<ActionChip>(chips));
+            this.autoLabel = autoLabel;
         }
     }
 
@@ -289,7 +333,7 @@ public final class RamblerPostDictationByok {
     private static volatile EditorBridge editorBridgeOverrideForTesting;
     private static volatile ToastNotifier toastOverrideForTesting;
     private static volatile boolean runInlineForTesting;
-    private static volatile SwapRecord lastSwap;
+    private static volatile DictationSession activeSession;
 
     private static volatile Class<?> cachedPcnClass;
     private static volatile Method cachedSurroundingMethod;
@@ -307,7 +351,7 @@ public final class RamblerPostDictationByok {
         editorBridgeOverrideForTesting = null;
         toastOverrideForTesting = null;
         runInlineForTesting = false;
-        lastSwap = null;
+        activeSession = null;
         RamblerPostDictationUndoChip.clearForTesting();
         cachedPcnClass = null;
         cachedSurroundingMethod = null;
@@ -368,10 +412,38 @@ public final class RamblerPostDictationByok {
 
         final Task task = planTask(context, committedText, packageName);
         if (task == null) {
-            logInfo("skip: no matching translation rule or template pkg=" + packageName
-                    + " translateOn=" + RamblerEnhancementsSettings.readVoiceTranslateEnabled(context)
-                    + " defaultLang='" + RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context)
-                    + "' templatesOn=" + RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
+            if (deferredImeAction == 0
+                    && RamblerEnhancementsSettings.readPostActionChipsEnabled(context)) {
+                final RamblerWritingToolsByokClient.Config chipConfig =
+                        RamblerWritingToolsByokClient.readConfig(context);
+                if (chipConfig.isReady()) {
+                    List<ActionChip> chips = resolveEffectiveActionChips(context);
+                    if (!chips.isEmpty()) {
+                        final int gen = GENERATION.incrementAndGet();
+                        clearActiveSession();
+                        final String expectedPkg =
+                                editorInfo == null ? packageName : editorInfo.packageName;
+                        final int expectedFieldId = editorInfo == null ? 0 : editorInfo.fieldId;
+                        final int expectedInputType = editorInfo == null ? 0 : editorInfo.inputType;
+                        activePkg = expectedPkg;
+                        activeFieldId = expectedFieldId;
+                        activeInputType = expectedInputType;
+                        final Context appCtx = context.getApplicationContext() != null
+                                ? context.getApplicationContext()
+                                : context;
+                        DictationSession session = new DictationSession(
+                                gen, pcn, expectedPkg, expectedFieldId, expectedInputType,
+                                committedText, false, committedText, chips, null);
+                        activeSession = session;
+                        showSessionBar(appCtx, session);
+                    }
+                }
+            } else {
+                logInfo("skip: no matching translation rule or template pkg=" + packageName
+                        + " translateOn=" + RamblerEnhancementsSettings.readVoiceTranslateEnabled(context)
+                        + " defaultLang='" + RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context)
+                        + "' templatesOn=" + RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
+            }
             return false;
         }
 
@@ -385,7 +457,7 @@ public final class RamblerPostDictationByok {
         }
 
         final int gen = GENERATION.incrementAndGet();
-        clearLastSwap();
+        clearActiveSession();
         final String expectedPkg = editorInfo == null ? packageName : editorInfo.packageName;
         final int expectedFieldId = editorInfo == null ? 0 : editorInfo.fieldId;
         final int expectedInputType = editorInfo == null ? 0 : editorInfo.inputType;
@@ -434,7 +506,12 @@ public final class RamblerPostDictationByok {
 
     static void onFieldChanged() {
         GENERATION.incrementAndGet();
-        clearLastSwap();
+        clearActiveSession();
+    }
+
+    public static void onNewDictationStarted() {
+        GENERATION.incrementAndGet();
+        clearActiveSession();
     }
 
     static void onFieldChanged(EditorInfo editorInfo) {
@@ -452,57 +529,275 @@ public final class RamblerPostDictationByok {
         activeFieldId = fieldId;
         activeInputType = inputType;
         GENERATION.incrementAndGet();
-        clearLastSwap();
+        clearActiveSession();
     }
 
-    private static void clearLastSwap() {
-        lastSwap = null;
+    private static void clearActiveSession() {
+        activeSession = null;
         if (!runInlineForTesting) {
             RamblerPostDictationUndoChip.dismiss();
         }
     }
 
+    static boolean hasActiveActionBar() {
+        DictationSession session = activeSession;
+        return session != null
+                && session.gen == GENERATION.get()
+                && (!session.chips.isEmpty() || !session.cache.isEmpty());
+    }
+
     static boolean toggleLastSwap(Context context) {
-        SwapRecord rec = lastSwap;
-        if (rec == null || rec.gen != GENERATION.get()) {
+        DictationSession session = activeSession;
+        if (session == null || session.gen != GENERATION.get() || session.cache.isEmpty()) {
             return false;
         }
-        EditorInfo currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
-        if (currentEditor != null && rec.expectedPkg != null && !rec.expectedPkg.isEmpty()) {
-            if (!Objects.equals(rec.expectedPkg, currentEditor.packageName)
-                    || (rec.expectedFieldId != 0 && currentEditor.fieldId != rec.expectedFieldId)
-                    || (rec.expectedInputType != 0 && currentEditor.inputType != rec.expectedInputType)) {
-                logInfo("undo skip: field changed");
-                lastSwap = null;
-                return false;
-            }
-        }
-        String currentlyShown = rec.showingOriginal ? rec.originalText : rec.swappedText;
-        String targetText = rec.showingOriginal ? rec.swappedText : rec.originalText;
-        EditorBridge bridge = editorBridgeOverrideForTesting != null
-                ? editorBridgeOverrideForTesting
-                : DEFAULT_EDITOR_BRIDGE;
-        int lookback = Math.min(4096, currentlyShown.length() + 32);
-        String before = bridge.readTextBeforeCursor(rec.pcn, lookback);
-        int deleteLen = matchTailDeleteLength(before, currentlyShown);
-        if (deleteLen <= 0) {
-            logInfo("undo skip: cursor moved or edited");
-            lastSwap = null;
+        if (isFieldChangedForSession(session)) {
+            logInfo("undo skip: field changed");
+            clearActiveSession();
             return false;
         }
-        if (!bridge.replaceBeforeCursor(rec.pcn, deleteLen, targetText)) {
-            logInfo("undo fail: replaceBeforeCursor returned false");
-            lastSwap = null;
+        String targetId = session.activeChipId != null ? null : session.lastAppliedChipId;
+        if (targetId != null && !session.cache.containsKey(targetId)) {
             return false;
         }
-        rec.showingOriginal = !rec.showingOriginal;
-        logInfo("undo ok: showingOriginal=" + rec.showingOriginal + " gen=" + rec.gen);
+        String targetText = targetId == null ? session.originalText : session.cache.get(targetId);
+        if (!swapSessionText(session, targetText)) {
+            clearActiveSession();
+            return false;
+        }
+        session.activeChipId = targetId;
+        if (targetId != null) {
+            session.lastAppliedChipId = targetId;
+        }
+        logInfo("undo ok: showingOriginal=" + (session.activeChipId == null) + " gen=" + session.gen);
         return true;
     }
 
     static boolean hasPendingUndo() {
-        SwapRecord rec = lastSwap;
-        return rec != null && rec.gen == GENERATION.get();
+        DictationSession session = activeSession;
+        return session != null && session.gen == GENERATION.get() && !session.cache.isEmpty();
+    }
+
+    static boolean triggerActionChip(Context context, String chipId) {
+        final DictationSession session = activeSession;
+        if (context == null || session == null || session.gen != GENERATION.get()
+                || session.busyChipId != null) {
+            return false;
+        }
+        if (isFieldChangedForSession(session)) {
+            logInfo("chip skip: field changed");
+            clearActiveSession();
+            return false;
+        }
+
+        final Context appCtx = context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+
+        // 1. Revert to Original (0 ms, no API call).
+        if (chipId == null) {
+            if (session.activeChipId == null) {
+                return true;
+            }
+            if (!swapSessionText(session, session.originalText)) {
+                clearActiveSession();
+                return false;
+            }
+            session.activeChipId = null;
+            showSessionBar(appCtx, session);
+            return true;
+        }
+
+        // 2. Tapping the currently active chip is a no-op.
+        if (chipId.equals(session.activeChipId)) {
+            return true;
+        }
+
+        // 3. Cached result hit (0 ms, no API call).
+        if (session.cache.containsKey(chipId)) {
+            String cached = session.cache.get(chipId);
+            if (!swapSessionText(session, cached)) {
+                clearActiveSession();
+                return false;
+            }
+            session.activeChipId = chipId;
+            session.lastAppliedChipId = chipId;
+            showSessionBar(appCtx, session);
+            return true;
+        }
+
+        // 4. Fresh BYOK transform — always from clean originalText (never chained).
+        ActionChip chip = findChipById(session.chips, chipId);
+        if (chip == null) {
+            return false;
+        }
+        final RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(appCtx);
+        if (!config.isReady()) {
+            return false;
+        }
+        final Task task = buildTaskForActionChip(appCtx, chip, session.originalText, session.expectedPkg);
+        if (task == null) {
+            return false;
+        }
+
+        session.busyChipId = chipId;
+        showSessionBar(appCtx, session);
+
+        final int sessionGen = session.gen;
+        Runnable work = () -> {
+            Runner runner = runnerOverrideForTesting != null
+                    ? runnerOverrideForTesting
+                    : DEFAULT_RUNNER;
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            Runnable apply = () -> applyActionChipResultOnMain(
+                    appCtx, session, sessionGen, chipId, result);
+            if (runInlineForTesting) {
+                apply.run();
+            } else {
+                MAIN.post(apply);
+            }
+        };
+
+        if (runInlineForTesting) {
+            work.run();
+        } else {
+            EXECUTOR.execute(work);
+        }
+        return true;
+    }
+
+    private static void applyActionChipResultOnMain(
+            Context context,
+            DictationSession session,
+            int sessionGen,
+            String chipId,
+            RamblerWritingToolsByokClient.CallResult result) {
+        if (activeSession != session || sessionGen != GENERATION.get()) {
+            return;
+        }
+        session.busyChipId = null;
+
+        ToastNotifier toast = toastOverrideForTesting != null
+                ? toastOverrideForTesting
+                : DEFAULT_TOAST;
+        if (result == null || !result.success || result.text == null || result.text.trim().isEmpty()) {
+            String err = result == null ? "Unknown error" : result.errorSummary;
+            logInfo("chip fail: id=" + chipId + " err=" + err);
+            toast.show(context, RamblerText.format(context, R.string.rambler_pd_chips_failed, err));
+            showSessionBar(context, session);
+            return;
+        }
+
+        if (isFieldChangedForSession(session)) {
+            clearActiveSession();
+            return;
+        }
+
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        int lookback = Math.min(4096, session.currentText.length() + 32);
+        String before = bridge.readTextBeforeCursor(session.pcn, lookback);
+        int deleteLen = matchTailDeleteLength(before, session.currentText);
+        if (deleteLen <= 0) {
+            logInfo("chip skip: cursor moved");
+            toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+            clearActiveSession();
+            return;
+        }
+
+        String finalText = result.text.trim();
+        EditorInfo currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
+        EditorInfo stripEditor = currentEditor != null ? currentEditor : new EditorInfo();
+        if (RamblerTextPipeline.shouldStripTrailingPeriod(context, stripEditor, session.expectedPkg)) {
+            finalText = RamblerTextPipeline.stripTrailingPeriod(finalText);
+        }
+
+        if (!session.exactOriginalCaptured && session.activeChipId == null
+                && before != null && deleteLen <= before.length()) {
+            session.originalText = before.substring(before.length() - deleteLen);
+            session.exactOriginalCaptured = true;
+        }
+
+        if (!finalText.equals(session.currentText)) {
+            if (!bridge.replaceBeforeCursor(session.pcn, deleteLen, finalText)) {
+                logInfo("chip fail: replaceBeforeCursor returned false");
+                toast.show(context, RamblerText.get(context, R.string.rambler_pd_byok_toast_skipped_moved));
+                clearActiveSession();
+                return;
+            }
+            session.currentText = finalText;
+        }
+
+        session.cache.put(chipId, finalText);
+        session.activeChipId = chipId;
+        session.lastAppliedChipId = chipId;
+        logInfo("chip ok: id=" + chipId + " gen=" + session.gen + " ms=" + result.elapsedMs);
+        showSessionBar(context, session);
+    }
+
+    private static boolean isFieldChangedForSession(DictationSession session) {
+        EditorInfo currentEditor = RamblerTextPipeline.activeEditorInfoOrNull();
+        if (currentEditor != null && session.expectedPkg != null && !session.expectedPkg.isEmpty()) {
+            return !Objects.equals(session.expectedPkg, currentEditor.packageName)
+                    || (session.expectedFieldId != 0 && currentEditor.fieldId != session.expectedFieldId)
+                    || (session.expectedInputType != 0 && currentEditor.inputType != session.expectedInputType);
+        }
+        return false;
+    }
+
+    private static boolean swapSessionText(DictationSession session, String targetText) {
+        if (targetText == null) {
+            return false;
+        }
+        EditorBridge bridge = editorBridgeOverrideForTesting != null
+                ? editorBridgeOverrideForTesting
+                : DEFAULT_EDITOR_BRIDGE;
+        int lookback = Math.min(4096, session.currentText.length() + 32);
+        String before = bridge.readTextBeforeCursor(session.pcn, lookback);
+        int deleteLen = matchTailDeleteLength(before, session.currentText);
+        if (deleteLen <= 0) {
+            logInfo("swap skip: cursor moved or edited");
+            return false;
+        }
+        if (!bridge.replaceBeforeCursor(session.pcn, deleteLen, targetText)) {
+            logInfo("swap fail: replaceBeforeCursor returned false");
+            return false;
+        }
+        session.currentText = targetText;
+        return true;
+    }
+
+    private static void showSessionBar(Context context, DictationSession session) {
+        if (runInlineForTesting) {
+            return;
+        }
+        List<RamblerPostDictationUndoChip.ChipItem> items =
+                new ArrayList<RamblerPostDictationUndoChip.ChipItem>(session.chips.size());
+        for (ActionChip chip : session.chips) {
+            String display = ActionChip.KIND_TRANSLATE.equals(chip.kind)
+                    ? ("\u2192 " + chip.label)
+                    : chip.label;
+            items.add(new RamblerPostDictationUndoChip.ChipItem(chip.id, display));
+        }
+        boolean showOriginal = session.activeChipId != null;
+        String autoResumeLabel = (session.activeChipId == null && session.cache.containsKey(AUTO_CHIP_ID))
+                ? session.autoLabel
+                : null;
+        RamblerPostDictationUndoChip.showActionBar(
+                context,
+                items,
+                session.activeChipId,
+                session.busyChipId,
+                showOriginal,
+                autoResumeLabel,
+                chipId -> triggerActionChip(context, chipId),
+                () -> {
+                    if (activeSession == session) {
+                        activeSession = null;
+                    }
+                });
     }
 
     private static void logInfo(String message) {
@@ -591,21 +886,21 @@ public final class RamblerPostDictationByok {
             logInfo("ok: replaced gen=" + gen + " deleteLen=" + deleteLen
                     + " newLen=" + finalText.length() + " ms=" + result.elapsedMs);
             if (deferredImeAction == 0) {
-                SwapRecord rec = new SwapRecord(
+                List<ActionChip> chips = RamblerEnhancementsSettings.readPostActionChipsEnabled(context)
+                        ? resolveEffectiveActionChips(context)
+                        : Collections.<ActionChip>emptyList();
+                String initialId = matchInitialChipId(chips, task);
+                String autoLabel = (chips.isEmpty() || task.label == null || task.label.isEmpty())
+                        ? RamblerText.get(context, R.string.rambler_pd_undo_chip_ai)
+                        : task.label;
+                DictationSession session = new DictationSession(
                         gen, pcn, expectedPkg, expectedFieldId, expectedInputType,
-                        exactOriginal, finalText);
-                lastSwap = rec;
-                if (!runInlineForTesting) {
-                    RamblerPostDictationUndoChip.show(
-                            context,
-                            false,
-                            () -> toggleLastSwap(context),
-                            () -> {
-                                if (lastSwap == rec) {
-                                    lastSwap = null;
-                                }
-                            });
-                }
+                        exactOriginal, true, finalText, chips, autoLabel);
+                session.cache.put(initialId, finalText);
+                session.activeChipId = initialId;
+                session.lastAppliedChipId = initialId;
+                activeSession = session;
+                showSessionBar(context, session);
             }
         } else {
             logInfo("ok: unchanged text gen=" + gen + " ms=" + result.elapsedMs);
@@ -1235,6 +1530,265 @@ public final class RamblerPostDictationByok {
             }
         }
         return array.toString();
+    }
+
+    // ---- Persistence & Catalog: On-Demand Post-Dictation Action Chips ----
+
+    public static List<ActionChip> builtInCatalog(Context context) {
+        List<ActionChip> list = new ArrayList<ActionChip>(5);
+        list.add(new ActionChip(
+                CHIP_BUILTIN_POLISH,
+                ActionChip.KIND_INLINE_PROMPT,
+                RamblerText.get(context, R.string.rambler_pd_chips_builtin_polish),
+                "Polish the phrasing and flow while keeping the exact meaning, facts, and natural voice."));
+        list.add(new ActionChip(
+                CHIP_BUILTIN_SHORTEN,
+                ActionChip.KIND_INLINE_PROMPT,
+                RamblerText.get(context, R.string.rambler_pd_chips_builtin_shorten),
+                "Make this shorter and crisper without losing any key information."));
+        list.add(new ActionChip(
+                CHIP_BUILTIN_PROFESSIONAL,
+                ActionChip.KIND_INLINE_PROMPT,
+                RamblerText.get(context, R.string.rambler_pd_chips_builtin_professional),
+                "Rewrite in a clear, polite, and professional tone."));
+        list.add(new ActionChip(
+                CHIP_BUILTIN_CASUAL,
+                ActionChip.KIND_INLINE_PROMPT,
+                RamblerText.get(context, R.string.rambler_pd_chips_builtin_casual),
+                "Rewrite in a warm, casual, conversational tone."));
+        list.add(new ActionChip(
+                CHIP_BUILTIN_GRAMMAR,
+                ActionChip.KIND_INLINE_PROMPT,
+                RamblerText.get(context, R.string.rambler_pd_chips_builtin_grammar),
+                "Fix grammar, spelling, and punctuation only, keeping the original wording and tone."));
+        return list;
+    }
+
+    public static List<ActionChip> defaultActionChips(Context context) {
+        String lang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(context);
+        if (lang.isEmpty()) {
+            for (TranslationRule rule : readTranslationRules(context)) {
+                if (rule != null && rule.enabled && !rule.targetLanguage.isEmpty()) {
+                    lang = rule.targetLanguage;
+                    break;
+                }
+            }
+        }
+        if (lang.isEmpty()) {
+            lang = "English";
+        }
+        List<ActionChip> defaults = new ArrayList<ActionChip>(MAX_ACTION_CHIPS);
+        defaults.add(new ActionChip(
+                "tr_" + lang.toLowerCase(Locale.ROOT),
+                ActionChip.KIND_TRANSLATE,
+                lang,
+                lang));
+        for (ActionChip chip : builtInCatalog(context)) {
+            if (CHIP_BUILTIN_POLISH.equals(chip.id) || CHIP_BUILTIN_SHORTEN.equals(chip.id)) {
+                defaults.add(chip);
+            }
+        }
+        return defaults;
+    }
+
+    public static List<ActionChip> readActionChips(Context context) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null || !prefs.contains(PREF_KEY_POST_ACTION_CHIPS_JSON)) {
+            return defaultActionChips(context);
+        }
+        return parseActionChipsJson(prefs.getString(PREF_KEY_POST_ACTION_CHIPS_JSON, null));
+    }
+
+    public static boolean writeActionChips(Context context, List<ActionChip> chips) {
+        SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        List<ActionChip> capped = new ArrayList<ActionChip>();
+        if (chips != null) {
+            for (ActionChip chip : chips) {
+                if (chip == null || chip.id.isEmpty() || chip.kind.isEmpty() || chip.value.isEmpty()) {
+                    continue;
+                }
+                capped.add(chip);
+                if (capped.size() >= MAX_ACTION_CHIPS) {
+                    break;
+                }
+            }
+        }
+        return prefs.edit()
+                .putString(PREF_KEY_POST_ACTION_CHIPS_JSON, serializeActionChipsJson(capped))
+                .commit();
+    }
+
+    public static List<ActionChip> resolveEffectiveActionChips(Context context) {
+        List<ActionChip> raw = readActionChips(context);
+        if (raw.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<String, ActionChip> builtIns = new HashMap<String, ActionChip>();
+        for (ActionChip b : builtInCatalog(context)) {
+            builtIns.put(b.id, b);
+        }
+        Map<String, CustomPrompt> customById = new HashMap<String, CustomPrompt>();
+        for (CustomPrompt cp : readCustomPrompts(context)) {
+            if (cp != null && cp.enabled && !cp.prompt.isEmpty()) {
+                customById.put(cp.id, cp);
+            }
+        }
+        LinkedHashSet<String> seenIds = new LinkedHashSet<String>();
+        List<ActionChip> out = new ArrayList<ActionChip>(MAX_ACTION_CHIPS);
+        for (ActionChip chip : raw) {
+            if (chip == null || chip.id.isEmpty() || !seenIds.add(chip.id)) {
+                continue;
+            }
+            if (ActionChip.KIND_TRANSLATE.equals(chip.kind)) {
+                if (chip.value.isEmpty()) {
+                    continue;
+                }
+                String label = chip.label.isEmpty() ? chip.value : chip.label;
+                out.add(new ActionChip(chip.id, ActionChip.KIND_TRANSLATE, label, chip.value));
+            } else if (ActionChip.KIND_CUSTOM_PROMPT.equals(chip.kind)) {
+                CustomPrompt cp = customById.get(chip.value);
+                if (cp == null) {
+                    continue;
+                }
+                String label = cp.name.isEmpty() ? chip.label : cp.name;
+                out.add(new ActionChip(chip.id, ActionChip.KIND_CUSTOM_PROMPT, label, cp.id));
+            } else if (ActionChip.KIND_INLINE_PROMPT.equals(chip.kind)) {
+                ActionChip refreshed = builtIns.get(chip.id);
+                if (refreshed != null) {
+                    out.add(refreshed);
+                } else if (!chip.value.isEmpty()) {
+                    out.add(chip);
+                }
+            }
+            if (out.size() >= MAX_ACTION_CHIPS) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    static List<ActionChip> parseActionChipsJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            List<ActionChip> out = new ArrayList<ActionChip>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject obj = array.optJSONObject(i);
+                if (obj == null) {
+                    continue;
+                }
+                String id = obj.optString("id", "").trim();
+                String kind = obj.optString("kind", "").trim();
+                String label = obj.optString("label", "").trim();
+                String value = obj.optString("value", "").trim();
+                if (id.isEmpty() || kind.isEmpty() || value.isEmpty()) {
+                    continue;
+                }
+                out.add(new ActionChip(id, kind, label.isEmpty() ? value : label, value));
+            }
+            return out;
+        } catch (Throwable err) {
+            Log.w(TAG, "Failed to parse post-dictation action chips JSON", err);
+            return Collections.emptyList();
+        }
+    }
+
+    static String serializeActionChipsJson(List<ActionChip> chips) {
+        JSONArray array = new JSONArray();
+        if (chips != null) {
+            for (ActionChip chip : chips) {
+                if (chip == null || chip.id.isEmpty() || chip.kind.isEmpty() || chip.value.isEmpty()) {
+                    continue;
+                }
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", chip.id);
+                    obj.put("kind", chip.kind);
+                    obj.put("label", chip.label);
+                    obj.put("value", chip.value);
+                    array.put(obj);
+                } catch (Throwable ignored) {
+                    // Skip malformed chip.
+                }
+            }
+        }
+        return array.toString();
+    }
+
+    private static ActionChip findChipById(List<ActionChip> chips, String id) {
+        if (chips == null || id == null) {
+            return null;
+        }
+        for (ActionChip chip : chips) {
+            if (chip != null && id.equals(chip.id)) {
+                return chip;
+            }
+        }
+        return null;
+    }
+
+    private static String matchInitialChipId(List<ActionChip> chips, Task task) {
+        if (chips != null && task != null && task.label != null && !task.label.isEmpty()) {
+            for (ActionChip chip : chips) {
+                if (Task.KIND_TRANSLATE.equals(task.kind)
+                        && ActionChip.KIND_TRANSLATE.equals(chip.kind)
+                        && chip.value.equalsIgnoreCase(task.label)) {
+                    return chip.id;
+                }
+                if (Task.KIND_CUSTOM_PROMPT.equals(task.kind)
+                        && ActionChip.KIND_CUSTOM_PROMPT.equals(chip.kind)
+                        && chip.label.equalsIgnoreCase(task.label)) {
+                    return chip.id;
+                }
+            }
+        }
+        return AUTO_CHIP_ID;
+    }
+
+    private static Task buildTaskForActionChip(
+            Context context, ActionChip chip, String originalText, String packageName) {
+        if (chip == null || originalText == null || originalText.trim().isEmpty()) {
+            return null;
+        }
+        String cleanOriginal = originalText.trim();
+        String appStyleRules = resolveAppStyleRules(context, packageName);
+        boolean hasAppRules = appStyleRules != null && !appStyleRules.isEmpty();
+        if (ActionChip.KIND_TRANSLATE.equals(chip.kind)) {
+            TranslationRule rule = new TranslationRule(
+                    "chip_" + chip.id, Collections.<String>emptyList(), chip.value,
+                    STYLE_NATURAL, false, true);
+            String sys = buildTranslateSystemPrompt(rule, appStyleRules);
+            return new Task(Task.KIND_TRANSLATE, sys, cleanOriginal, chip.value, hasAppRules);
+        }
+        if (ActionChip.KIND_CUSTOM_PROMPT.equals(chip.kind)) {
+            CustomPrompt matched = null;
+            for (CustomPrompt cp : readCustomPrompts(context)) {
+                if (cp != null && cp.enabled && chip.value.equals(cp.id)) {
+                    matched = cp;
+                    break;
+                }
+            }
+            if (matched == null || matched.prompt.isEmpty()) {
+                return null;
+            }
+            String sys = buildCustomPromptSystemPrompt(matched, null, appStyleRules);
+            return new Task(Task.KIND_CUSTOM_PROMPT, sys, cleanOriginal, matched.name, hasAppRules);
+        }
+        if (ActionChip.KIND_INLINE_PROMPT.equals(chip.kind)) {
+            if (chip.value.isEmpty()) {
+                return null;
+            }
+            CustomPrompt inline = new CustomPrompt(
+                    chip.id, chip.label, chip.value, "", Collections.<String>emptyList(), true);
+            String sys = buildCustomPromptSystemPrompt(inline, null, appStyleRules);
+            return new Task(Task.KIND_CUSTOM_PROMPT, sys, cleanOriginal, chip.label, hasAppRules);
+        }
+        return null;
     }
 
     // ---- Persistence: Dynamic Templates (legacy) ----

@@ -820,6 +820,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
                 boolean trOn = RamblerEnhancementsSettings.readVoiceTranslateEnabled(this);
                 boolean cpOn = RamblerEnhancementsSettings.readCustomPostPromptsEnabled(this);
+                boolean chipsOn = RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
                 String defLang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(this);
                 int cpCount = 0;
                 for (RamblerPostDictationByok.CustomPrompt cp : RamblerPostDictationByok.readCustomPrompts(this)) {
@@ -827,6 +828,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                         cpCount++;
                     }
                 }
+                int chipsCount = RamblerPostDictationByok.resolveEffectiveActionChips(this).size();
                 List<String> postParts = new ArrayList<String>();
                 if (trOn) {
                     postParts.add(defLang.isEmpty()
@@ -836,10 +838,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                 if (cpOn && cpCount > 0) {
                     postParts.add(RamblerText.format(this, R.string.rambler_hub_post_ai_summary_cp, cpCount));
                 }
+                if (chipsOn && chipsCount > 0) {
+                    postParts.add(RamblerText.format(this, R.string.rambler_hub_post_ai_summary_chips, chipsCount));
+                }
                 String postSummary = postParts.isEmpty()
                         ? RamblerText.get(this, R.string.rambler_hub_post_ai_summary)
                         : joinMiddleDot(postParts);
-                String postBadge = (trOn || cpOn)
+                String postBadge = (trOn || cpOn || chipsOn)
                         ? RamblerText.get(this, R.string.rambler_prod_badge_active)
                         : RamblerText.get(this, R.string.rambler_hub_post_ai_badge_off);
                 addHubCategoryRow(
@@ -3590,6 +3595,53 @@ public final class RamblerEnhancementsActivity extends Activity {
                                     null)));
         }
         addGroupToParent(contentContainer, cpGroup);
+
+        // Group 3: On-demand quick action chips (floating bar after dictation)
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_pd_sec_action_chips));
+        LinearLayout chipsGroup = RamblerUiKit.createCardGroup(this, false);
+        boolean chipsOn = RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
+        addGroupToggleRow(
+                chipsGroup,
+                "post_action_chips",
+                RamblerText.get(this, R.string.rambler_pd_chips_enable_title),
+                null,
+                RamblerText.get(this, R.string.rambler_pd_chips_enable_summary),
+                chipsOn,
+                checked -> {
+                    if (checked && !byokCfg.hasCredentials()) {
+                        RamblerWritingToolsDialogs.showByokConfigDialog(
+                                this, this::refreshUiPreservingScroll);
+                        refreshUiPreservingScroll();
+                        return;
+                    }
+                    RamblerEnhancementsSettings.writePostActionChipsEnabled(this, checked);
+                    refreshUiPreservingScroll();
+                });
+
+        if (chipsOn) {
+            List<RamblerPostDictationByok.ActionChip> pinned =
+                    RamblerPostDictationByok.resolveEffectiveActionChips(this);
+            String pinnedSummary;
+            if (pinned.isEmpty()) {
+                pinnedSummary = RamblerText.get(this, R.string.rambler_pd_chips_pinned_none);
+            } else {
+                List<String> names = new ArrayList<String>(pinned.size());
+                for (RamblerPostDictationByok.ActionChip chip : pinned) {
+                    names.add(chip.label);
+                }
+                pinnedSummary = joinMiddleDot(names);
+            }
+            addGroupRow(
+                    chipsGroup,
+                    null,
+                    RamblerText.get(this, R.string.rambler_pd_chips_pinned_title),
+                    pinnedSummary,
+                    pinned.size() + " / " + RamblerPostDictationByok.MAX_ACTION_CHIPS,
+                    true,
+                    () -> RamblerPostDictationDialogs.showActionChipsPickerDialog(
+                            this, pinned, this::refreshUiPreservingScroll));
+        }
+        addGroupToParent(contentContainer, chipsGroup);
     }
 
     private LinearLayout buildDefaultTranslateLanguageCard(

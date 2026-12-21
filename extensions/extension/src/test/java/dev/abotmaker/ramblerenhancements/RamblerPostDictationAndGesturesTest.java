@@ -52,8 +52,14 @@ public class RamblerPostDictationAndGesturesTest {
         RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, false);
         RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "");
         RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(context, false);
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .remove(RamblerPostDictationByok.PREF_KEY_POST_ACTION_CHIPS_JSON)
+                .commit();
         RamblerPostDictationByok.writeTranslationRules(context, Collections.emptyList());
         RamblerPostDictationByok.writeTemplates(context, Collections.emptyList());
+        RamblerPostDictationByok.writeCustomPrompts(context, Collections.emptyList());
     }
 
     @After
@@ -445,8 +451,14 @@ public class RamblerPostDictationAndGesturesTest {
         RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, false);
         RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "");
         RamblerEnhancementsSettings.writeDynamicTemplatesEnabled(context, false);
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .remove(RamblerPostDictationByok.PREF_KEY_POST_ACTION_CHIPS_JSON)
+                .commit();
         RamblerPostDictationByok.writeTranslationRules(context, Collections.emptyList());
         RamblerPostDictationByok.writeTemplates(context, Collections.emptyList());
+        RamblerPostDictationByok.writeCustomPrompts(context, Collections.emptyList());
 
         RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(context, backup);
         assertTrue(res.success);
@@ -455,6 +467,210 @@ public class RamblerPostDictationAndGesturesTest {
         assertTrue(RamblerEnhancementsSettings.readDynamicTemplatesEnabled(context));
         assertEquals(1, RamblerPostDictationByok.readTranslationRules(context).size());
         assertEquals(3, RamblerPostDictationByok.readTemplates(context).size());
+    }
+
+    @Test
+    public void onDemandActionChipsSwapCacheRevertAndGuardWork() {
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_ENABLED)
+                .commit();
+        assertFalse(RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
+
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-test-secret",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerPostDictationByok.writeActionChips(
+                context,
+                Arrays.asList(
+                        new RamblerPostDictationByok.ActionChip(
+                                "tr_french",
+                                RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                "French",
+                                "French"),
+                        new RamblerPostDictationByok.ActionChip(
+                                RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN,
+                                RamblerPostDictationByok.ActionChip.KIND_INLINE_PROMPT,
+                                "Shorten",
+                                "Make this shorter.")));
+
+        EditorInfo editor = new EditorInfo();
+        editor.packageName = "com.whatsapp";
+        editor.fieldId = 77;
+        editor.inputType = InputType.TYPE_CLASS_TEXT;
+
+        AtomicReference<String> buffer = new AtomicReference<>("Hi, hello everyone ");
+        AtomicInteger runnerCalls = new AtomicInteger();
+        List<String> userMessages = new ArrayList<>();
+        RamblerPostDictationByok.EditorBridge bridge = new RamblerPostDictationByok.EditorBridge() {
+            @Override
+            public String readTextBeforeCursor(Object pcn, int length) {
+                return buffer.get();
+            }
+
+            @Override
+            public boolean replaceBeforeCursor(Object pcn, int deleteCount, String replacement) {
+                String cur = buffer.get();
+                if (deleteCount <= 0 || deleteCount > cur.length()) {
+                    return false;
+                }
+                buffer.set(cur.substring(0, cur.length() - deleteCount) + replacement);
+                return true;
+            }
+
+            @Override
+            public void dispatchAction(Object pcn, int imeAction) {
+            }
+        };
+        RamblerPostDictationByok.setOverridesForTesting(
+                (cfg, task) -> {
+                    runnerCalls.incrementAndGet();
+                    userMessages.add(task.userMessage);
+                    if ("French".equals(task.label)) {
+                        return RamblerWritingToolsByokClient.CallResult.ok("Bonjour tout le monde", 200, 70);
+                    }
+                    return RamblerWritingToolsByokClient.CallResult.ok("Hi all", 200, 60);
+                },
+                bridge,
+                (ctx, msg) -> {
+                },
+                true);
+
+        // 1. Skipped on password field.
+        EditorInfo pw = new EditorInfo();
+        pw.packageName = "com.whatsapp";
+        pw.fieldId = 78;
+        pw.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), pw, "com.whatsapp", "hello everyone", 0));
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+
+        // 2. Skipped when deferredImeAction != 0.
+        assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "hello everyone", EditorInfo.IME_ACTION_SEND));
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+
+        // 3. Enabled with no auto-rule: returns false, arms bar without pending undo.
+        assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "hello everyone", 0));
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+        assertFalse(RamblerPostDictationByok.hasPendingUndo());
+        assertEquals(0, runnerCalls.get());
+
+        // 4. Trigger French -> 1 runner call on original text, replaces buffer, arms undo.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals(1, runnerCalls.get());
+        assertEquals("hello everyone", userMessages.get(0));
+        assertEquals("Hi, Bonjour tout le monde", buffer.get());
+        assertTrue(RamblerPostDictationByok.hasPendingUndo());
+
+        // 5. Revert to Original -> 0 calls, restores exact original including trailing space.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals(1, runnerCalls.get());
+        assertEquals("Hi, hello everyone ", buffer.get());
+
+        // 6. Re-trigger French -> 0 calls (cache hit).
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals(1, runnerCalls.get());
+        assertEquals("Hi, Bonjour tout le monde", buffer.get());
+
+        // 7. Trigger Shorten -> transforms original text (NOT French).
+        assertTrue(RamblerPostDictationByok.triggerActionChip(
+                context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
+        assertEquals(2, runnerCalls.get());
+        assertEquals("hello everyone", userMessages.get(1));
+        assertEquals("Hi, Hi all", buffer.get());
+
+        // 8. Revert restores exact original again.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Hi, hello everyone ", buffer.get());
+
+        // 9. Re-apply Shorten, then manual edit -> refuses overwrite and clears session.
+        assertTrue(RamblerPostDictationByok.triggerActionChip(
+                context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
+        assertEquals(2, runnerCalls.get());
+        assertEquals("Hi, Hi all", buffer.get());
+        buffer.set("Hi, Hi all folks");
+        assertFalse(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("Hi, Hi all folks", buffer.get());
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+
+        // 10. onNewDictationStarted() clears active session.
+        buffer.set("hello everyone");
+        assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                context, new Object(), editor, "com.whatsapp", "hello everyone", 0));
+        assertTrue(RamblerPostDictationByok.hasActiveActionBar());
+        RamblerPostDictationByok.onNewDictationStarted();
+        assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+    }
+
+    @Test
+    public void actionChipsBackupAndFilteringWork() {
+        RamblerPostDictationByok.writeCustomPrompts(
+                context,
+                Arrays.asList(
+                        new RamblerPostDictationByok.CustomPrompt(
+                                "cp_on", "Bullets", "Use bullets", "", Collections.emptyList(), true),
+                        new RamblerPostDictationByok.CustomPrompt(
+                                "cp_off", "Paused", "Should drop", "", Collections.emptyList(), false)));
+
+        // Raw JSON with deleted prompt, disabled prompt, and 4 valid items -> filtered and capped at 3.
+        String raw = "["
+                + "{\"id\":\"cp_del\",\"kind\":\"custom_prompt\",\"label\":\"Deleted\",\"value\":\"missing\"},"
+                + "{\"id\":\"cp_dis\",\"kind\":\"custom_prompt\",\"label\":\"Paused\",\"value\":\"cp_off\"},"
+                + "{\"id\":\"tr_french\",\"kind\":\"translate\",\"label\":\"French\",\"value\":\"French\"},"
+                + "{\"id\":\"cp_keep\",\"kind\":\"custom_prompt\",\"label\":\"Old\",\"value\":\"cp_on\"},"
+                + "{\"id\":\"builtin_polish\",\"kind\":\"inline_prompt\",\"label\":\"Polish\",\"value\":\"Polish it\"},"
+                + "{\"id\":\"builtin_shorten\",\"kind\":\"inline_prompt\",\"label\":\"Shorten\",\"value\":\"Shorten it\"}"
+                + "]";
+        RamblerEnhancementsSettings.preferencesOrNull(context)
+                .edit()
+                .putString(RamblerPostDictationByok.PREF_KEY_POST_ACTION_CHIPS_JSON, raw)
+                .commit();
+
+        List<RamblerPostDictationByok.ActionChip> effective =
+                RamblerPostDictationByok.resolveEffectiveActionChips(context);
+        assertEquals(RamblerPostDictationByok.MAX_ACTION_CHIPS, effective.size());
+        assertEquals("tr_french", effective.get(0).id);
+        assertEquals("cp_keep", effective.get(1).id);
+        assertEquals("Bullets", effective.get(1).label);
+        assertEquals(RamblerPostDictationByok.CHIP_BUILTIN_POLISH, effective.get(2).id);
+
+        // Backup round-trip preserves enabled flag and pinned chips without leaking secrets.
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
+        RamblerPostDictationByok.writeActionChips(context, effective);
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true,
+                        RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                        "sk-secret-do-not-export",
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                        true));
+
+        String backup = RamblerBackupManager.exportJson(context);
+        assertFalse(backup.contains("sk-secret-do-not-export"));
+        assertTrue(backup.contains("\"postActionChipsEnabled\": true"));
+        assertTrue(backup.contains("\"postActionChips\""));
+
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
+        RamblerPostDictationByok.writeActionChips(context, Collections.emptyList());
+
+        RamblerBackupManager.ImportResult res = RamblerBackupManager.importJson(context, backup);
+        assertTrue(res.success);
+        assertTrue(RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
+        List<RamblerPostDictationByok.ActionChip> restored =
+                RamblerPostDictationByok.readActionChips(context);
+        assertEquals(3, restored.size());
+        assertEquals("tr_french", restored.get(0).id);
+        assertEquals("cp_keep", restored.get(1).id);
+        assertEquals(RamblerPostDictationByok.CHIP_BUILTIN_POLISH, restored.get(2).id);
     }
 
     // ---- Test fakes ----

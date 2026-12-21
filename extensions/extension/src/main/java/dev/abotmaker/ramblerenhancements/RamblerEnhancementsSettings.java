@@ -93,6 +93,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_dynamic_templates_enabled";
     public static final String PREF_KEY_CUSTOM_POST_PROMPTS_ENABLED =
             "pref_rambler_custom_post_prompts_enabled";
+    public static final String PREF_KEY_POST_ACTION_CHIPS_ENABLED =
+            "pref_rambler_post_action_chips_enabled";
     public static final String PREF_KEY_DICTATION_HAPTICS_ENABLED =
             "pref_rambler_dictation_haptics_enabled";
     public static final String PREF_KEY_DICTATION_SOUNDS_ENABLED =
@@ -169,6 +171,7 @@ public final class RamblerEnhancementsSettings {
     public static final boolean DEFAULT_BYOK_APPLY_APP_RULES = true;
     public static final boolean DEFAULT_DYNAMIC_TEMPLATES_ENABLED = false;
     public static final boolean DEFAULT_CUSTOM_POST_PROMPTS_ENABLED = false;
+    public static final boolean DEFAULT_POST_ACTION_CHIPS_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_HAPTICS_ENABLED = false;
     public static final boolean DEFAULT_DICTATION_SOUNDS_ENABLED = false;
     public static final String SOUND_STYLE_SOFT = "soft";
@@ -585,6 +588,13 @@ public final class RamblerEnhancementsSettings {
                 DEFAULT_CUSTOM_POST_PROMPTS_ENABLED);
     }
 
+    public static boolean readPostActionChipsEnabled(Context context) {
+        return readDedicatedBoolean(
+                context,
+                PREF_KEY_POST_ACTION_CHIPS_ENABLED,
+                DEFAULT_POST_ACTION_CHIPS_ENABLED);
+    }
+
     public static boolean readDictationHapticsEnabled(Context context) {
         return readDedicatedBoolean(
                 context, PREF_KEY_DICTATION_HAPTICS_ENABLED, DEFAULT_DICTATION_HAPTICS_ENABLED);
@@ -932,6 +942,10 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeCustomPostPromptsEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_CUSTOM_POST_PROMPTS_ENABLED, enabled);
+    }
+
+    public static boolean writePostActionChipsEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_POST_ACTION_CHIPS_ENABLED, enabled);
     }
 
     public static boolean writeDictationHapticsEnabled(Context context, boolean enabled) {

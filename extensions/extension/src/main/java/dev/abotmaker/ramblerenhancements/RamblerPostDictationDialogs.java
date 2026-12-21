@@ -16,7 +16,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -455,6 +457,218 @@ final class RamblerPostDictationDialogs {
             dialog.dismiss();
         }));
         dialog.show();
+    }
+
+    static void showActionChipsPickerDialog(
+            Activity activity,
+            List<RamblerPostDictationByok.ActionChip> current,
+            Runnable onSaved) {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
+        final LinkedHashMap<String, RamblerPostDictationByok.ActionChip> selected =
+                new LinkedHashMap<String, RamblerPostDictationByok.ActionChip>();
+        if (current != null) {
+            for (RamblerPostDictationByok.ActionChip chip : current) {
+                if (chip != null && !chip.id.isEmpty()
+                        && selected.size() < RamblerPostDictationByok.MAX_ACTION_CHIPS) {
+                    selected.put(chip.id, chip);
+                }
+            }
+        }
+
+        final List<String> translateLanguages = new ArrayList<String>();
+        for (String lang : COMMON_LANGUAGES) {
+            translateLanguages.add(lang);
+        }
+        String defLang = RamblerEnhancementsSettings.readVoiceTranslateDefaultLang(activity);
+        if (!defLang.isEmpty() && !containsIgnoreCase(translateLanguages, defLang)) {
+            translateLanguages.add(0, defLang);
+        }
+        for (RamblerPostDictationByok.ActionChip chip : selected.values()) {
+            if (RamblerPostDictationByok.ActionChip.KIND_TRANSLATE.equals(chip.kind)
+                    && !containsIgnoreCase(translateLanguages, chip.value)) {
+                translateLanguages.add(0, chip.value);
+            }
+        }
+
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 4));
+
+        TextView sub = new TextView(activity);
+        sub.setText(RamblerText.get(activity, R.string.rambler_pd_chips_picker_sub));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        sub.setTextColor(pal.secondary);
+        root.addView(sub, matchWrap());
+
+        final LinearLayout listContainer = new LinearLayout(activity);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(listContainer, matchWrap());
+
+        final Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
+            listContainer.removeAllViews();
+
+            // 1. Translate languages
+            listContainer.addView(fieldLabel(
+                    activity, pal, RamblerText.get(activity, R.string.rambler_pd_chips_group_translate)));
+            for (String lang : translateLanguages) {
+                String id = "tr_" + lang.toLowerCase(Locale.ROOT);
+                RamblerPostDictationByok.ActionChip chip = new RamblerPostDictationByok.ActionChip(
+                        id, RamblerPostDictationByok.ActionChip.KIND_TRANSLATE, lang, lang);
+                listContainer.addView(buildChipCheckRow(activity, pal, chip, selected, renderRef[0]));
+            }
+            TextView addLangBtn = RamblerUiKit.createPillButton(
+                    activity,
+                    RamblerText.get(activity, R.string.rambler_pd_chips_add_lang),
+                    false,
+                    pal,
+                    () -> {
+                        EditText input = new EditText(activity);
+                        input.setHint(RamblerText.get(activity, R.string.rambler_pd_tr_lang_hint));
+                        input.setSingleLine(true);
+                        input.setInputType(
+                                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+                        LinearLayout wrap = new LinearLayout(activity);
+                        wrap.setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), 0);
+                        wrap.addView(input, matchWrap());
+                        new AlertDialog.Builder(activity)
+                                .setTitle(RamblerText.get(activity, R.string.rambler_pd_chips_group_translate))
+                                .setView(wrap)
+                                .setNegativeButton(RamblerText.get(activity, R.string.rambler_common_cancel), null)
+                                .setPositiveButton(RamblerText.get(activity, R.string.rambler_common_add), (d, w) -> {
+                                    String lang = input.getText().toString().trim();
+                                    if (lang.isEmpty()) {
+                                        return;
+                                    }
+                                    if (!containsIgnoreCase(translateLanguages, lang)) {
+                                        translateLanguages.add(0, lang);
+                                    }
+                                    String id = "tr_" + lang.toLowerCase(Locale.ROOT);
+                                    if (!selected.containsKey(id)) {
+                                        if (selected.size() >= RamblerPostDictationByok.MAX_ACTION_CHIPS) {
+                                            Toast.makeText(
+                                                    activity,
+                                                    RamblerText.get(activity, R.string.rambler_pd_chips_max_toast),
+                                                    Toast.LENGTH_SHORT).show();
+                                        } else {
+                                            selected.put(id, new RamblerPostDictationByok.ActionChip(
+                                                    id,
+                                                    RamblerPostDictationByok.ActionChip.KIND_TRANSLATE,
+                                                    lang,
+                                                    lang));
+                                        }
+                                    }
+                                    renderRef[0].run();
+                                })
+                                .show();
+                    });
+            LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            addLp.topMargin = dp(activity, 4);
+            addLp.bottomMargin = dp(activity, 6);
+            listContainer.addView(addLangBtn, addLp);
+
+            // 2. Built-in quick edits
+            listContainer.addView(fieldLabel(
+                    activity, pal, RamblerText.get(activity, R.string.rambler_pd_chips_group_builtin)));
+            for (RamblerPostDictationByok.ActionChip chip : RamblerPostDictationByok.builtInCatalog(activity)) {
+                listContainer.addView(buildChipCheckRow(activity, pal, chip, selected, renderRef[0]));
+            }
+
+            // 3. Enabled custom prompts
+            List<RamblerPostDictationByok.CustomPrompt> enabledPrompts =
+                    new ArrayList<RamblerPostDictationByok.CustomPrompt>();
+            for (RamblerPostDictationByok.CustomPrompt cp : RamblerPostDictationByok.readCustomPrompts(activity)) {
+                if (cp != null && cp.enabled && !cp.prompt.isEmpty()) {
+                    enabledPrompts.add(cp);
+                }
+            }
+            if (!enabledPrompts.isEmpty()) {
+                listContainer.addView(fieldLabel(
+                        activity, pal, RamblerText.get(activity, R.string.rambler_pd_chips_group_custom)));
+                for (RamblerPostDictationByok.CustomPrompt cp : enabledPrompts) {
+                    RamblerPostDictationByok.ActionChip chip = new RamblerPostDictationByok.ActionChip(
+                            "cp_" + cp.id,
+                            RamblerPostDictationByok.ActionChip.KIND_CUSTOM_PROMPT,
+                            cp.name,
+                            cp.id);
+                    listContainer.addView(buildChipCheckRow(activity, pal, chip, selected, renderRef[0]));
+                }
+            }
+        };
+        renderRef[0].run();
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(root);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(RamblerText.get(activity, R.string.rambler_pd_chips_picker_title))
+                .setView(scroll)
+                .setNeutralButton(RamblerText.get(activity, R.string.rambler_pd_chips_reset), null)
+                .setNegativeButton(RamblerText.get(activity, R.string.rambler_common_cancel), null)
+                .setPositiveButton(RamblerText.get(activity, R.string.rambler_common_save), (d, w) -> {
+                    RamblerPostDictationByok.writeActionChips(
+                            activity, new ArrayList<RamblerPostDictationByok.ActionChip>(selected.values()));
+                    Toast.makeText(
+                            activity,
+                            RamblerText.get(activity, R.string.rambler_pd_chips_saved),
+                            Toast.LENGTH_SHORT).show();
+                    if (onSaved != null) {
+                        onSaved.run();
+                    }
+                })
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            selected.clear();
+            for (RamblerPostDictationByok.ActionChip def : RamblerPostDictationByok.defaultActionChips(activity)) {
+                selected.put(def.id, def);
+            }
+            renderRef[0].run();
+        }));
+        dialog.show();
+    }
+
+    private static CheckBox buildChipCheckRow(
+            Activity activity,
+            RamblerWaveformDialogs.Palette pal,
+            RamblerPostDictationByok.ActionChip chip,
+            Map<String, RamblerPostDictationByok.ActionChip> selected,
+            Runnable rerender) {
+        CheckBox cb = new CheckBox(activity);
+        cb.setText(chip.label);
+        cb.setTextColor(pal.primary);
+        cb.setChecked(selected.containsKey(chip.id));
+        cb.setOnClickListener(v -> {
+            if (cb.isChecked()) {
+                if (selected.size() >= RamblerPostDictationByok.MAX_ACTION_CHIPS) {
+                    cb.setChecked(false);
+                    Toast.makeText(
+                            activity,
+                            RamblerText.get(activity, R.string.rambler_pd_chips_max_toast),
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                selected.put(chip.id, chip);
+            } else {
+                selected.remove(chip.id);
+            }
+            if (rerender != null) {
+                rerender.run();
+            }
+        });
+        return cb;
+    }
+
+    private static boolean containsIgnoreCase(List<String> list, String value) {
+        if (list == null || value == null) {
+            return false;
+        }
+        for (String item : list) {
+            if (item != null && item.equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String formatAppsScope(
