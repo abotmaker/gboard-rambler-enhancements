@@ -2822,6 +2822,9 @@ public class RamblerPostDictationAndGesturesTest {
                 .edit()
                 .remove(RamblerEnhancementsSettings.PREF_KEY_PAUSE_RESUME_ENABLED)
                 .commit();
+        assertTrue(RamblerEnhancementsSettings.readPauseResumeEnabled(context));
+        // Someone who turned it off keeps it off
+        assertTrue(RamblerEnhancementsSettings.writePauseResumeEnabled(context, false));
         assertFalse(RamblerEnhancementsSettings.readPauseResumeEnabled(context));
         assertTrue(RamblerEnhancementsSettings.writePauseResumeEnabled(context, true));
         assertTrue(RamblerEnhancementsSettings.readPauseResumeEnabled(context));

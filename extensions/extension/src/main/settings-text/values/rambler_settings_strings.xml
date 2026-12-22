@@ -1090,12 +1090,12 @@
     <string name="rambler_err_kept">%1$s Text unchanged.</string>
     <string name="rambler_err_fallback">%1$s Using Gboard Server instead.</string>
     <string name="rambler_err_retry">Retry</string>
-    <string name="rambler_byok_via_backup">%1$s (spare service)</string>
-    <string name="rambler_byok_backup_header">Spare AI service (optional)</string>
+    <string name="rambler_byok_via_backup">%1$s (backup service)</string>
+    <string name="rambler_byok_backup_header">Backup AI service (optional)</string>
     <string name="rambler_byok_backup_hint">Used when the main service is rate limited, down, too slow or unreachable. Your text is then sent to this service.</string>
     <string name="rambler_byok_backup_off">Off</string>
-    <string name="rambler_byok_backup_same">Choose a different service as the spare.</string>
-    <string name="rambler_byok_backup_no_key">Add an API key for the spare service.</string>
+    <string name="rambler_byok_backup_same">Choose a different service as the backup.</string>
+    <string name="rambler_byok_backup_no_key">Add an API key for the backup service.</string>
 
     <!-- Advanced sections and "when does this run" notes -->
     <string name="rambler_adv_title">Advanced</string>

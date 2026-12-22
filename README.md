@@ -59,7 +59,7 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 ### Added by this project
 
 - **Hold and slide:** hold the space bar to talk. Slide up to go hands-free, or left to cancel.
-- **Pause and carry on** without losing what you said *(experimental)*.
+- **Pause and carry on** without losing what you said.
 - **Speak one language, send another** *(needs an AI service)*.
 - **Quick actions:** polish, shorten or translate with one tap, or describe your own edit. Tap **Original** to go back *(needs an AI service)*.
 - **Saved prompts:** keep the edits you use most in AI Rewrite.
@@ -69,7 +69,7 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 - **Waveforms, sounds and vibration:** five ready-made looks, or pick your own colors.
 - **Stats and history:** see the time you saved and find past dictations. Both stay on your phone.
 
-Some extras are off until you turn them on, such as Pause, Quick actions, translation, Send by voice, learning from your fixes and sounds.
+Some extras are off until you turn them on, such as Quick actions, translation, Send by voice, learning from your fixes and sounds.
 
 ## Do I need an AI key?
 
@@ -97,7 +97,7 @@ Open **Gboard Settings** and tap **Rambler Enhancements** at the top, or tap the
   </p>
 </details>
 
-<sub>Pictures are drawn from the real keyboard and settings screens, filled with sample data. Waiting times are shortened, and Pause is turned on.</sub>
+<sub>Pictures are drawn from the real keyboard and settings screens, filled with sample data. Waiting times are shortened.</sub>
 
 ## Use it with GboardWu
 
@@ -127,7 +127,7 @@ Still stuck? Open **Rambler Enhancements → Help → Something not working?** a
 
 | Patch | What it does |
 |---|---|
-| **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service with an optional spare one, and Gboard's own AI as the last backup |
+| **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service an optional backup AI service, and Gboard's own AI as the last resort |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
 | **Productivity Tools** | Space bar and toolbar button, hands-free, pause, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |
