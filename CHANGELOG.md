@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.0.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0-dev.1...v4.0.0-dev.2) (2026-12-22)
+
+**This is a test version.** The fixes below have been tested on an emulator, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings. Reports from people who don't use GboardWu help the most.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Lost dictations on a slow connection:** Fix your words sometimes disappearing without a message when you let go of the space bar. They are now typed as soon as Google replies. If you have no connection, tap **Retry** on the keyboard once you're back online
+* **Gboard - "Rambler is off" shown by mistake:** Fix the settings saying Rambler is off while it's on, if you use GboardWu
+
+### ✨ Improvements
+
+* **Gboard - More helpful reports:** If a dictation stops on its own, a report from **Rambler Enhancements -> Help** now shows what stopped it. It still never includes your text
+
 ## [4.0.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.1.0-dev.2...v4.0.0-dev.1) (2026-12-22)
 
 **This is a test version.** It has been tested on an emulator, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings. It helps most to know how it works without GboardWu, and how the update went if you use both. Root installs without GboardWu are not tested yet.
