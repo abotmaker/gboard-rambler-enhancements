@@ -8,24 +8,38 @@
 [Morphe](https://morphe.software) patches for **Gboard Rambler** & **AI Rewrite V2**: **[Hex](https://github.com/anomalyco/hex)** custom waveforms, procedural dictation sounds, **saved prompts for AI Rewrite**, **voice translation and quick AI edits with your own AI key**, writing styles for each app, and voice shortcuts, all in one simple settings screen. Works on its own, or together with **[GboardWu](https://github.com/jasonwu1994/Gboard-patches)** (`v5.0.0+` on Gboard `18.8.3` & `v4.5.0+` on `18.5.4`).
 
 <p align="center">
-  <img src="assets/rambler-hex-waveforms-demo.gif" alt="Hex waveform animations demo" width="840" />
+  <img src="assets/rambler-demo.webp" alt="Hold the space bar and talk: &quot;hey um I'm running ten minutes late uh can you grab us a table&quot; becomes clean text in the chat box" width="840" />
 </p>
 
 <p align="center">
-  <img src="assets/rambler-settings-main.png" alt="Rambler Enhancements main screen with dictation stats on top, the grouped settings list, and the Dictation page" width="840" />
+  <img src="assets/rambler-card-hold.webp" alt="Hold the space bar, then slide to go hands-free, cancel or pause" width="412" />
+  <img src="assets/rambler-card-quick-actions.webp" alt="Quick actions above the keyboard: Original, Spanish, Polish and Shorten" width="412" />
+</p>
+
+<p align="center">
+  <img src="assets/rambler-card-translate.webp" alt="Speak English and send Spanish, with Original to go back" width="412" />
+  <img src="assets/rambler-card-ai-rewrite.webp" alt="AI Rewrite turning a rough message into a professional one" width="412" />
+</p>
+
+<p align="center">
+  <img src="assets/rambler-looks.webp" alt="Five waveform looks while you talk: Hex Pearl, Ocean Glow, Amber Warmth, Neon Matrix and Minimal" width="840" />
+</p>
+
+<p align="center">
+  <img src="assets/rambler-settings-main.webp" alt="Rambler Enhancements main screen with dictation stats on top, the grouped settings list, and the Dictation page" width="840" />
 </p>
 
 <details>
   <summary>More pictures: AI tools, waveforms, writing style and voice actions</summary>
   <p align="center">
-    <img src="assets/rambler-settings-ai.png" alt="AI Rewrite with saved prompts, the AI service window, and Translate &amp; AI actions" width="840" />
+    <img src="assets/rambler-settings-ai.webp" alt="AI Rewrite with saved prompts, the AI service window, and Translate &amp; AI actions" width="840" />
   </p>
   <p align="center">
-    <img src="assets/rambler-settings-voice.png" alt="Waveform animation, Writing style by app, and Voice actions and replacements" width="840" />
+    <img src="assets/rambler-settings-voice.webp" alt="Waveform animation, Writing style by app, and Voice actions and replacements" width="840" />
   </p>
 </details>
 
-<sub>Drawn by the app's own settings screens, filled with sample data.</sub>
+<sub>Drawn from the real keyboard and settings screens, filled with sample data. Waiting times are shortened. Pause is experimental: turn it on under <b>Dictation</b>. Quick actions and translation need an AI service.</sub>
 
 ## Features (9 Patches)
 
