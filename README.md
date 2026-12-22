@@ -65,10 +65,11 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 - **Saved prompts:** keep the edits you use most in AI Rewrite.
 - **Send by voice:** say "send it" and your message is sent.
 - **Shortcuts:** say "my address" and get the full text.
+- **Learns from your fixes:** correct the same word twice and Rambler remembers it *(Beta)*.
 - **Waveforms, sounds and vibration:** five ready-made looks, or pick your own colors.
 - **Stats and history:** see the time you saved and find past dictations. Both stay on your phone.
 
-Some extras are off until you turn them on, such as Pause, Quick actions, translation, Send by voice and sounds.
+Some extras are off until you turn them on, such as Pause, Quick actions, translation, Send by voice, learning from your fixes and sounds.
 
 ## Do I need an AI key?
 
@@ -80,7 +81,7 @@ Some extras are off until you turn them on, such as Pause, Quick actions, transl
 
 ## Where are the settings?
 
-Open **Gboard Settings** and tap **Rambler Enhancements** at the top, or tap the **Rambler** icon on the keyboard's toolbar. Can't find something? Use the search bar.
+Open **Gboard Settings** and tap **Rambler Enhancements** at the top, or tap the **Rambler** icon on the keyboard's toolbar. Can't find something? Use the search bar. It finds every setting, plus your saved words, prompts and past dictations.
 
 <p align="center">
   <img src="assets/rambler-settings-main.webp" alt="Rambler Enhancements main screen with dictation stats on top, the grouped settings list, and the Dictation page" width="840" />

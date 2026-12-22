@@ -104,6 +104,11 @@ If Rambler suddenly feels much slower than stock GboardWu or sticks to English w
 5. **Dictation -> Add new words only, never rewrite:** In very long notes or chats, sending the surrounding text takes extra time. Turning this **ON** stops that.
 6. **Waveform animation (Hex) -> Listening animation:** On slower phones, choose **Gboard Default** to check whether the animation is causing the lag.
 
+### Rambler keeps getting the same word or name wrong
+- **Save the right spelling:** open **Voice dictionary & contacts**, tap **+ Add words** and add it. Check that **Use dictionary words** is on.
+- **Or let Rambler learn it:** turn on **Voice actions and replacements -> Auto-learn from my fixes**. Then correct the word in the text box within 60 seconds of dictating it. After you make the same fix twice, Rambler does it for you.
+- **It learned the wrong thing?** Open **Learned fixes** on the same page and delete it. Also check **Stored words** in the voice dictionary for a wrong spelling.
+
 ### I can't use my keyboard while Rambler is listening or loading
 - When **Minimize keyboard button** is enabled, Rambler uses the full panel over the keyboard area. Tap the **`⌄⌄` minimize arrow** on the Rambler bar to collapse back to your keys at any time, or **`✕`** to cancel dictation.
 - If you prefer Gboard's compact top toolbar that keeps your keys visible automatically, turn **OFF** **Dictating -> Dictation -> Minimize keyboard button**.
