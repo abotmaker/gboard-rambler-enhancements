@@ -7,6 +7,10 @@
 
 **Unlock Rambler, Google's AI voice typing, on phones that don't have it. Then make it work your way, with extra features.**
 
+<p align="center">
+  <img src="assets/rambler-looks.webp" alt="Five waveform looks while you talk: Hex Pearl, Ocean Glow, Amber Warmth, Neon Matrix and Minimal" width="840" />
+</p>
+
 Hold the space bar, talk the way you normally do, and clean text appears: no "um", no typos.
 
 Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.google.com/gboard/answer/17468539?hl=en), and not on the Pixel 10a. But it's already inside Gboard, just switched off for everyone else. These free patches:
@@ -65,10 +69,6 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 - **Stats and history:** see the time you saved and find past dictations. Both stay on your phone.
 
 Some extras are off until you turn them on, such as Pause, Quick actions, translation, Send by voice and sounds.
-
-<p align="center">
-  <img src="assets/rambler-looks.webp" alt="Five waveform looks while you talk: Hex Pearl, Ocean Glow, Amber Warmth, Neon Matrix and Minimal" width="840" />
-</p>
 
 ## Do I need an AI key?
 
