@@ -38,13 +38,13 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 ## What you get
 
 <p align="center">
-  <img src="assets/rambler-card-hold.webp" alt="Hold the space bar, then slide to go hands-free, cancel or pause" width="412" />
-  <img src="assets/rambler-card-quick-actions.webp" alt="Quick actions above the keyboard: Original, Spanish, Polish and Shorten" width="412" />
+  <img src="assets/rambler-card-hold.webp" alt="Hold the space bar, then slide to go hands-free, cancel or pause" width="49%" />
+  <img src="assets/rambler-card-quick-actions.webp" alt="Quick actions above the keyboard: Original, Spanish, Polish and Shorten" width="49%" />
 </p>
 
 <p align="center">
-  <img src="assets/rambler-card-translate.webp" alt="Speak English and send Spanish, with Original to go back" width="412" />
-  <img src="assets/rambler-card-ai-rewrite.webp" alt="AI Rewrite turning a rough message into a professional one" width="412" />
+  <img src="assets/rambler-card-translate.webp" alt="Speak English and send Spanish, with Original to go back" width="49%" />
+  <img src="assets/rambler-card-ai-rewrite.webp" alt="AI Rewrite turning a rough message into a professional one" width="49%" />
 </p>
 
 ### Unlocked: already in Gboard, but switched off by default
