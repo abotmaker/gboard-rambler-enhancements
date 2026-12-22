@@ -1153,6 +1153,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("FLAG_NAME_FIELD", flags?.flagNameField ?: "a")
     putStr("FLAG_RECOMPUTE_METHOD", flags?.recomputeMethod?.name ?: "x")
     putStr("FLAG_NOTIFY_METHOD", flags?.notifyMethod ?: default("u", "t"))
+    putStr("FLAG_VALUE_METHOD", flags?.valueMethod.orEmpty())
     putStr("FLAG_MANAGER_CLASS", flags?.flagManagerClass?.ifEmpty { null } ?: default("omk", "okf"))
     putStr("FLAG_EDITOR_FACTORY_METHOD", flags?.flagEditorFactoryMethod?.ifEmpty { null } ?: "g")
     putStr("FLAG_LAYER_ENUM_CLASS", flags?.flagLayerEnumClass?.ifEmpty { null } ?: default("onp", "olk"))

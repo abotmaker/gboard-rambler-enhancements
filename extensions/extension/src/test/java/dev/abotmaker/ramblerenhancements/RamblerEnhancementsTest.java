@@ -3098,7 +3098,49 @@ public final class RamblerEnhancementsTest {
     }
 
     @SuppressWarnings("unused")
-    private static final class FakeOkiFlag {
+    @Test
+    public void stoppingBeforeSpeechIsHeardKeepsTheRecording() {
+        FakeOkiFlag flag = new FakeOkiFlag(RamblerFlagRuntime.KEEP_EARLY_STOP_FLAG, Boolean.FALSE);
+        boolean before = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
+        try {
+            RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+            flag.recompute();
+            assertEquals(Boolean.TRUE, flag.resolved);
+            RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = false;
+            flag.recompute();
+            assertEquals(Boolean.FALSE, flag.resolved);
+        } finally {
+            RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = before;
+        }
+    }
+
+    @Test
+    public void flagCheckReadsTheValueInUseAndNotTheDefault() {
+        String before = RamblerDynamicConfig.FLAG_VALUE_METHOD;
+        String name = RamblerBaseFeatures.AGENTIC_DICTATION_FLAG;
+        FakeOkiFlag flag = new FakeOkiFlag(name, Boolean.FALSE);
+        try {
+            flag.recompute();
+            flag.resolved = Boolean.TRUE; // GboardWu turned it on
+            RamblerDynamicConfig.FLAG_VALUE_METHOD = "valueInUse";
+            assertEquals(Boolean.TRUE, RamblerFlagRuntime.readBooleanFlag(name));
+            RamblerDynamicConfig.FLAG_VALUE_METHOD = "";
+            assertNull(RamblerFlagRuntime.readBooleanFlag(name));
+        } finally {
+            RamblerDynamicConfig.FLAG_VALUE_METHOD = before;
+        }
+    }
+
+    /** Same shape as Gboard's own flag interface: three getters that look alike. */
+    public interface FakeFlagGetters {
+        Object defaultValue();
+
+        Object overrideValue();
+
+        Object valueInUse();
+    }
+
+    private static final class FakeOkiFlag implements FakeFlagGetters {
         final String flagName;
         final Object rawValue;
         Object resolved;
@@ -3119,6 +3161,21 @@ public final class RamblerEnhancementsTest {
 
         void notifyListeners() {
             notifyCount++;
+        }
+
+        @Override
+        public Object defaultValue() {
+            return rawValue;
+        }
+
+        @Override
+        public Object overrideValue() {
+            return null;
+        }
+
+        @Override
+        public Object valueInUse() {
+            return resolved;
         }
     }
 

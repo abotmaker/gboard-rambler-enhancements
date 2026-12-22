@@ -110,12 +110,14 @@ public final class RamblerSpacebarTrigger {
         return ref == null ? null : ref.get();
     }
 
-    static boolean isActiveAgenticBusy() {
+    /** WAITING until the server hears speech, then LISTENING. Null when that can't be told. */
+    static String activeStateNameOrNull() {
         Object agentic = activeAgenticOrNull();
-        if (agentic == null) {
-            return false;
-        }
-        String state = readAgenticUiStateName(agentic);
+        return agentic == null ? null : readAgenticUiStateName(agentic);
+    }
+
+    static boolean isActiveAgenticBusy() {
+        String state = activeStateNameOrNull();
         return "WAITING".equals(state)
                 || "LISTENING".equals(state)
                 || "PROCESSING".equals(state)

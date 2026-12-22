@@ -89,6 +89,8 @@ public final class RamblerFlagRuntime {
             "enable_pcm_audio_caching_for_offline_fallback";
     public static final String DEFER_ERROR_PROPAGATION_FLAG =
             "jetson_defer_error_propagation_on_network_failure";
+    /** Off, Gboard throws the recording away when the user stops before the server heard speech. */
+    public static final String KEEP_EARLY_STOP_FLAG = "agentic_dictation_ignore_start_of_speech";
     public static final String MAX_SESSION_DURATION_FLAG =
             "jetson_max_session_duration_seconds";
     public static final String TIMEOUT_WARNING_FLAG = "jetson_timeout_warning_seconds";
@@ -746,6 +748,10 @@ public final class RamblerFlagRuntime {
                 rememberLiveFlag(flagInstance, flagName);
                 return isAutoParallelRetryEnabled() ? enableBoolean(rawValue) : rawValue;
 
+            case KEEP_EARLY_STOP_FLAG:
+                return RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+                        ? enableBoolean(rawValue) : rawValue;
+
             case MAX_SESSION_DURATION_FLAG:
                 if (!RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
                     return rawValue;
@@ -803,7 +809,7 @@ public final class RamblerFlagRuntime {
 
     /**
      * What Gboard itself gets when it reads a flag, including changes made by GboardWu. Null when
-     * Gboard has not used the flag yet.
+     * Gboard has not used the flag yet, or when its lookup could not be found while patching.
      */
     static Boolean readBooleanFlag(String flagName) {
         Object instance = null;
@@ -814,17 +820,13 @@ public final class RamblerFlagRuntime {
                 }
             }
         }
-        if (instance == null) {
+        if (instance == null || RamblerDynamicConfig.FLAG_VALUE_METHOD.isEmpty()) {
             return null;
         }
         try {
-            for (Class<?> type : instance.getClass().getInterfaces()) {
-                for (Method method : type.getMethods()) {
-                    if (method.getParameterCount() == 0 && method.getReturnType() == Object.class) {
-                        return method.invoke(instance) instanceof Boolean value ? value : null;
-                    }
-                }
-            }
+            Method method = instance.getClass().getMethod(RamblerDynamicConfig.FLAG_VALUE_METHOD);
+            method.setAccessible(true);
+            return method.invoke(instance) instanceof Boolean value ? value : null;
         } catch (Throwable throwable) {
             logWarningSafely("Reading flag " + flagName + " failed", throwable);
         }

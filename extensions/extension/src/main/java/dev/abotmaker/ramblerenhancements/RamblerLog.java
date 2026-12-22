@@ -32,6 +32,7 @@ public final class RamblerLog {
     static final int MAX_LINE_CHARS = 300;
     static final String FILE_NAME = "rambler_debug_log.txt";
     private static final int MAX_STACK_FRAMES = 4;
+    private static final int MAX_CALLERS = 6;
     private static final long FLUSH_DELAY_MS = 1500L;
     private static final String OWN_PACKAGE = "dev.abotmaker.ramblerenhancements.";
 
@@ -114,6 +115,27 @@ public final class RamblerLog {
                     frames++;
                 }
             }
+        }
+        return out.toString();
+    }
+
+    /** The code that led here, nearest first, without Android's and Java's own steps. */
+    static String callers(StackTraceElement[] trace) {
+        StringBuilder out = new StringBuilder();
+        int frames = 0;
+        // The first step is the hook that asks.
+        for (int i = 1; i < trace.length && frames < MAX_CALLERS; i++) {
+            String type = trace[i].getClassName();
+            if (type.startsWith("android.") || type.startsWith("java.")
+                    || type.startsWith("com.android.internal.") || type.startsWith("jdk.")) {
+                continue;
+            }
+            if (frames++ > 0) {
+                out.append('<');
+            }
+            out.append(type.substring(type.lastIndexOf('.') + 1))
+                    .append('.')
+                    .append(trace[i].getMethodName());
         }
         return out.toString();
     }

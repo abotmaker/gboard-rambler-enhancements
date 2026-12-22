@@ -62,6 +62,19 @@ public final class RamblerDebugReportTest {
     }
 
     @Test
+    public void abortNamesTheCodeThatCausedIt() {
+        RamblerDictationStats.onVoiceAbort();
+        assertTrue(RamblerDebugReport.build(context)
+                .contains("from=RamblerDebugReportTest.abortNamesTheCodeThatCausedIt"));
+        assertEquals("fiu.y<ffl.run", RamblerLog.callers(new StackTraceElement[] {
+                new StackTraceElement("dev.abotmaker.Hook", "onVoiceAbort", null, 1),
+                new StackTraceElement("fiu", "y", null, 1),
+                new StackTraceElement("ffl", "run", null, 1),
+                new StackTraceElement("android.os.Handler", "dispatchMessage", null, 1),
+                new StackTraceElement("java.lang.reflect.Method", "invoke", null, 1)}));
+    }
+
+    @Test
     public void byokErrorsKeepOnlyTheirCategory() {
         assertEquals("HTTP 429", RamblerLog.errorKind("HTTP 429: quota for " + MARKER));
         assertEquals("SocketTimeoutException",

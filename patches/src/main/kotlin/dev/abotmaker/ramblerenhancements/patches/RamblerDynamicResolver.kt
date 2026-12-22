@@ -26,6 +26,7 @@ internal data class FlagTargets(
     val flagNameField: String,
     val recomputeMethod: MutableMethod,
     val notifyMethod: String,
+    val valueMethod: String?,
     val resolvedValueRegister: Int,
     val insertIndex: Int,
     val flagManagerClass: String = "",
@@ -550,6 +551,16 @@ internal object RamblerDynamicResolver {
                 "Could not locate flag listener notify ()V method on ${flagClass.type}",
             )
 
+        // The class has three getters of the same shape: the value in use, the default and the
+        // server override. Only the first one can fail with this message.
+        val valueMethod = flagClass.methods.singleOrNull { method ->
+            method.parameterTypes.isEmpty() &&
+                method.returnType == OBJECT_TYPE &&
+                method.hasInstruction { insn ->
+                    ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string == "Invalid flag: "
+                }
+        }?.name
+
         val instructions = recomputeMethod.implementation?.instructions
             ?: throw PatchException("Flag recompute method ${recomputeMethod.name} has no body")
 
@@ -622,6 +633,7 @@ internal object RamblerDynamicResolver {
             flagNameField = flagNameField,
             recomputeMethod = recomputeMethod,
             notifyMethod = notifyMethod,
+            valueMethod = valueMethod,
             resolvedValueRegister = resolvedValueReg,
             insertIndex = insertIndex,
             flagManagerClass = overrideEditor?.flagManagerClass.orEmpty(),

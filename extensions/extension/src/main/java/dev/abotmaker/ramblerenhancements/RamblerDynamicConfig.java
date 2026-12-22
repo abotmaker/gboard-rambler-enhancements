@@ -33,6 +33,7 @@ public final class RamblerDynamicConfig {
     public static String FLAG_NAME_FIELD = "a";
     public static String FLAG_RECOMPUTE_METHOD = "x";
     public static String FLAG_NOTIFY_METHOD = "u";
+    public static String FLAG_VALUE_METHOD = "g";
     public static String FLAG_MANAGER_CLASS = "omk";
     public static String FLAG_EDITOR_FACTORY_METHOD = "g";
     public static String FLAG_LAYER_ENUM_CLASS = "onp";

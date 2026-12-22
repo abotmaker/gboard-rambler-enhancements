@@ -317,7 +317,8 @@ public final class RamblerDictationStats {
             logWarningSafely("onListeningStop stats hook failed", throwable);
         }
         if (shouldPlayStopCue) {
-            RamblerLog.i("Dictation", "listening stopped");
+            RamblerLog.i("Dictation", "listening stopped: state="
+                    + RamblerSpacebarTrigger.activeStateNameOrNull());
         }
         if (shouldPlayStopCue && !RamblerPauseResumeRuntime.isPausingSegment()) {
             RamblerDictationHaptics.playListeningCue(false);
@@ -344,7 +345,9 @@ public final class RamblerDictationStats {
                     pendingAutoRetry = false;
                 }
             }
-            RamblerLog.i("Dictation", "abort");
+            RamblerLog.i("Dictation", "abort: state="
+                    + RamblerSpacebarTrigger.activeStateNameOrNull()
+                    + " from=" + RamblerLog.callers(new Throwable().getStackTrace()));
             delayedScheduler.cancelAll();
             RamblerDictationSounds.cancelPendingDelayedCue();
             RamblerWaveformRuntime.onVoiceAbort();
