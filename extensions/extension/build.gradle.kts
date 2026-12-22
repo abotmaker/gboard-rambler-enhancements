@@ -186,6 +186,21 @@ android {
     }
 }
 
+// Robolectric normally downloads Android itself in the middle of a test run, without a retry or a cache,
+// so one network hiccup fails the build. Let Gradle fetch it instead, like every other dependency.
+// These are the Android versions named in the tests' @Config(sdk = ...) plus the newest one Robolectric knows,
+// which it always loads. The build numbers belong to Robolectric 4.14.1, so update them together with it.
+// Each one gets its own configuration, because Gradle would otherwise keep only the newest.
+val robolectricAndroid = listOf(
+    "13-robolectric-9030017-i7",
+    "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7",
+).map { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version"),
+    ).apply { isTransitive = false }
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
@@ -612,8 +627,17 @@ tasks.named("preBuild") {
     dependsOn(generateSettingsText)
 }
 
-// Keep unit test assertions deterministic in English unless a test selects another locale.
+val robolectricAndroidDir = layout.buildDirectory.dir("robolectric-android")
+val prepareRobolectricAndroid = tasks.register<Sync>("prepareRobolectricAndroid") {
+    from(robolectricAndroid)
+    into(robolectricAndroidDir)
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(prepareRobolectricAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricAndroidDir.get().asFile.absolutePath)
+    // Keep unit test assertions deterministic in English unless a test selects another locale.
     systemProperty("user.language", "en")
     systemProperty("user.country", "US")
 }
