@@ -2201,6 +2201,86 @@ public final class RamblerEnhancementsTest {
         assertTrue(RamblerLearnedFixes.learned(retired).isEmpty());
     }
 
+    /** Dictates {@code raw}, leaves {@code finalText} in the box, and returns what was typed. */
+    private static String dictateAndFix(Context context, String raw, String finalText) {
+        String typed = RamblerLearnedFixes.apply(RamblerLearnedFixes.readActiveFixes(context), raw);
+        lastLearnOutcome = RamblerLearnedFixes.recordEdit(
+                context, RamblerLearnedFixes.classifyEdit(raw, typed, finalText, false), 10L);
+        return typed;
+    }
+
+    private static RamblerLearnedFixes.RecordOutcome lastLearnOutcome;
+
+    private static Context learnedFixesContext(RamblerLearnedFixes.FixRecord... records) {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
+        RamblerLearnedFixes.writeRecords(context, Arrays.asList(records));
+        return context;
+    }
+
+    @Test
+    public void learnedMisspellingGivesWayToTheRightSpelling() {
+        // "claud" was learned by mistake, so Rambler itself keeps typing it.
+        Context context = learnedFixesContext(
+                new RamblerLearnedFixes.FixRecord("cloud", "claud", 2, 0, 1L),
+                new RamblerLearnedFixes.FixRecord("claud", "claude", 1, 0, 2L));
+        assertEquals("ask claud now", dictateAndFix(context, "ask cloud now", "ask claude now"));
+        dictateAndFix(context, "ask cloud now", "ask claude now");
+        assertEquals(Collections.singletonList("claud"), lastLearnOutcome.replacedSpellings);
+        assertEquals("ask claude now", dictateAndFix(context, "ask cloud now", "ask claude now"));
+
+        // The same when Google already writes the misspelling.
+        context = learnedFixesContext(
+                new RamblerLearnedFixes.FixRecord("cloud", "claud", 2, 0, 1L),
+                new RamblerLearnedFixes.FixRecord("claud", "claude", 1, 0, 2L));
+        dictateAndFix(context, "ask claud now", "ask claude now");
+        assertEquals(Collections.singletonList("claud"), lastLearnOutcome.replacedSpellings);
+        assertEquals("ask claude now", dictateAndFix(context, "ask claud now", "ask claude now"));
+        assertEquals("ask cloud now", dictateAndFix(context, "ask cloud now", "ask cloud now"));
+    }
+
+    @Test
+    public void leavingAWordOnceDoesNotBlockItsFixForGood() {
+        Context context = learnedFixesContext();
+        dictateAndFix(context, "ask claud now", "ask claude now");
+        dictateAndFix(context, "ask claud now", "ask claud now");
+        dictateAndFix(context, "ask claud now", "ask claude now");
+        assertTrue(RamblerLearnedFixes.readActiveFixes(context).isEmpty());
+        dictateAndFix(context, "ask claud now", "ask claude now");
+        assertEquals(1, RamblerLearnedFixes.readActiveFixes(context).size());
+        assertTrue(lastLearnOutcome.replacedSpellings.isEmpty());
+
+        // Stuck since an older version: many fixes, left once.
+        context = learnedFixesContext(new RamblerLearnedFixes.FixRecord("claud", "claude", 6, 1, 1L));
+        dictateAndFix(context, "ask claud now", "ask claude now");
+        assertEquals(1, RamblerLearnedFixes.readActiveFixes(context).size());
+
+        // A word that is nearly always right stays as it is.
+        context = learnedFixesContext(new RamblerLearnedFixes.FixRecord("to", "too", 1, 192, 1L));
+        for (int i = 0; i < 5; i++) {
+            assertEquals("go to town", dictateAndFix(context, "go to town", "go too town"));
+        }
+    }
+
+    @Test
+    public void undoingAnAppliedFixTakesMoreThanTwoFixesToRelearn() {
+        Context context = learnedFixesContext();
+        dictateAndFix(context, "in their house", "in there house");
+        dictateAndFix(context, "in their house", "in there house");
+        assertEquals("in there house", dictateAndFix(context, "in their house", "in their house"));
+        for (int i = 0; i < 3; i++) {
+            assertEquals("in their house", dictateAndFix(context, "in their house", "in there house"));
+        }
+        assertTrue(RamblerLearnedFixes.readActiveFixes(context).isEmpty());
+
+        // Two real words for the same sound stay undecided.
+        context = learnedFixesContext(
+                new RamblerLearnedFixes.FixRecord("their", "there", 2, 0, 1L));
+        dictateAndFix(context, "their is time", "they're is time");
+        dictateAndFix(context, "their is time", "they're is time");
+        assertTrue(lastLearnOutcome.replacedSpellings.isEmpty());
+    }
+
     @Test
     public void learnedFixesTrackerEndToEndLearnsRedictatesSkipsPasswordsAndShowsToast() {
         Context context = RuntimeEnvironment.getApplication();

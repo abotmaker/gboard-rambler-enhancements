@@ -713,7 +713,8 @@ public final class RamblerLearnedFixesTracker {
         if (!outcome.newlyLearned.isEmpty()) {
             // Also seed newly learned words into MUSE_STATS Personal Dictionary if enabled,
             // so future ASR sessions recognize them natively.
-            seedNewlyLearnedIntoDictionaryAsync(ctx, outcome.newlyLearned);
+            seedNewlyLearnedIntoDictionaryAsync(
+                    ctx, outcome.newlyLearned, outcome.replacedSpellings);
 
             if (RamblerEnhancementsSettings.readAutoLearnToastEnabled(ctx)) {
                 String msg = formatAutoLearnedToast(outcome.newlyLearned);
@@ -725,7 +726,9 @@ public final class RamblerLearnedFixesTracker {
     }
 
     private static void seedNewlyLearnedIntoDictionaryAsync(
-            final Context context, final List<RamblerLearnedFixes.FixRecord> newlyLearned) {
+            final Context context,
+            final List<RamblerLearnedFixes.FixRecord> newlyLearned,
+            final List<String> replacedSpellings) {
         if (!RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
                 || !RamblerEnhancementsSettings.readUseDictionaryWords(context)) {
             return;
@@ -737,14 +740,20 @@ public final class RamblerLearnedFixesTracker {
                 words.add(meant);
             }
         }
-        if (words.isEmpty()) {
+        if (words.isEmpty() && replacedSpellings.isEmpty()) {
             return;
         }
         Thread worker = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    RamblerMuseStatsBridge.addWords(context, words);
+                    // Left in, a wrong spelling would keep Google writing it.
+                    for (String wrong : replacedSpellings) {
+                        RamblerMuseStatsBridge.removeWord(context, wrong);
+                    }
+                    if (!words.isEmpty()) {
+                        RamblerMuseStatsBridge.addWords(context, words);
+                    }
                 } catch (Throwable ignored) {
                     // Best-effort dictionary sync; replacement rule already active.
                 }
