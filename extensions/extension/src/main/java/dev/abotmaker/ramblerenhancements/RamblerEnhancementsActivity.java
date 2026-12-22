@@ -19,8 +19,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -745,6 +748,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     // =========================================================================
 
     private static final int SEARCH_RESULTS_SHOWN_FIRST = 30;
+    private static final int SEARCH_MARK_ALPHA = 90;
     private static final String[] SEARCHED_SECTIONS = {
             SECTION_BEHAVIOR,
             SECTION_WAVEFORM,
@@ -867,6 +871,24 @@ public final class RamblerEnhancementsActivity extends Activity {
             searchIndex = RamblerSettingsSearch.complete(this, searchIndexInProgress);
             searchIndexInProgress = null;
         }
+    }
+
+    /** Marks the searched words in {@code searched}, which is all or the end of {@code shown}. */
+    private CharSequence markMatches(
+            String shown, String searched, String query, boolean allowTypos) {
+        List<int[]> parts = RamblerSettingsSearch.matchedParts(searched, query, allowTypos);
+        int offset = shown.lastIndexOf(searched);
+        if (parts.isEmpty() || offset < 0) {
+            return shown;
+        }
+        int color = RamblerWaveformDialogs.withAlpha(
+                RamblerWaveformDialogs.palette(this).accent, SEARCH_MARK_ALPHA);
+        SpannableString marked = new SpannableString(shown);
+        for (int[] part : parts) {
+            marked.setSpan(new BackgroundColorSpan(color), offset + part[0], offset + part[1],
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return marked;
     }
 
     private RamblerSettingsSearch.Result searchSettings(ViewGroup hubBody, String query) {
@@ -1210,12 +1232,18 @@ public final class RamblerEnhancementsActivity extends Activity {
                 addHubCategoryRow(
                         resGroup,
                         item.iconType,
-                        item.title,
-                        match.shownIsFromInside
-                                ? RamblerText.format(
-                                        this, R.string.rambler_hub_search_includes, match.shown)
-                                : match.shown,
-                        item.sectionLabel,
+                        markMatches(item.title, item.title, q, !result.exact),
+                        markMatches(
+                                match.shownIsFromInside
+                                        ? RamblerText.format(
+                                                this,
+                                                R.string.rambler_hub_search_includes,
+                                                match.shown)
+                                        : match.shown,
+                                match.shown,
+                                q,
+                                !result.exact),
+                        markMatches(item.sectionLabel, item.sectionLabel, q, !result.exact),
                         () -> {
                             if (item.section != null) {
                                 startActivity(searchResultIntent(item));
@@ -1754,9 +1782,9 @@ public final class RamblerEnhancementsActivity extends Activity {
     private LinearLayout addHubCategoryRow(
             LinearLayout group,
             RamblerUiKit.IconType iconType,
-            String title,
-            String summary,
-            String badgeValue,
+            CharSequence title,
+            CharSequence summary,
+            CharSequence badgeValue,
             Runnable onClick) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         LinearLayout card = new LinearLayout(this);
@@ -1789,7 +1817,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         titleLine.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
-        if (badgeValue != null && !badgeValue.isEmpty()) {
+        if (!TextUtils.isEmpty(badgeValue)) {
             TextView badge = new TextView(this);
             badge.setText(badgeValue);
             badge.setSingleLine(true);

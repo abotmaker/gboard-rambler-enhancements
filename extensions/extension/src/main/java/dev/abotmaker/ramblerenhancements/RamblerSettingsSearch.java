@@ -388,26 +388,98 @@ final class RamblerSettingsSearch {
 
     /** Lower case, no accents, and only single spaces between words. */
     static String normalize(String text) {
+        return normalize(text, null);
+    }
+
+    /** Also notes in {@code origins} which character of {@code text} each result character is from. */
+    private static String normalize(String text, List<Integer> origins) {
         if (text == null || text.isEmpty()) {
             return "";
         }
-        String plain = ACCENTS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD))
-                .replaceAll("").toLowerCase(Locale.ROOT);
-        StringBuilder out = new StringBuilder(plain.length());
-        for (int i = 0; i < plain.length(); ) {
-            int c = plain.codePointAt(i);
-            i += Character.charCount(c);
-            int type = Character.getType(c);
-            boolean partOfWord = Character.isLetterOrDigit(c)
-                    || type == Character.NON_SPACING_MARK
-                    || type == Character.COMBINING_SPACING_MARK;
-            if (partOfWord) {
-                out.appendCodePoint(c);
-            } else if (out.length() > 0 && out.charAt(out.length() - 1) != ' ') {
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); ) {
+            int c = text.codePointAt(i);
+            String plain = new String(Character.toChars(c));
+            if (c > 127) {
+                plain = ACCENTS.matcher(Normalizer.normalize(plain, Normalizer.Form.NFD))
+                        .replaceAll("");
+            }
+            plain = plain.toLowerCase(Locale.ROOT);
+            int before = out.length();
+            if (isPartOfWord(c)) {
+                out.append(plain);
+            } else if (before > 0 && out.charAt(before - 1) != ' ') {
                 out.append(' ');
             }
+            for (int added = before; origins != null && added < out.length(); added++) {
+                origins.add(i);
+            }
+            i += Character.charCount(c);
         }
         return out.toString().trim();
+    }
+
+    private static boolean isPartOfWord(int c) {
+        int type = Character.getType(c);
+        return Character.isLetterOrDigit(c)
+                || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK;
+    }
+
+    /**
+     * Start and end of every part of {@code text} that a query matched, for marking it. With
+     * {@code allowTypos}, a word that only resembles the query is marked as a whole.
+     */
+    static List<int[]> matchedParts(String text, String rawQuery, boolean allowTypos) {
+        List<int[]> parts = new ArrayList<>();
+        String query = normalize(rawQuery);
+        if (text == null || query.isEmpty()) {
+            return parts;
+        }
+        List<Integer> origins = new ArrayList<>();
+        String plain = normalize(text, origins);
+        StringBuilder joined = new StringBuilder();
+        List<Integer> joinedOrigins = new ArrayList<>();
+        for (int i = 0; i < plain.length(); i++) {
+            if (plain.charAt(i) != ' ') {
+                joined.append(plain.charAt(i));
+                joinedOrigins.add(origins.get(i));
+            }
+        }
+        for (String token : query.split(" ")) {
+            int before = parts.size();
+            addParts(parts, text, plain, origins, token);
+            if (parts.size() == before && token.length() >= SHORTEST_JOINED_WORD) {
+                addParts(parts, text, joined.toString(), joinedOrigins, token);
+            }
+            if (parts.size() == before && allowTypos) {
+                int start = 0;
+                for (String word : plain.split(" ")) {
+                    if (isTypo(token, word)) {
+                        parts.add(part(text, origins, start, start + word.length()));
+                    }
+                    start += word.length() + 1;
+                }
+            }
+        }
+        return parts;
+    }
+
+    private static void addParts(
+            List<int[]> parts, String text, String plain, List<Integer> origins, String token) {
+        for (int at = plain.indexOf(token); at >= 0; at = plain.indexOf(token, at + token.length())) {
+            parts.add(part(text, origins, at, at + token.length()));
+        }
+    }
+
+    private static int[] part(String text, List<Integer> origins, int from, int to) {
+        int end = origins.get(to - 1);
+        end += Character.charCount(text.codePointAt(end));
+        // An accent stored as its own character belongs to the letter before it.
+        while (end < text.length() && Character.getType(text.charAt(end)) == Character.NON_SPACING_MARK) {
+            end++;
+        }
+        return new int[]{origins.get(from), end};
     }
 
     /** The first letter has to be right, or short words match far too much. Also compares with the start of a longer word, for a word that is still being typed. */

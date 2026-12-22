@@ -8,6 +8,8 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.content.Intent;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -264,6 +266,50 @@ public class RamblerSettingsSearchTest {
         assertEquals("sound_volume", first(hub, "volume sound").entry.key);
         assertEquals("sound_volume", first(hub, "lume oun").entry.key);
         assertNotNull(byKey(hub, "tionary", "use_dictionary"));
+    }
+
+    private static String marked(String text, String query, boolean allowTypos) {
+        List<String> parts = new ArrayList<>();
+        for (int[] part : RamblerSettingsSearch.matchedParts(text, query, allowTypos)) {
+            parts.add(text.substring(part[0], part[1]));
+        }
+        return String.join("|", parts);
+    }
+
+    @Test
+    public void marksTheSearchedWordsInTheResults() {
+        assertEquals("brat", marked("Vibration", "BRAT", false));
+        assertEquals("volume|Sound", marked("Sound volume", "volume sound", false));
+        assertEquals("Auto-learn", marked("Auto-learn from my fixes", "autolearn", false));
+        assertEquals("Wi-Fi", marked("Tries again if Wi-Fi drops", "wifi", false));
+        assertEquals("Crème", marked("A Crème-brûlée", "creme", false));
+        assertEquals("cafe\u0301", marked("my cafe\u0301.", "café", false));
+        assertEquals("громк", marked("🔊 Громкость", "громк", false).toLowerCase());
+        assertEquals("dictionary", marked("Use dictionary words", "dictoinary", true));
+        assertEquals("", marked("Vibration", "sound", true));
+
+        // "Includes:" itself is never marked, only the text that was found.
+        RamblerEnhancementsActivity hub = openPage(null);
+        for (String query : new String[]{"thock", "vibration", "work email"}) {
+            type(hub, query);
+            List<String> marks = new ArrayList<>();
+            collectMarks(rowIn(hub, 0), marks);
+            assertEquals(query, String.join(" ", marks).toLowerCase());
+        }
+    }
+
+    private static void collectMarks(View view, List<String> out) {
+        if (view instanceof TextView && ((TextView) view).getText() instanceof Spanned) {
+            Spanned text = (Spanned) ((TextView) view).getText();
+            for (BackgroundColorSpan span
+                    : text.getSpans(0, text.length(), BackgroundColorSpan.class)) {
+                out.add(text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)).toString());
+            }
+        } else if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                collectMarks(((ViewGroup) view).getChildAt(i), out);
+            }
+        }
     }
 
     @Test
