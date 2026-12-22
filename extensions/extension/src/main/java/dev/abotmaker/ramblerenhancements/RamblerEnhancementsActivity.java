@@ -41,6 +41,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -190,6 +191,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     public static final String EXTRA_SECTION = "section";
     public static final String EXTRA_HIGHLIGHT_KEY = "highlight_key";
     public static final String EXTRA_FALLBACK_HIGHLIGHT_KEY = "fallback_highlight_key";
+    static final String EXTRA_HIGHLIGHT_TITLE = "highlight_title";
+    static final String EXTRA_HISTORY_QUERY = "history_query";
     public static final String SECTION_WAVEFORM = "waveform";
     public static final String SECTION_CUSTOM_INSTRUCTIONS = "custom_instructions";
     public static final String SECTION_BEHAVIOR = "behavior";
@@ -215,10 +218,22 @@ public final class RamblerEnhancementsActivity extends Activity {
     private String pendingHighlightKey;
     /** Advanced blocks the user opened or closed themselves, by block id. */
     private final Map<String, Boolean> advancedChoices = new HashMap<>();
+    private final Map<View, Runnable> advancedToggles = new HashMap<>();
     private String pendingFallbackHighlightKey;
+    private String pendingHighlightTitle;
+    private View highlightedRow;
     private boolean firstResume = true;
 
     private String hubSearchQuery = "";
+    /** Shows the results for the current query again. */
+    private Runnable hubSearchRefresher;
+    private boolean showAllSearchResults;
+    /** Everything the settings search can find, or null before the first search. */
+    private List<RamblerSettingsSearch.Entry> searchIndex;
+    private boolean searchIndexFresh;
+    private List<RamblerSettingsSearch.Entry> searchIndexInProgress;
+    private final ArrayDeque<String> pagesToIndex = new ArrayDeque<>();
+    private List<RamblerSettingsSearch.Entry> hubRowsForSearch;
     private boolean sandboxExpanded = false;
     private boolean sandboxSearchMode = false;
     private String sandboxDraftText = "";
@@ -247,6 +262,12 @@ public final class RamblerEnhancementsActivity extends Activity {
             this.badgeView = badgeView;
         }
 
+        /** Lets the settings search find a text the row shortens or leaves out. */
+        RowHandle alsoFind(String text) {
+            RamblerUiKit.setSearchText(card, text);
+            return this;
+        }
+
         void setEnabledState(boolean enabled, RamblerWaveformDialogs.Palette pal) {
             card.setEnabled(enabled);
             card.setClickable(enabled);
@@ -269,6 +290,11 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (launchIntent != null) {
             pendingHighlightKey = launchIntent.getStringExtra(EXTRA_HIGHLIGHT_KEY);
             pendingFallbackHighlightKey = launchIntent.getStringExtra(EXTRA_FALLBACK_HIGHLIGHT_KEY);
+            pendingHighlightTitle = launchIntent.getStringExtra(EXTRA_HIGHLIGHT_TITLE);
+            String historyQuery = launchIntent.getStringExtra(EXTRA_HISTORY_QUERY);
+            if (savedInstanceState == null && historyQuery != null) {
+                historySearchQuery = historyQuery;
+            }
         }
         String pageTitle = titleForSection(this, activeSection);
         setTitle(pageTitle);
@@ -495,6 +521,25 @@ public final class RamblerEnhancementsActivity extends Activity {
         startActivity(intent);
     }
 
+    /** Opens the page a search result is on and points at its row. */
+    Intent searchResultIntent(RamblerSettingsSearch.Entry entry) {
+        Intent intent = new Intent(this, RamblerEnhancementsActivity.class);
+        intent.putExtra(EXTRA_SECTION, entry.section);
+        if (RamblerSettingsSearch.KEY_HISTORY_TEXT.equals(entry.key)) {
+            for (RamblerTextPipeline.HistoryEntry past : RamblerTextPipeline.readHistory(this)) {
+                if (RamblerSettingsSearch.containsAllWords(hubSearchQuery, past.text)) {
+                    intent.putExtra(EXTRA_HISTORY_QUERY, hubSearchQuery.trim());
+                    break;
+                }
+            }
+        } else {
+            intent.putExtra(EXTRA_HIGHLIGHT_KEY, entry.key);
+            intent.putExtra(EXTRA_FALLBACK_HIGHLIGHT_KEY, entry.fallbackKey);
+            intent.putExtra(EXTRA_HIGHLIGHT_TITLE, entry.title);
+        }
+        return intent;
+    }
+
     private void refreshUiPreservingScroll() {
         final int savedY = scrollView != null ? scrollView.getScrollY() : 0;
         refreshUi();
@@ -510,12 +555,23 @@ public final class RamblerEnhancementsActivity extends Activity {
         activeHistoryListRefresher = null;
         expandAndFocusSandboxAction = null;
         rowViewsByKey.clear();
+        advancedToggles.clear();
+        hubSearchRefresher = null;
+        hubRowsForSearch = null;
+        searchIndexFresh = false;
         contentContainer.setLayoutTransition(null);
         contentContainer.removeAllViews();
 
-        if (activeSection == null) {
+        if (!buildSectionPage()) {
             buildHubScreen();
-        } else if (SECTION_WAVEFORM.equals(activeSection) && RamblerDynamicConfig.FEATURE_WAVEFORM) {
+        }
+
+        scrollToAndHighlightPendingKey();
+    }
+
+    /** Fills the page for {@link #activeSection}. False on the main page, or when it is not available. */
+    private boolean buildSectionPage() {
+        if (SECTION_WAVEFORM.equals(activeSection) && RamblerDynamicConfig.FEATURE_WAVEFORM) {
             buildWaveformSection();
         } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)
                 && RamblerDynamicConfig.FEATURE_CUSTOM_INSTRUCTIONS) {
@@ -547,10 +603,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else if (SECTION_BACKUP.equals(activeSection)) {
             buildBackupSection();
         } else {
-            buildHubScreen();
+            return false;
         }
-
-        scrollToAndHighlightPendingKey();
+        return true;
     }
 
     private void registerRowKey(String key, View view) {
@@ -563,18 +618,28 @@ public final class RamblerEnhancementsActivity extends Activity {
         return rowViewsByKey.get(key);
     }
 
+    View getHighlightedRowForTesting() {
+        return highlightedRow;
+    }
+
+    RamblerSettingsSearch.Result searchForTesting(String query) {
+        return searchSettings(contentContainer.findViewWithTag("hub_body_container"), query);
+    }
+
     LinearLayout getContentContainerForTesting() {
         return contentContainer;
     }
 
     private void scrollToAndHighlightPendingKey() {
-        if (pendingHighlightKey == null || pendingHighlightKey.isEmpty()) {
-            return;
-        }
         final String key = pendingHighlightKey;
         final String fallbackKey = pendingFallbackHighlightKey;
+        final String title = pendingHighlightTitle;
         pendingHighlightKey = null;
         pendingFallbackHighlightKey = null;
+        pendingHighlightTitle = null;
+        if (key == null && title == null) {
+            return;
+        }
 
         if (RamblerSettingsCatalog.KEY_TRY_SANDBOX.equals(key) && expandAndFocusSandboxAction != null) {
             expandAndFocusSandboxAction.run();
@@ -588,16 +653,18 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
             return;
         }
-        View candidate = rowViewsByKey.get(key);
-        if (candidate == null || candidate.getVisibility() != View.VISIBLE) {
-            if (fallbackKey != null) {
-                candidate = rowViewsByKey.get(fallbackKey);
-            }
+        View candidate = key == null ? findRowByTitle(title) : rowViewsByKey.get(key);
+        openAdvancedAround(candidate);
+        if ((candidate == null || candidate.getVisibility() != View.VISIBLE) && fallbackKey != null) {
+            candidate = rowViewsByKey.get(fallbackKey);
+            openAdvancedAround(candidate);
         }
-        if (candidate == null || candidate.getVisibility() != View.VISIBLE) {
+        candidate = nearestVisibleRow(candidate);
+        if (candidate == null) {
             return;
         }
         final View target = candidate;
+        highlightedRow = target;
         Runnable trigger = () -> {
             if (isFinishing()) {
                 return;
@@ -624,6 +691,41 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
+    private View findRowByTitle(String title) {
+        for (RamblerSettingsSearch.Entry entry : readShownPage(contentContainer, activeSection)) {
+            if (entry.title.equals(title)) {
+                return entry.row;
+            }
+        }
+        return null;
+    }
+
+    private void openAdvancedAround(View row) {
+        for (View view = row; view != null && view != contentContainer;
+                view = view.getParent() instanceof View ? (View) view.getParent() : null) {
+            Runnable toggle = advancedToggles.get(view);
+            if (toggle != null && view.getVisibility() != View.VISIBLE) {
+                toggle.run();
+            }
+        }
+    }
+
+    /** A row under a switch that is off is hidden, so this gives the row with that switch. */
+    private static View nearestVisibleRow(View row) {
+        if (row == null || row.getVisibility() == View.VISIBLE) {
+            return row;
+        }
+        if (row.getParent() instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) row.getParent();
+            for (int i = group.indexOfChild(row) - 1; i >= 0; i--) {
+                if (group.getChildAt(i).getVisibility() == View.VISIBLE) {
+                    return group.getChildAt(i);
+                }
+            }
+        }
+        return null;
+    }
+
     private static int computeTopRelativeToContainer(View view, View container) {
         int y = 0;
         View current = view;
@@ -641,6 +743,155 @@ public final class RamblerEnhancementsActivity extends Activity {
     // =========================================================================
     // HUB SCREEN (Search bar, Stats, Collapsible Sandbox, 7 Grouped Categories)
     // =========================================================================
+
+    private static final int SEARCH_RESULTS_SHOWN_FIRST = 30;
+    private static final String[] SEARCHED_SECTIONS = {
+            SECTION_BEHAVIOR,
+            SECTION_WAVEFORM,
+            SECTION_CUSTOM_INSTRUCTIONS,
+            SECTION_DICTIONARY,
+            SECTION_PRODUCTIVITY,
+            SECTION_WRITING_TOOLS,
+            SECTION_POST_AI,
+            SECTION_HISTORY,
+            SECTION_BACKUP
+    };
+
+    private static RamblerUiKit.IconType iconForSection(String section) {
+        switch (section == null ? "" : section) {
+            case SECTION_WAVEFORM:
+                return RamblerUiKit.IconType.WAVEFORM;
+            case SECTION_CUSTOM_INSTRUCTIONS:
+                return RamblerUiKit.IconType.INSTRUCTIONS;
+            case SECTION_DICTIONARY:
+                return RamblerUiKit.IconType.DICTIONARY;
+            case SECTION_PRODUCTIVITY:
+                return RamblerUiKit.IconType.PRODUCTIVITY;
+            case SECTION_WRITING_TOOLS:
+                return RamblerUiKit.IconType.AI_REWRITE;
+            case SECTION_POST_AI:
+                return RamblerUiKit.IconType.AI_ACTIONS;
+            case SECTION_HISTORY:
+                return RamblerUiKit.IconType.HISTORY;
+            case SECTION_BACKUP:
+                return RamblerUiKit.IconType.BACKUP;
+            default:
+                return RamblerUiKit.IconType.BEHAVIOR;
+        }
+    }
+
+    private List<RamblerSettingsSearch.Entry> readShownPage(ViewGroup page, String section) {
+        Map<View, String> keysByRow = new HashMap<>();
+        for (Map.Entry<String, View> row : rowViewsByKey.entrySet()) {
+            keysByRow.put(row.getValue(), row.getKey());
+        }
+        String label = section == null
+                ? RamblerText.get(this, R.string.rambler_section_hub_short)
+                : SECTION_WAVEFORM.equals(section)
+                        ? RamblerText.get(this, R.string.rambler_section_waveform_short)
+                        : titleForSection(this, section);
+        return RamblerSettingsSearch.readPage(
+                page,
+                section,
+                label,
+                iconForSection(section),
+                keysByRow);
+    }
+
+    /** Builds a page without showing it, only to read what is on it. */
+    private List<RamblerSettingsSearch.Entry> readHiddenPage(String section) {
+        LinearLayout shownContainer = contentContainer;
+        String shownSection = activeSection;
+        HexDotScopeSimulation.Stage shownStage = previewStage;
+        Map<String, View> shownRows = new HashMap<>(rowViewsByKey);
+        Map<View, Runnable> shownToggles = new HashMap<>(advancedToggles);
+        try {
+            contentContainer = new LinearLayout(this);
+            contentContainer.setOrientation(LinearLayout.VERTICAL);
+            activeSection = section;
+            rowViewsByKey.clear();
+            if (!buildSectionPage()) {
+                return Collections.emptyList();
+            }
+            List<RamblerSettingsSearch.Entry> entries = readShownPage(contentContainer, section);
+            for (RamblerSettingsSearch.Entry entry : entries) {
+                entry.row = null;
+            }
+            return entries;
+        } catch (RuntimeException err) {
+            // One unreadable page must not take the whole search down.
+            RamblerLog.w(TAG, "Search could not read " + section, err);
+            return Collections.emptyList();
+        } finally {
+            contentContainer = shownContainer;
+            activeSection = shownSection;
+            previewStage = shownStage;
+            rowViewsByKey.clear();
+            rowViewsByKey.putAll(shownRows);
+            advancedToggles.clear();
+            advancedToggles.putAll(shownToggles);
+        }
+    }
+
+    /** Reads the pages one at a time between frames, so opening the search doesn't stutter. */
+    private void startSearchIndex() {
+        if (searchIndexFresh) {
+            return;
+        }
+        searchIndexFresh = true;
+        searchIndexInProgress = new ArrayList<>();
+        pagesToIndex.clear();
+        Collections.addAll(pagesToIndex, SEARCHED_SECTIONS);
+        mainHandler.removeCallbacks(searchIndexStep);
+        mainHandler.post(searchIndexStep);
+    }
+
+    private final Runnable searchIndexStep = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || pagesToIndex.isEmpty()) {
+                return;
+            }
+            indexNextPage();
+            if (!pagesToIndex.isEmpty()) {
+                mainHandler.post(this);
+            } else if (hubSearchRefresher != null && !hubSearchQuery.trim().isEmpty()) {
+                hubSearchRefresher.run();
+            }
+        }
+    };
+
+    private void indexNextPage() {
+        searchIndexInProgress.addAll(readHiddenPage(pagesToIndex.poll()));
+        if (pagesToIndex.isEmpty()) {
+            searchIndex = RamblerSettingsSearch.complete(this, searchIndexInProgress);
+            searchIndexInProgress = null;
+        }
+    }
+
+    private RamblerSettingsSearch.Result searchSettings(ViewGroup hubBody, String query) {
+        startSearchIndex();
+        while (searchIndex == null) {
+            indexNextPage();
+        }
+        if (hubRowsForSearch == null) {
+            hubRowsForSearch = new ArrayList<>();
+            for (RamblerSettingsSearch.Entry entry : readShownPage(hubBody, null)) {
+                // The other cards on the main page repeat what their own pages say.
+                if (entry.row != null && RamblerUiKit.isCardGroup((View) entry.row.getParent())) {
+                    hubRowsForSearch.add(entry);
+                }
+            }
+        }
+        List<RamblerSettingsSearch.Entry> all = new ArrayList<>();
+        for (RamblerSettingsSearch.Entry entry : hubRowsForSearch) {
+            if (RamblerSettingsSearch.byKey(searchIndex, null, entry.key) == null) {
+                all.add(entry);
+            }
+        }
+        all.addAll(searchIndex);
+        return RamblerSettingsSearch.find(all, query);
+    }
 
     private void buildHubScreen() {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
@@ -932,8 +1183,8 @@ public final class RamblerEnhancementsActivity extends Activity {
             searchResultsContainer.setVisibility(View.VISIBLE);
             searchResultsContainer.removeAllViews();
 
-            List<RamblerSettingsCatalog.SettingSearchItem> matches =
-                    RamblerSettingsCatalog.filterSettings(this, q);
+            RamblerSettingsSearch.Result result = searchSettings(hubBodyContainer, q);
+            List<RamblerSettingsSearch.Match> matches = result.matches;
             if (matches.isEmpty()) {
                 TextView empty = new TextView(this);
                 empty.setText(RamblerText.format(this, R.string.rambler_hub_search_empty, q));
@@ -946,37 +1197,65 @@ public final class RamblerEnhancementsActivity extends Activity {
 
             addSectionHeader(
                     searchResultsContainer,
-                    RamblerText.quantity(this, R.plurals.rambler_hub_search_results, matches.size()));
+                    result.exact
+                            ? RamblerText.quantity(
+                                    this, R.plurals.rambler_hub_search_results, matches.size())
+                            : RamblerText.get(this, R.string.rambler_hub_search_close));
             LinearLayout resGroup = RamblerUiKit.createCardGroup(this, false);
-            for (RamblerSettingsCatalog.SettingSearchItem item : matches) {
+            int shown = showAllSearchResults
+                    ? matches.size()
+                    : Math.min(matches.size(), SEARCH_RESULTS_SHOWN_FIRST);
+            for (RamblerSettingsSearch.Match match : matches.subList(0, shown)) {
+                RamblerSettingsSearch.Entry item = match.entry;
                 addHubCategoryRow(
                         resGroup,
                         item.iconType,
                         item.title,
-                        item.summary,
+                        match.shownIsFromInside
+                                ? RamblerText.format(
+                                        this, R.string.rambler_hub_search_includes, match.shown)
+                                : match.shown,
                         item.sectionLabel,
                         () -> {
-                            if (item.section == null
-                                    && RamblerSettingsCatalog.KEY_TRY_SANDBOX.equals(item.key)) {
+                            if (item.section != null) {
+                                startActivity(searchResultIntent(item));
+                            } else if (RamblerSettingsCatalog.KEY_TRY_SANDBOX.equals(item.key)) {
                                 searchInput.setText("");
                                 if (expandAndFocusSandboxAction != null) {
                                     expandAndFocusSandboxAction.run();
                                 }
-                            } else if (item.section == null
-                                    && RamblerSettingsCatalog.KEY_UI_LANGUAGE.equals(item.key)) {
+                            } else if (RamblerSettingsCatalog.KEY_UI_LANGUAGE.equals(item.key)) {
                                 searchInput.setText("");
                                 showUiLanguageDialog();
-                            } else if (item.section == null
-                                    && RamblerSettingsCatalog.KEY_REPORT_PROBLEM.equals(item.key)) {
+                            } else if (RamblerSettingsCatalog.KEY_REPORT_PROBLEM.equals(item.key)) {
                                 searchInput.setText("");
                                 openProblemReport();
-                            } else {
-                                openSection(item.section, item.key, item.fallbackKey);
+                            } else if (item.row != null) {
+                                item.row.performClick();
                             }
                         });
             }
             addGroupToParent(searchResultsContainer, resGroup);
+            if (shown < matches.size()) {
+                TextView showAll = makeActionChip(
+                        RamblerText.format(
+                                this, R.string.rambler_hub_search_show_all, matches.size()),
+                        true,
+                        pal,
+                        () -> {
+                            showAllSearchResults = true;
+                            hubSearchRefresher.run();
+                        });
+                showAll.setTag("hub_search_show_all");
+                searchResultsContainer.addView(showAll, matchWrap());
+            }
         };
+        hubSearchRefresher = applyHubSearch;
+        searchInput.setOnFocusChangeListener((view, focused) -> {
+            if (focused) {
+                startSearchIndex();
+            }
+        });
 
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -990,6 +1269,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             @Override
             public void afterTextChanged(Editable s) {
                 hubSearchQuery = s == null ? "" : s.toString();
+                showAllSearchResults = false;
                 applyHubSearch.run();
             }
         });
@@ -1530,6 +1810,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         summaryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         summaryView.setTextColor(pal.secondary);
         summaryView.setMaxLines(2);
+        summaryView.setVisibility(TextUtils.isEmpty(summary) ? View.GONE : View.VISIBLE);
         summaryView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sumLp = matchWrap();
         sumLp.topMargin = dp(3);
@@ -1774,8 +2055,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "waveform",
                 RamblerText.get(this, R.string.rambler_adv_waveform_summary),
                 this::countChangedWaveformTuning,
-                tuningBody,
-                "hex_tuning");
+                tuningBody);
 
         updateInPlace[0] = () -> {
             SharedPreferences prefs = RamblerWaveformSettings.preferencesOrNull(this);
@@ -2073,6 +2353,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             actionsRow.addView(deleteBtn);
             card.addView(actionsRow, actLp);
 
+            RamblerUiKit.setSearchText(card, prompt.instruction);
             promptsGroup.addView(card, matchWrap());
             if (index == 0) {
                 registerRowKey("writing_tools_saved_prompts", card);
@@ -2305,7 +2586,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                         RamblerCustomInstructionRules.deleteRule(this, rule.id);
                                         showToast(RamblerText.get(this, R.string.rambler_ci_toast_rule_deleted));
                                         refreshUiPreservingScroll();
-                                    }))));
+                                    })))).alsoFind(rule.instruction);
         }
 
         addGroupRow(
@@ -2371,7 +2652,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                         showToast(RamblerText.get(
                                                 this, R.string.rambler_ci_toast_locale_deleted));
                                         refreshUiPreservingScroll();
-                                    })));
+                                    }))).alsoFind(localeRule.instruction);
         }
         addGroupRow(
                 localeGroup,
@@ -2763,14 +3044,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "behavior",
                     RamblerText.get(this, R.string.rambler_adv_behavior_summary),
                     this::countChangedDictationOptions,
-                    advancedBody,
-                    "cursor_editing",
-                    "smart_cursor",
-                    "reselect_after_edit",
-                    "keep_transcript_undo",
-                    "auto_parallel_retry",
-                    "survive_screen_rotation",
-                    "rescue_detached_transcript");
+                    advancedBody);
         }
     }
 
@@ -3233,7 +3507,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 RamblerTextPipeline.deleteSnippet(this, snippet.id);
                                 showToast(RamblerText.get(this, R.string.rambler_prod_toast_snippet_deleted));
                                 refreshUiPreservingScroll();
-                            }));
+                            })).alsoFind(snippet.expansion);
         }
         addGroupRow(
                 snippetsGroup,
@@ -3333,7 +3607,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
         RowHandle learnedRow = addGroupRow(
                 autoLearnGroup,
-                null,
+                "learned_fixes",
                 RamblerText.get(this, R.string.rambler_prod_learned_row_title),
                 learnedSummary,
                 learnedBadge,
@@ -3461,7 +3735,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 RamblerPostDictationByok.deleteTemplate(this, template.id);
                                 showToast(RamblerText.get(this, R.string.rambler_pd_toast_tpl_deleted));
                                 refreshUiPreservingScroll();
-                            }));
+                            })).alsoFind(template.trigger + "\n" + template.templateBody);
         }
         if (templates.isEmpty()) {
             addGroupRow(
@@ -3500,8 +3774,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "templates",
                 RamblerText.get(this, R.string.rambler_adv_templates_summary),
                 () -> RamblerEnhancementsSettings.readDynamicTemplatesEnabled(this) ? 1 : 0,
-                body,
-                "spoken_templates");
+                body);
     }
 
     private void buildPostAiSection() {
@@ -3720,7 +3993,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                             showToast(RamblerText.get(
                                                     this, R.string.rambler_pd_toast_cp_deleted));
                                             refreshUiPreservingScroll();
-                                        })));
+                                        }))).alsoFind(cp.prompt);
             }
             if (customPrompts.isEmpty()) {
                 addGroupRow(
@@ -4037,7 +4310,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     hasWords ? () -> openWordBrowserDialog(storedWords) : null);
             addGroupRow(
                     dictGroup,
-                    null,
+                    "add_words",
                     RamblerText.get(this, R.string.rambler_dict_add_title),
                     RamblerText.get(this, R.string.rambler_dict_add_summary),
                     RamblerText.get(this, R.string.rambler_common_add),
@@ -4176,14 +4449,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                         != RamblerEnhancementsSettings.DEFAULT_STRICT_BIASING_GUARD ? 1 : 0)
                         + (RamblerEnhancementsSettings.readDualStreamArbitrationEnabled(this)
                         != RamblerEnhancementsSettings.DEFAULT_DUAL_STREAM_ARBITRATION ? 1 : 0),
-                advancedBody,
-                "strict_guard",
-                "dual_stream");
+                advancedBody);
     }
 
     private void addDictionaryActionBar(boolean hasWords) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         LinearLayout bar = new LinearLayout(this);
+        bar.setTag(RamblerSettingsSearch.TAG_ACTION_BAR);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -4484,9 +4756,6 @@ public final class RamblerEnhancementsActivity extends Activity {
         Runnable[] rebuildList = new Runnable[1];
         rebuildList[0] = () -> {
             Map<String, String> labels = packageLabelCache;
-            String query = historySearchQuery == null
-                    ? ""
-                    : historySearchQuery.trim().toLowerCase(Locale.ROOT);
             listBox.removeAllViews();
             int shown = 0;
             String unknownApp = RamblerText.get(this, R.string.rambler_prod_history_unknown_app);
@@ -4496,10 +4765,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                         && labels.containsKey(entry.packageName))
                         ? labels.get(entry.packageName)
                         : (entry.packageName.isEmpty() ? unknownApp : entry.packageName);
-                if (!query.isEmpty()
-                        && !entry.text.toLowerCase(Locale.ROOT).contains(query)
-                        && !appName.toLowerCase(Locale.ROOT).contains(query)
-                        && !entry.packageName.toLowerCase(Locale.ROOT).contains(query)) {
+                if (!RamblerSettingsSearch.containsAllWords(
+                        historySearchQuery, entry.text, appName, entry.packageName)) {
                     continue;
                 }
                 shown++;
@@ -4772,7 +5039,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                 if (isFinishing()) {
                     return;
                 }
-                if (SECTION_HISTORY_LIST.equals(activeSection) && activeHistoryListRefresher != null) {
+                if (activeSection == null) {
+                    // Rules were read with package names. Read them again with app names.
+                    searchIndexFresh = false;
+                    if (hubSearchRefresher != null && !hubSearchQuery.trim().isEmpty()) {
+                        startSearchIndex();
+                    }
+                } else if (SECTION_HISTORY_LIST.equals(activeSection) && activeHistoryListRefresher != null) {
                     activeHistoryListRefresher.run();
                 } else if (SECTION_CUSTOM_INSTRUCTIONS.equals(activeSection)) {
                     if (!RamblerCustomInstructionRules.readRules(this).isEmpty()
@@ -4947,6 +5220,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private void addSectionHeader(LinearLayout parent, String title) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         TextView header = new TextView(this);
+        header.setTag(RamblerSettingsSearch.TAG_HEADER);
         header.setText(title);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         header.setTypeface(Typeface.DEFAULT_BOLD);
@@ -4998,6 +5272,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private void addSectionNote(LinearLayout parent, int textRes) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         TextView note = new TextView(this);
+        note.setTag(RamblerSettingsSearch.TAG_NOTE);
         note.setText(RamblerText.get(this, textRes));
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         note.setTextColor(pal.secondary);
@@ -5016,13 +5291,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             String id,
             String summary,
             IntSupplier changedCount,
-            LinearLayout body,
-            String... rowKeys) {
-        for (String key : rowKeys) {
-            if (key.equals(pendingHighlightKey)) {
-                advancedChoices.put(id, true);
-            }
-        }
+            LinearLayout body) {
         boolean open = Boolean.TRUE.equals(advancedChoices.get(id));
         body.setTag("advanced_body_" + id);
         body.setVisibility(open ? View.VISIBLE : View.GONE);
@@ -5038,6 +5307,13 @@ public final class RamblerEnhancementsActivity extends Activity {
         };
         LinearLayout headerGroup = RamblerUiKit.createCardGroup(this, false);
         final RowHandle[] header = new RowHandle[1];
+        Runnable toggle = () -> {
+            boolean next = body.getVisibility() != View.VISIBLE;
+            advancedChoices.put(id, next);
+            body.setVisibility(next ? View.VISIBLE : View.GONE);
+            header[0].badgeView.setText(badge.get());
+        };
+        advancedToggles.put(body, toggle);
         header[0] = addGroupRow(
                 headerGroup,
                 "advanced_" + id,
@@ -5045,12 +5321,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 summary,
                 badge.get(),
                 true,
-                () -> {
-                    boolean next = body.getVisibility() != View.VISIBLE;
-                    advancedChoices.put(id, next);
-                    body.setVisibility(next ? View.VISIBLE : View.GONE);
-                    header[0].badgeView.setText(badge.get());
-                });
+                toggle);
         addGroupToParent(contentContainer, headerGroup);
         ((LinearLayout.LayoutParams) headerGroup.getLayoutParams()).topMargin = dp(14);
         body.setPadding(0, dp(8), 0, 0);

@@ -492,6 +492,9 @@
     <string name="rambler_hub_search_hint">Search settings…</string>
     <string name="rambler_hub_search_clear">Clear search</string>
     <string name="rambler_hub_search_empty">No settings match \"%1$s\".</string>
+    <string name="rambler_hub_search_close">No exact match. Closest settings:</string>
+    <string name="rambler_hub_search_includes">Includes: %1$s</string>
+    <string name="rambler_hub_search_show_all">Show all %1$d results</string>
     <plurals name="rambler_hub_search_results">
         <item quantity="one">%1$d matching setting</item>
         <item quantity="other">%1$d matching settings</item>

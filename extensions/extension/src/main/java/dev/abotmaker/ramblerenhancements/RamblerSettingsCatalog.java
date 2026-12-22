@@ -6,7 +6,6 @@ import android.graphics.Color;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Curated 1-tap waveform presets and full searchable settings index for the Hub search bar.
@@ -399,7 +398,7 @@ final class RamblerSettingsCatalog {
                         "dictation_haptics", null, sec, secLabel,
                         RamblerText.get(context, R.string.rambler_beh_haptics_title),
                         RamblerText.get(context, R.string.rambler_cat_haptics_summary),
-                        "vibration vibrate tactile feedback",
+                        "vibration vibrate tactile feedback haptic haptics buzz",
                         RamblerUiKit.IconType.BEHAVIOR));
                 items.add(new SettingSearchItem(
                         "dictation_sounds", null, sec, secLabel,
@@ -642,47 +641,17 @@ final class RamblerSettingsCatalog {
     }
 
     static List<SettingSearchItem> filterSettings(Context context, String rawQuery) {
-        if (rawQuery == null) {
-            return Collections.emptyList();
-        }
-        String trimmed = rawQuery.trim().toLowerCase(Locale.ROOT);
-        if (trimmed.isEmpty()) {
-            return Collections.emptyList();
-        }
-        String[] tokens = trimmed.split("\\s+");
-        List<SettingSearchItem> titlePrefix = new ArrayList<SettingSearchItem>();
-        List<SettingSearchItem> titleMatch = new ArrayList<SettingSearchItem>();
-        List<SettingSearchItem> bodyMatch = new ArrayList<SettingSearchItem>();
-
-        for (SettingSearchItem item : allSearchableSettings(context)) {
-            String titleL = item.title.toLowerCase(Locale.ROOT);
-            String haystack = titleL + " "
-                    + item.summary.toLowerCase(Locale.ROOT) + " "
-                    + item.keywords.toLowerCase(Locale.ROOT) + " "
-                    + item.sectionLabel.toLowerCase(Locale.ROOT);
-            boolean allMatched = true;
-            for (String token : tokens) {
-                if (!token.isEmpty() && !haystack.contains(token)) {
-                    allMatched = false;
+        List<SettingSearchItem> items = allSearchableSettings(context);
+        List<SettingSearchItem> results = new ArrayList<SettingSearchItem>();
+        for (RamblerSettingsSearch.Match match
+                : RamblerSettingsSearch.find(RamblerSettingsSearch.fromCatalog(items), rawQuery).matches) {
+            for (SettingSearchItem item : items) {
+                if (item.key.equals(match.entry.key)) {
+                    results.add(item);
                     break;
                 }
             }
-            if (!allMatched) {
-                continue;
-            }
-            if (titleL.startsWith(trimmed)) {
-                titlePrefix.add(item);
-            } else if (titleL.contains(trimmed)) {
-                titleMatch.add(item);
-            } else {
-                bodyMatch.add(item);
-            }
         }
-        List<SettingSearchItem> results = new ArrayList<SettingSearchItem>(
-                titlePrefix.size() + titleMatch.size() + bodyMatch.size());
-        results.addAll(titlePrefix);
-        results.addAll(titleMatch);
-        results.addAll(bodyMatch);
         return results;
     }
 }

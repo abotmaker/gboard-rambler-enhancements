@@ -386,6 +386,7 @@ final class RamblerUiKit {
      */
     static LinearLayout createCardGroup(Context context, boolean animateChanges) {
         LinearLayout group = new LinearLayout(context);
+        group.setTag(R_TAG_CARD_GROUP, true);
         group.setOrientation(LinearLayout.VERTICAL);
         if (animateChanges) {
             group.setLayoutTransition(createSmoothLayoutTransition());
@@ -441,6 +442,21 @@ final class RamblerUiKit {
     }
 
     private static final int R_TAG_CARD_POSITION = 0x52414D01;
+    private static final int R_TAG_CARD_GROUP = 0x52414D02;
+    private static final int R_TAG_SEARCH_TEXT = 0x52414D03;
+
+    static boolean isCardGroup(View view) {
+        return view != null && Boolean.TRUE.equals(view.getTag(R_TAG_CARD_GROUP));
+    }
+
+    /** Text the settings search should find a row by although the row doesn't show it. */
+    static void setSearchText(View row, String text) {
+        row.setTag(R_TAG_SEARCH_TEXT, text);
+    }
+
+    static String readSearchText(View row) {
+        return (String) row.getTag(R_TAG_SEARCH_TEXT);
+    }
 
     static CardPosition getCardPosition(View card) {
         if (card == null) {

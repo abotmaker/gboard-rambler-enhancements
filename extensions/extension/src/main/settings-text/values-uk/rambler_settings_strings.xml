@@ -512,6 +512,9 @@
     <string name="rambler_hub_search_hint">Пошук налаштувань…</string>
     <string name="rambler_hub_search_clear">Очистити пошук</string>
     <string name="rambler_hub_search_empty">Немає налаштувань за запитом «%1$s».</string>
+    <string name="rambler_hub_search_close">Точних збігів немає. Найближчі налаштування:</string>
+    <string name="rambler_hub_search_includes">Всередині: %1$s</string>
+    <string name="rambler_hub_search_show_all">Показати всі результати: %1$d</string>
     <plurals name="rambler_hub_search_results">
         <item quantity="one">%1$d знайдене налаштування</item>
         <item quantity="few">%1$d знайдені налаштування</item>
