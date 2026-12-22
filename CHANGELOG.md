@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.1.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.1.0-dev.2...v3.1.0-dev.3) (2026-12-22)
+
+### ✨ New Features
+
+* **Gboard - Works on its own:** You no longer need GboardWu. Patch Gboard with just this pack and you get **Gboard Rambler**, a separate keyboard next to Google's Gboard, with Rambler and AI Rewrite already on
+* **Gboard - Still works with GboardWu:** If you use both packs, update as usual. Your keyboard's name and settings stay the same
+* **Gboard - Easier start:** New users see a short welcome with a **Try it** button. If Rambler is off, a card at the top of the settings lets you turn it on with one tap
+* **Gboard - Spare AI service:** Pick a second AI service that steps in when your main one fails
+* **Gboard - Something not working?:** Make a report with your phone model, settings and recent errors, then copy it, share it or open a GitHub issue. It never includes your text or API keys, and nothing is sent until you choose
+* **Gboard - How to enable:** The spare service is under **Rambler Enhancements -> AI service -> Advanced**, and the report is under **Rambler Enhancements -> Help**
+
+### ✨ Improvements
+
+* **Gboard - Made for Gboard 18.8.3:** This is now the recommended version. The older 18.5.4 still works, but only together with GboardWu
+* **Gboard - Simpler settings:** The main screen is grouped by what you want to do, texts are in plain language, and technical options are tucked away under **Advanced**. Searching for an old name still finds most settings
+* **Gboard - Dictation history on the main screen:** Open your past dictations right from the stats card
+* **Gboard - Clearer AI errors:** See what went wrong, such as no internet, a wrong key or a used-up limit, and tap **Retry**. Your text stays as it was
+* **Gboard - Russian & Ukrainian:** Both translations are updated for the new settings
+
+### 🐛 Bug Fixes
+
+* **Gboard - Microphone staying on:** Fix Rambler sometimes listening on after a space bar hold was interrupted. Your words are kept
+* **Gboard - Private text stays out of history:** Words you dictate in password fields or private (incognito) tabs are no longer saved
+* **Gboard - Your own AI server:** Fix servers on your phone or home network, such as Ollama, never connecting. On Android 17, the keyboard asks for permission first
+
 ## [3.1.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.1.0-dev.1...v3.1.0-dev.2) (2026-12-21)
 
 ### ✨ New Features
