@@ -1241,6 +1241,21 @@ public final class RamblerEnhancementsSettings {
         }
     }
 
+    /** One of Gboard's own switches, or null while it was never set or can't be read. */
+    static Boolean readGboardBooleanOrNull(Context context, String key) {
+        return readBooleanOrNull(gboardBackingPreferencesOrNull(context), key);
+    }
+
+    /** Returns once the choice is on disk, because the keyboard is restarted right after. */
+    static boolean writeGboardVoiceChoice(Context context, boolean rambler) {
+        String key = RamblerBaseFeatures.GBOARD_VOICE_CHOICE_KEY;
+        if (!writeGboardBoolean(context, key, rambler)) {
+            return false;
+        }
+        SharedPreferences backing = gboardBackingPreferencesOrNull(context);
+        return backing != null && backing.edit().putBoolean(key, rambler).commit();
+    }
+
     private static boolean writeGboardBoolean(Context context, String key, boolean enabled) {
         if (context == null || Boolean.TRUE.equals(IN_GBOARD_PREFS_LOOKUP.get())) {
             return false;

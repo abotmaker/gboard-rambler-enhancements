@@ -11,18 +11,35 @@ Quick answers for common setup, AI Rewrite, Rambler dictation, and compatibility
 ### How should I add this patch source in Morphe Manager?
 Use the one-tap Morphe deep link instead of pasting raw GitHub URLs manually:
 - **Gboard Rambler Enhancements:** https://morphe.software/add-source?github=abotmaker/gboard-rambler-enhancements&name=Gboard%20Rambler%20Enhancements&app=com.google.android.inputmethod.latin&appName=Gboard
-- **GboardWu (required base patches):** https://morphe.software/add-source?github=jasonwu1994/Gboard-patches&name=GboardWu&app=com.google.android.inputmethod.latin&appName=Gboard
+- **GboardWu (optional, more features):** https://morphe.software/add-source?github=jasonwu1994/Gboard-patches&name=GboardWu&app=com.google.android.inputmethod.latin&appName=Gboard
 
 If you want to test pre-release fixes from the `dev` branch, turn on **Use pre-releases** in Morphe Manager and refresh your sources before patching.
 
 ### Do I need GboardWu too? Which Gboard versions work?
-Yes. Currently this pack stacks on top of **GboardWu**:
-- Enable **Advanced Voice Typing** in GboardWu (and set its backend to **Rambler** in GboardWu settings) for Rambler voice typing.
-- Enable **Writing Tools** in GboardWu for AI Rewrite V2.
-- Verified on **Gboard `18.8.3`** (with GboardWu `v5.0.0+`) and **`18.5.4`** (with GboardWu `v4.5.0+`). Don't enable duplicate Rambler patches from another fork at the same time.
+No, not in versions after `v3.1.0-dev.2`. This pack works on its own on **Gboard `18.8.3`** and installs as **Gboard Rambler**, with Rambler already on. (`v3.1.0-dev.2` and older need GboardWu.)
+
+You can still use both packs together, on **Gboard `18.8.3`** (GboardWu `v5.0.0+`) or **`18.5.4`** (GboardWu `v4.5.0+`). Don't turn on Rambler patches from another pack at the same time.
+
+### I added GboardWu and this pack, but only one of them is used
+Morphe Manager's normal mode uses one source at a time. Turn on **Expert mode** in its settings, then patch again with both sources turned on.
+
+### It says "Rambler is off"
+Open **Rambler Enhancements** and tap **Turn on**. The keyboard restarts for a second and you can try it right there. This happens when you chose **No thanks** in Google's introduction, or when you are new to Rambler and use GboardWu, which starts with normal voice typing. On Gboard `18.5.4`, choose Rambler in GboardWu under **Advanced Voice Typing** instead.
+
+### Can I add or remove GboardWu later without losing my settings?
+Yes, if you patch with the same Morphe Manager and the same app ID. Both ways use the same ID by default, so the new version installs over the old one and keeps everything. If you changed the ID in GboardWu's **Package Rename**, type the same ID in **App Name & ID** before you patch without GboardWu.
+
+### Patching stops with "You typed the app ID ..."
+You typed an ID in this pack's **App Name & ID** patch, but GboardWu sets the ID when both are used. Type your ID in GboardWu's **Package Rename** patch and set the one in **App Name & ID** back to its default. Morphe stops here on purpose: otherwise you would get a second, empty keyboard.
+
+### I have root, or a phone that skips signature checks, and want to keep Google's app ID
+Root installs without GboardWu have **not been tested yet**, so keep a way back to your current keyboard.
+- **Root install in Morphe Manager:** **App Name & ID** should be skipped automatically. If it isn't, turn it off.
+- **Root install from the command line:** add `-d "App Name & ID"`, because the command line doesn't skip it.
+- **No signature checks (CorePatch and similar):** type `com.google.android.inputmethod.latin` as the app ID in **App Name & ID**. Otherwise the update installs as a second keyboard.
 
 ### Where do I find the settings after patching?
-Open **Gboard Settings -> GboardWu Patches -> Rambler Enhancements** (pinned at the top), **Gboard Settings -> Voice typing -> Rambler voice typing**, or tap the **Rambler** icon on Gboard's toolbar.
+Open **Gboard Settings -> Rambler Enhancements** (with GboardWu: **Gboard Settings -> Patches -> Rambler Enhancements**, at the top), **Gboard Settings -> Voice typing -> Rambler voice typing**, or tap the **Rambler** icon on Gboard's toolbar.
 
 ---
 

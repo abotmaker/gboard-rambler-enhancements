@@ -522,6 +522,16 @@
     <string name="rambler_hub_group_behavior">Стиль і слова</string>
     <string name="rambler_hub_group_data">Ваші дані</string>
     <string name="rambler_hub_group_community">Допомога</string>
+    <string name="rambler_start_off_title">Rambler вимкнено</string>
+    <string name="rambler_start_off_message">Увімкніть його, щоб говорити, а не друкувати. Клавіатура на секунду перезапуститься.</string>
+    <string name="rambler_start_off_action">Увімкнути</string>
+    <string name="rambler_start_off_dismiss">Не зараз</string>
+    <string name="rambler_start_off_failed">Не вдалося. Відкрийте налаштування голосового введення Gboard і виберіть там Rambler.</string>
+    <string name="rambler_start_welcome_title">Утримуйте пробіл і говоріть.</string>
+    <string name="rambler_start_welcome_title_mic">Натисніть на мікрофон і говоріть.</string>
+    <string name="rambler_start_welcome_message">Rambler перетворює ваше мовлення на охайний текст. Нічого налаштовувати не потрібно.</string>
+    <string name="rambler_start_welcome_action">Спробувати</string>
+    <string name="rambler_start_welcome_dismiss">Зрозуміло</string>
     <string name="rambler_hub_sandbox_title">Спробуйте Rambler тут</string>
     <string name="rambler_hub_sandbox_summary">Перевірте налаштування, не залишаючи цей екран.</string>
     <string name="rambler_hub_sandbox_pill_try">Відкрити</string>

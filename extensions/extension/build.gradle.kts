@@ -28,6 +28,7 @@ private val FORMAT_PLACEHOLDER_REGEX = Regex(
 private val VALID_PLURAL_QUANTITIES = setOf("zero", "one", "two", "few", "many", "other")
 
 private val NATIVE_PATCH_ENTRY_KEYS = listOf(
+    "rambler_section_hub",
     "rambler_enhancements_entry_title",
     "rambler_enhancements_entry_summary",
     "rambler_enh_pref_hub_title",

@@ -500,6 +500,16 @@
     <string name="rambler_hub_group_behavior">Writing style and words</string>
     <string name="rambler_hub_group_data">Your data</string>
     <string name="rambler_hub_group_community">Help</string>
+    <string name="rambler_start_off_title">Rambler is off</string>
+    <string name="rambler_start_off_message">Turn it on to talk instead of type. The keyboard restarts for a second.</string>
+    <string name="rambler_start_off_action">Turn on</string>
+    <string name="rambler_start_off_dismiss">Not now</string>
+    <string name="rambler_start_off_failed">That didn’t work. Open Gboard’s Voice typing settings and choose Rambler there.</string>
+    <string name="rambler_start_welcome_title">Hold the space bar and talk.</string>
+    <string name="rambler_start_welcome_title_mic">Tap the microphone and talk.</string>
+    <string name="rambler_start_welcome_message">Rambler turns what you say into clean text. There is nothing to set up.</string>
+    <string name="rambler_start_welcome_action">Try it</string>
+    <string name="rambler_start_welcome_dismiss">Got it</string>
     <string name="rambler_hub_sandbox_title">Try Rambler here</string>
     <string name="rambler_hub_sandbox_summary">Test your settings without leaving this screen.</string>
     <string name="rambler_hub_sandbox_pill_try">Try</string>

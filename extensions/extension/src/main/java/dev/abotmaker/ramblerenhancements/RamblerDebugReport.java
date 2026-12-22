@@ -45,6 +45,11 @@ final class RamblerDebugReport {
                     .getPackageInfo(context.getPackageName(), 0);
             return context.getPackageName() + " " + info.versionName;
         });
+        line(out, "patched together with", () -> RamblerDynamicConfig.BASE_PACK);
+        line(out, "Rambler", () -> {
+            Boolean on = RamblerBaseFeatures.isRamblerOn(context);
+            return on == null ? "unknown" : on ? "on" : "off";
+        });
         line(out, "features patched in", RamblerDebugReport::selectedFeatures);
         line(out, "hooks not resolved at patch time",
                 () -> orNone(RamblerDynamicConfig.DEFAULTED_BINDINGS));

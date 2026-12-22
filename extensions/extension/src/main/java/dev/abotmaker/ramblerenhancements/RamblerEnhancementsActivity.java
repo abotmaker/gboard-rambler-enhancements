@@ -180,6 +180,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     static final String GITHUB_NEW_ISSUE_URL =
             "https://github.com/abotmaker/gboard-rambler-enhancements/issues/new";
     static final String X_PROFILE_URL = "https://x.com/akhileshutup";
+    private static final long KEYBOARD_OPEN_MS = 450L;
+    private static final long[] KEYBOARD_RESTART_RETRY_MS = {1_200L, 2_800L};
     static final String HUB_SUBTITLE = "abotmaker patches";
     public static final String EXTRA_SECTION = "section";
     public static final String EXTRA_HIGHLIGHT_KEY = "highlight_key";
@@ -553,6 +555,18 @@ public final class RamblerEnhancementsActivity extends Activity {
         pendingHighlightKey = null;
         pendingFallbackHighlightKey = null;
 
+        if (RamblerSettingsCatalog.KEY_TRY_SANDBOX.equals(key) && expandAndFocusSandboxAction != null) {
+            expandAndFocusSandboxAction.run();
+            // Right after a restart the keyboard is not ready for the first request.
+            for (long delay : KEYBOARD_RESTART_RETRY_MS) {
+                mainHandler.postDelayed(() -> {
+                    if (sandboxExpanded && expandAndFocusSandboxAction != null) {
+                        expandAndFocusSandboxAction.run();
+                    }
+                }, delay);
+            }
+            return;
+        }
         View candidate = rowViewsByKey.get(key);
         if (candidate == null || candidate.getVisibility() != View.VISIBLE) {
             if (fallbackKey != null) {
@@ -668,6 +682,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         hubBodyContainer.setTag("hub_body_container");
         hubBodyContainer.setOrientation(LinearLayout.VERTICAL);
         contentContainer.addView(hubBodyContainer, matchWrap());
+
+        // Next step for someone who has not dictated yet
+        addStartCard(hubBodyContainer, pal);
 
         // Stats card
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
@@ -1067,6 +1084,103 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
+    private void addStartCard(LinearLayout parent, RamblerWaveformDialogs.Palette pal) {
+        RamblerBaseFeatures.StartCard kind = RamblerBaseFeatures.startCard(this);
+        if (kind == RamblerBaseFeatures.StartCard.NONE) {
+            return;
+        }
+        boolean welcome = kind == RamblerBaseFeatures.StartCard.WELCOME;
+        LinearLayout card = new LinearLayout(this);
+        card.setTag(welcome ? "hub_welcome_card" : "hub_rambler_off_card");
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(RamblerUiKit.roundedBackground(this, 22, pal.selected, pal.accent, 1));
+
+        TextView title = new TextView(this);
+        title.setText(RamblerText.get(this, !welcome
+                ? R.string.rambler_start_off_title
+                : RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(this)
+                        ? R.string.rambler_start_welcome_title
+                        : R.string.rambler_start_welcome_title_mic));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(pal.primary);
+        card.addView(title, matchWrap());
+
+        TextView message = new TextView(this);
+        message.setText(RamblerText.get(this, welcome
+                ? R.string.rambler_start_welcome_message
+                : R.string.rambler_start_off_message));
+        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        message.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams messageLp = matchWrap();
+        messageLp.topMargin = dp(4);
+        card.addView(message, messageLp);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        TextView action = RamblerUiKit.createPillButton(
+                this,
+                RamblerText.get(this, welcome
+                        ? R.string.rambler_start_welcome_action
+                        : R.string.rambler_start_off_action),
+                true,
+                pal,
+                () -> {
+                    if (!welcome) {
+                        turnOnRambler();
+                        return;
+                    }
+                    RamblerBaseFeatures.hideStartCard(this, kind);
+                    card.setVisibility(View.GONE);
+                    if (expandAndFocusSandboxAction != null) {
+                        expandAndFocusSandboxAction.run();
+                        TextView input = parent.findViewWithTag("try_sandbox_input");
+                        input.setHint(title.getText());
+                    }
+                });
+        action.setTag("hub_start_action");
+        action.setTextColor(pal.surface);
+        action.setBackground(RamblerUiKit.pillBackground(
+                this, pal.accent, pal.accent, 1, pal.pressed));
+        buttons.addView(action);
+        TextView dismiss = RamblerUiKit.createPillButton(
+                this,
+                RamblerText.get(this, welcome
+                        ? R.string.rambler_start_welcome_dismiss
+                        : R.string.rambler_start_off_dismiss),
+                false,
+                pal,
+                () -> {
+                    RamblerBaseFeatures.hideStartCard(this, kind);
+                    card.setVisibility(View.GONE);
+                });
+        dismiss.setTag("hub_start_dismiss");
+        LinearLayout.LayoutParams dismissLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dismissLp.setMarginStart(dp(8));
+        buttons.addView(dismiss, dismissLp);
+        LinearLayout.LayoutParams buttonsLp = matchWrap();
+        buttonsLp.topMargin = dp(12);
+        card.addView(buttons, buttonsLp);
+
+        LinearLayout.LayoutParams cardLp = matchWrap();
+        cardLp.bottomMargin = dp(10);
+        parent.addView(card, cardLp);
+    }
+
+    /** Gboard reads its voice typing choice when it starts, so the keyboard has to restart. */
+    private void turnOnRambler() {
+        if (!RamblerBaseFeatures.turnOn(this)) {
+            showToast(RamblerText.get(this, R.string.rambler_start_off_failed));
+            return;
+        }
+        startActivity(new Intent(this, RamblerEnhancementsActivity.class)
+                .putExtra(EXTRA_HIGHLIGHT_KEY, RamblerSettingsCatalog.KEY_TRY_SANDBOX)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        Runtime.getRuntime().exit(0);
+    }
+
     private LinearLayout buildTrySandboxCard(RamblerWaveformDialogs.Palette pal) {
         LinearLayout card = new LinearLayout(this);
         card.setTag("try_sandbox_card");
@@ -1305,7 +1419,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                             ? R.string.rambler_hub_sandbox_pill_hide
                             : R.string.rambler_hub_sandbox_pill_try));
             if (sandboxExpanded) {
-                sandboxInput.requestFocus();
+                focusSandboxInput(card, sandboxInput);
             }
         });
 
@@ -1313,16 +1427,27 @@ public final class RamblerEnhancementsActivity extends Activity {
             sandboxExpanded = true;
             body.setVisibility(View.VISIBLE);
             statePill.setText(RamblerText.get(this, R.string.rambler_hub_sandbox_pill_hide));
-            sandboxInput.requestFocus();
-            if (scrollView != null && contentContainer != null) {
-                scrollView.post(() -> {
-                    int y = computeTopRelativeToContainer(card, contentContainer);
-                    scrollView.smoothScrollTo(0, Math.max(0, y - dp(16)));
-                });
-            }
+            focusSandboxInput(card, sandboxInput);
         };
 
         return card;
+    }
+
+    /** Opens the keyboard, then scrolls again once it has taken its half of the screen. */
+    private void focusSandboxInput(View card, EditText input) {
+        input.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+        }
+        Runnable scroll = () -> {
+            if (scrollView != null && contentContainer != null && card.isAttachedToWindow()) {
+                int y = computeTopRelativeToContainer(card, contentContainer);
+                scrollView.smoothScrollTo(0, Math.max(0, y - dp(16)));
+            }
+        };
+        mainHandler.post(scroll);
+        mainHandler.postDelayed(scroll, KEYBOARD_OPEN_MS);
     }
 
     private LinearLayout addHubCategoryRow(

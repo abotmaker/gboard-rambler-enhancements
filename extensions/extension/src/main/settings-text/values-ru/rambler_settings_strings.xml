@@ -522,6 +522,16 @@
     <string name="rambler_hub_group_behavior">Стиль и слова</string>
     <string name="rambler_hub_group_data">Ваши данные</string>
     <string name="rambler_hub_group_community">Помощь</string>
+    <string name="rambler_start_off_title">Rambler выключен</string>
+    <string name="rambler_start_off_message">Включите его, чтобы говорить, а не печатать. Клавиатура на секунду перезапустится.</string>
+    <string name="rambler_start_off_action">Включить</string>
+    <string name="rambler_start_off_dismiss">Не сейчас</string>
+    <string name="rambler_start_off_failed">Не получилось. Откройте настройки голосового ввода Gboard и выберите там Rambler.</string>
+    <string name="rambler_start_welcome_title">Удерживайте пробел и говорите.</string>
+    <string name="rambler_start_welcome_title_mic">Нажмите на микрофон и говорите.</string>
+    <string name="rambler_start_welcome_message">Rambler превращает вашу речь в аккуратный текст. Ничего настраивать не нужно.</string>
+    <string name="rambler_start_welcome_action">Попробовать</string>
+    <string name="rambler_start_welcome_dismiss">Понятно</string>
     <string name="rambler_hub_sandbox_title">Попробуйте Rambler здесь</string>
     <string name="rambler_hub_sandbox_summary">Проверьте настройки, не уходя с этого экрана.</string>
     <string name="rambler_hub_sandbox_pill_try">Открыть</string>

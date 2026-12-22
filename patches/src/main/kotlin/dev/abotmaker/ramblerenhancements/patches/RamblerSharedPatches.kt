@@ -37,12 +37,12 @@ internal val COMPATIBILITY_GBOARD = Compatibility(
         AppTarget(
             version = VERIFIED_GBOARD_18_8_3_VERSION,
             isExperimental = false,
-            description = "Verified target (works alongside Gboard Patches / GboardWu 5.0+).",
+            description = "Tested on its own and together with GboardWu 5.0+.",
         ),
         AppTarget(
             version = VERIFIED_GBOARD_VERSION,
             isExperimental = false,
-            description = "Verified target (works alongside Gboard Patches / GboardWu 4.7.x).",
+            description = "Tested together with GboardWu 4.7.x.",
         ),
     ),
 )
@@ -125,6 +125,7 @@ internal class RamblerPatchRunState {
     var appStartupTargets: AppStartupTargets? = null
     var writingToolsTargets: WritingToolsTargets? = null
     var agenticCtorHooked: Boolean = false
+    var basePack: RamblerBasePack = RamblerBasePack.NONE
 }
 
 internal object RamblerPatchStateStore {
@@ -151,7 +152,13 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         val state = RamblerPatchStateStore.take(this) ?: return@finalize
         if (state.selectedFeatures.isEmpty()) return@finalize
 
-        val needsFlags = state.selectedFeatures.any {
+        // With GboardWu everything below stays exactly as it was. Without it, turning Rambler on
+        // needs the flag and preference hooks no matter which patches were picked.
+        val basePack = ramblerBasePack(this)
+        state.basePack = basePack
+        val standalone = basePack == RamblerBasePack.STANDALONE
+
+        val needsFlags = standalone || state.selectedFeatures.any {
             it == RamblerFeature.CUSTOM_INSTRUCTIONS ||
                 it == RamblerFeature.PERSONAL_DICTIONARY ||
                 it == RamblerFeature.CURSOR_EDITING ||
@@ -165,6 +172,9 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 state.flagTargets = it
             }
             installConflictFreeFlagHook(flags)
+        }
+        if (standalone && RamblerFeature.WRITING_TOOLS in state.selectedFeatures) {
+            installRewriteHandlerHook(this)
         }
 
         val needsAgenticCtorHook =
@@ -191,7 +201,8 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             }
         }
 
-        val needsPrefs = RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures ||
+        val needsPrefs = standalone ||
+            RamblerFeature.CUSTOM_INSTRUCTIONS in state.selectedFeatures ||
             RamblerFeature.PERSONAL_DICTIONARY in state.selectedFeatures ||
             RamblerFeature.CURSOR_EDITING in state.selectedFeatures ||
             RamblerFeature.APP_CONTEXT in state.selectedFeatures ||
@@ -1126,6 +1137,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
         "ai-write" to state.writingToolsTargets,
     ).filter { it.second == null }.joinToString(" ") { it.first }
     putStr("DEFAULTED_BINDINGS", unresolved)
+    putStr("BASE_PACK", state.basePack.wireName)
 
     // Flag bindings (resolved or 18.5.4 defaults)
     val flags = state.flagTargets
@@ -1426,16 +1438,7 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
         writeRamblerPreferenceDrawables(this)
 
         // 3. Add settings strings from settings-text (English + every bundled translation)
-        val stringsByFolder = loadBundledPatchStrings()
-        for ((folder, pairs) in stringsByFolder) {
-            val path = "res/$folder/strings.xml"
-            if (folder != "values" && !get(path).isFile) continue
-            document(path).use { doc ->
-                for ((name, value) in pairs) {
-                    ensureString(doc, name, value)
-                }
-            }
-        }
+        addBundledStrings(this) { it != HOME_ENTRY_TITLE }
 
         var injectedCount = 0
 
@@ -1573,6 +1576,16 @@ private fun writeRamblerPreferenceDrawables(context: ResourcePatchContext) {
     }
 }
 
+internal fun addBundledStrings(context: ResourcePatchContext, wanted: (String) -> Boolean) {
+    for ((folder, pairs) in loadBundledPatchStrings()) {
+        val path = "res/$folder/strings.xml"
+        if (folder != "values" && !context[path].isFile) continue
+        context.document(path).use { doc ->
+            pairs.filter { wanted(it.first) }.forEach { (name, value) -> ensureString(doc, name, value) }
+        }
+    }
+}
+
 internal fun loadBundledPatchStrings(): Map<String, List<Pair<String, String>>> {
     val stream = RamblerResourceStateStore::class.java.classLoader
         ?.getResourceAsStream("rambler-patch-strings.json")
@@ -1587,6 +1600,7 @@ internal fun loadBundledPatchStrings(): Map<String, List<Pair<String, String>>> 
     }
     return mapOf(
         "values" to listOf(
+            "rambler_section_hub" to "Rambler Enhancements",
             "rambler_enhancements_entry_title" to "Rambler Enhancements (abotmaker patches)",
             "rambler_enhancements_entry_summary" to
                 "Waveforms, instructions, dictation behavior, voice actions, dictionary, stats, history, and backup",
@@ -1604,6 +1618,7 @@ internal fun loadBundledPatchStrings(): Map<String, List<Pair<String, String>>> 
 }
 
 private fun zhHantSettingsStrings(): List<Pair<String, String>> = listOf(
+    "rambler_section_hub" to "Rambler 增強功能",
     "rambler_enhancements_entry_title" to "Rambler 增強功能 (abotmaker patches)",
     "rambler_enhancements_entry_summary" to "聲波動畫、自訂指示、聽寫行為、語音動作、語音辭典、統計、紀錄與備份",
     "rambler_enh_pref_hub_title" to "開啟 Rambler 增強功能",

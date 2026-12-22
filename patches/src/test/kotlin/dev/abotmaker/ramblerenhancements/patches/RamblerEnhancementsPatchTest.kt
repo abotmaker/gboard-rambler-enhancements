@@ -9,12 +9,13 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class RamblerEnhancementsPatchTest {
     @Test
-    fun catalogPublishesAllEightSingleAppGboardRamblerPatches() {
+    fun catalogPublishesAllNineSingleAppGboardRamblerPatches() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(8, patches.size)
+        assertEquals(9, patches.size)
         val names = patches.mapNotNull { it.name }.toSet()
         assertEquals(
             setOf(
+                "App Name & ID",
                 "Rambler Waveform Animation",
                 "Rambler Custom Instructions",
                 "Rambler Personal Dictionary",

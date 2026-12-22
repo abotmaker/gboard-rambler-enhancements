@@ -11,6 +11,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -286,6 +287,7 @@ public final class RamblerFlagRuntime {
         maxSessionSecondsOverrideForTesting = null;
         minimizeKeyboardButtonOverrideForTesting = null;
         writingToolsPromptFixOverrideForTesting = null;
+        RamblerBaseFeatures.clearForTesting();
         activePackageName = null;
         applicationContext = null;
         cachedHandles = null;
@@ -778,8 +780,55 @@ public final class RamblerFlagRuntime {
                 return isMinimizeKeyboardButtonEnabled() ? enableBoolean(rawValue) : rawValue;
 
             default:
-                return rawValue;
+                if (!RamblerBaseFeatures.isBaseFlag(flagName)) {
+                    return rawValue;
+                }
+                rememberLiveFlag(flagInstance, flagName);
+                return RamblerBaseFeatures.shouldUnlock(resolveContext())
+                        ? RamblerBaseFeatures.unlockedValue(flagName, rawValue)
+                        : rawValue;
         }
+    }
+
+    /** Called by Gboard to learn who rewrites text. Only patched in when GboardWu is not there. */
+    public static int rewriteHandler(int handler) {
+        try {
+            return RamblerBaseFeatures.shouldUnlock(resolveContext())
+                    ? RamblerBaseFeatures.rewriteHandler(handler)
+                    : handler;
+        } catch (Throwable unavailable) {
+            return handler;
+        }
+    }
+
+    /**
+     * What Gboard itself gets when it reads a flag, including changes made by GboardWu. Null when
+     * Gboard has not used the flag yet.
+     */
+    static Boolean readBooleanFlag(String flagName) {
+        Object instance = null;
+        synchronized (FLAG_CACHE_LOCK) {
+            for (Map.Entry<Object, String> entry : LIVE_TOGGLE_FLAGS.entrySet()) {
+                if (flagName.equals(entry.getValue())) {
+                    instance = entry.getKey();
+                }
+            }
+        }
+        if (instance == null) {
+            return null;
+        }
+        try {
+            for (Class<?> type : instance.getClass().getInterfaces()) {
+                for (Method method : type.getMethods()) {
+                    if (method.getParameterCount() == 0 && method.getReturnType() == Object.class) {
+                        return method.invoke(instance) instanceof Boolean value ? value : null;
+                    }
+                }
+            }
+        } catch (Throwable throwable) {
+            logWarningSafely("Reading flag " + flagName + " failed", throwable);
+        }
+        return null;
     }
 
     static void runWithoutPrefListenerRefresh(Runnable action) {

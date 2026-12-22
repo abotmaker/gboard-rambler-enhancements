@@ -5,7 +5,7 @@
 [![Total Downloads](https://img.shields.io/github/downloads/abotmaker/gboard-rambler-enhancements/total?style=for-the-badge&color=FBBC05&label=Downloads)](https://github.com/abotmaker/gboard-rambler-enhancements/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 
-Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **AI Rewrite V2**: **[Hex](https://github.com/anomalyco/hex)** custom waveforms, procedural dictation sounds, **saved prompts for AI Rewrite**, **voice translation and quick AI edits with your own AI key**, writing styles for each app, and voice shortcuts, all in one simple settings screen. Stacks cleanly with **[GboardWu](https://github.com/jasonwu1994/Gboard-patches)** (`v5.0.0+` on Gboard `18.8.3` & `v4.5.0+` on `18.5.4`).
+[Morphe](https://morphe.software) patches for **Gboard Rambler** & **AI Rewrite V2**: **[Hex](https://github.com/anomalyco/hex)** custom waveforms, procedural dictation sounds, **saved prompts for AI Rewrite**, **voice translation and quick AI edits with your own AI key**, writing styles for each app, and voice shortcuts, all in one simple settings screen. Works on its own, or together with **[GboardWu](https://github.com/jasonwu1994/Gboard-patches)** (`v5.0.0+` on Gboard `18.8.3` & `v4.5.0+` on `18.5.4`).
 
 <p align="center">
   <img src="assets/rambler-hex-waveforms-demo.gif" alt="Hex waveform animations demo" width="840" />
@@ -27,7 +27,7 @@ Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **
 
 <sub>Drawn by the app's own settings screens, filled with sample data.</sub>
 
-## Features (8 Patches)
+## Features (9 Patches)
 
 | Patch | What it adds |
 |---|---|
@@ -38,19 +38,33 @@ Standalone [Morphe](https://morphe.software) patches for **Gboard Rambler** & **
 | **Personal Dictionary** | **Voice dictionary:** names and words Rambler should spell correctly, with `.txt` import and export. Optional name checking is under **Advanced** |
 | **Contact Names** | Adds up to 1,000 contact names to the voice dictionary, if you allow it *(requires Personal Dictionary)* |
 | **Cursor-Aware Editing** | Edit selected text by voice, keep the cursor in the right place *(18.8+)*, keep your full transcript when you undo, or only ever add new words |
+| **App Name & ID** | Lets the pack work without GboardWu. You can choose the keyboard's name here. Does nothing when GboardWu is there |
 | **App Context** | Lets the AI see which app and type of text box you're in, so the text fits |
 
-> Settings live at the top of **GboardWu Patches**, in **Gboard Settings → Voice typing → Rambler voice typing**, and via the **Rambler** toolbar icon. Can't find something? Use the search bar at the top.
+> Settings live at the top of **Gboard Settings** (with GboardWu: at the top of its **Patches** page), in **Gboard Settings → Voice typing → Rambler voice typing**, and via the **Rambler** toolbar icon. Can't find something? Use the search bar at the top.
 
 ## Quick Setup
 
-1. Add both sources in **Morphe Manager** using the one-tap deep links:
-   - **GboardWu:** [Add GboardWu to Morphe](https://morphe.software/add-source?github=jasonwu1994/Gboard-patches&name=GboardWu&app=com.google.android.inputmethod.latin&appName=Gboard)
-   - **This pack:** [Add Gboard Rambler Enhancements to Morphe](https://morphe.software/add-source?github=abotmaker/gboard-rambler-enhancements&name=Gboard%20Rambler%20Enhancements&app=com.google.android.inputmethod.latin&appName=Gboard)
-2. In **GboardWu**, enable **`Advanced Voice Typing`** *(required for Rambler)* and **`Writing Tools`** *(if you want AI Rewrite V2)*, plus any other GboardWu patches you want.
-3. In **Gboard Rambler Enhancements**, select any of the 8 patches above *(don't also enable duplicate Rambler patches from another fork)*.
+1. Add this pack to **Morphe Manager**: [Add Gboard Rambler Enhancements](https://morphe.software/add-source?github=abotmaker/gboard-rambler-enhancements&name=Gboard%20Rambler%20Enhancements&app=com.google.android.inputmethod.latin&appName=Gboard)
+2. Pick Gboard, patch it and install it. The default choices are fine.
+3. Turn on the new keyboard, **Gboard Rambler**. Then hold the space bar and talk.
 
-**Compatibility:** Verified on Gboard **`18.8.3.1022711984-release-arm64-v8a`** (standalone & with GboardWu `v5.0.0+`) and **`18.5.4.993608717-release-arm64-v8a`** (standalone & with GboardWu `v4.5.0+-4.7.x`). Newer builds are best-effort via dynamic fingerprinting. **Android 13+** required for Hex waveforms.
+That's all. It installs next to Google's Gboard, and Rambler is already on.
+
+### Want GboardWu's features too?
+
+[GboardWu](https://github.com/jasonwu1994/Gboard-patches) adds themes, clipboard tools and much more. Both packs work together in one keyboard:
+
+1. Add [GboardWu](https://morphe.software/add-source?github=jasonwu1994/Gboard-patches&name=GboardWu&app=com.google.android.inputmethod.latin&appName=Gboard) as a second source.
+2. Turn on **Expert mode** in Morphe Manager's settings. Without it, Morphe uses only one source at a time.
+3. Patch Gboard with both sources turned on. The keyboard keeps GboardWu's name and all your settings.
+4. If you see **Rambler is off** at the top of the Rambler Enhancements settings, tap **Turn on**.
+
+> **Already using both?** Nothing changes for you. Update as usual and leave the new **App Name & ID** patch as it is.
+
+Please don't also turn on Rambler patches from another pack.
+
+**Compatibility:** On its own: tested on Gboard **`18.8.3.1022711984-release-arm64-v8a`**. With GboardWu: Gboard `18.8.3` (GboardWu `v5.0.0+`) and **`18.5.4.993608717-release-arm64-v8a`** (GboardWu `v4.5.0+-4.7.x`). Newer versions may work too. **Android 13+** required for Hex waveforms.
 
 ## FAQ & Troubleshooting
 

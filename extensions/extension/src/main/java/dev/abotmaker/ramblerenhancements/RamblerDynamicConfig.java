@@ -26,6 +26,9 @@ public final class RamblerDynamicConfig {
     // Patch targets that could not be fingerprinted and fell back to defaults or stayed off
     public static String DEFAULTED_BINDINGS = "";
 
+    // Who makes this Gboard startable: "gboardwu", "other", "standalone" or "none"
+    public static String BASE_PACK = "gboardwu";
+
     // Flag class (oki in Gboard 18.5.4, adfs in 18.8.0, omn in 18.8.3)
     public static String FLAG_NAME_FIELD = "a";
     public static String FLAG_RECOMPUTE_METHOD = "x";

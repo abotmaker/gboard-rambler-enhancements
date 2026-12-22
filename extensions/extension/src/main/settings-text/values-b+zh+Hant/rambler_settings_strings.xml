@@ -7,6 +7,7 @@
     <string name="rambler_enh_pref_github_summary">回報錯誤、提出功能建議或瀏覽更新版本</string>
     <string name="rambler_enh_pref_x_title">想贊助嗎？</string>
     <string name="rambler_enh_pref_x_summary">在 X 追蹤 @akhileshutup 就是最好的支持</string>
+    <string name="rambler_section_hub">Rambler 增強功能</string>
     <string name="rambler_host_card_title">Rambler 增強功能</string>
     <string name="rambler_host_card_summary">聲波動畫、自訂指示、聽寫行為、語音動作、語音辭典、統計、紀錄與備份</string>
     <string name="rambler_ui_language_title">介面語言</string>
