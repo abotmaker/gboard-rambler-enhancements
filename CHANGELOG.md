@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.0.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0-dev.2...v4.0.0-dev.3) (2026-12-22)
+
+**This is a test version.** It has passed all automatic tests and is installed on one real phone, together with GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings. Reports from people who don't use GboardWu help the most.
+
+### ✨ Improvements
+
+* **Gboard - Search finds everything:** The search bar in the settings now looks through every page and pop-up, and also your saved words, learned fixes, shortcuts, prompts, app rules and past dictations. It never searches your API keys
+* **Gboard - Easier to find things:** Type any part of a word, in any order. Small typos are fine too. The words you searched for are highlighted, and tapping a result takes you to the right setting
+* **Gboard - Search in dictation history:** You can now type the words in any order there too
+
+### 🐛 Bug Fixes
+
+* **Gboard - Learning from your fixes:** Fix a word sometimes never being learned, however often you corrected it. This happened when a wrong spelling had been learned first, or when you left the word uncorrected once
+* **Gboard - How to enable:** Learning is off until you turn it on under **Rambler Enhancements -> Voice actions and replacements -> Auto-learn from my fixes**
+
 ## [4.0.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0-dev.1...v4.0.0-dev.2) (2026-12-22)
 
 **This is a test version.** The fixes below have been tested on an emulator, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings. Reports from people who don't use GboardWu help the most.

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T17:29:19",
-  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Now works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+ as before. Fixes words getting lost on a slow connection. Also new: simpler settings, a spare AI service, clearer AI errors with Retry, a help report that never includes your text, and own AI servers such as Ollama that connect. Test version: please save a backup first.",
-  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.0-dev.2/patches-4.0.0-dev.2.mpp",
+  "created_at": "2026-12-22T18:57:40",
+  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Now works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+ as before. The settings search now finds everything, including your saved words and past dictations. Fixes words getting lost on a slow connection. Also new: simpler settings, a spare AI service, clearer AI errors with Retry, a help report that never includes your text, and own AI servers such as Ollama that connect. Test version: please save a backup first.",
+  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.0-dev.3/patches-4.0.0-dev.3.mpp",
   "signature_download_url": "",
-  "version": "4.0.0-dev.2"
+  "version": "4.0.0-dev.3"
 }
