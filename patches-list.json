@@ -1,6 +1,34 @@
 {
-  "version": "3.1.0-dev.2",
+  "version": "4.0.0-dev.1",
   "patches": [
+    {
+      "name": "App Name \u0026 ID",
+      "description": "Makes these patches work on their own: installs as \"Gboard Rambler\" next to Google\u0027s Gboard, with Rambler turned on. If you also use GboardWu, this does nothing and GboardWu\u0027s name and ID are kept, so you can leave it on.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.8.3.1022711984-release-arm64-v8a",
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": [
+        {
+          "key": "app_display_name",
+          "title": "Keyboard name",
+          "description": "The name shown on your phone. Not used together with GboardWu.",
+          "default": "Gboard Rambler",
+          "required": true
+        },
+        {
+          "key": "package_name",
+          "title": "App ID",
+          "description": "Leave this as it is, unless your keyboard already uses another ID. Android sees a different ID as a different app, which starts without your settings. Not used together with GboardWu.",
+          "default": "dev.jason.com.google.android.inputmethod.latin",
+          "required": true
+        }
+      ]
+    },
     {
       "name": "Rambler AI Write \u0026 Saved Prompts",
       "description": "Fixes Describe your edit, adds one-tap saved prompts to both AI Write panels, and lets you show or hide built-in styles on the AI Rewrite bar.",

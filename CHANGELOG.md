@@ -1,6 +1,8 @@
 # Changelog
 
-## [3.1.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.1.0-dev.2...v3.1.0-dev.3) (2026-12-22)
+## [4.0.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.1.0-dev.2...v4.0.0-dev.1) (2026-12-22)
+
+**This is a test version.** It has been tested on an emulator, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings. It helps most to know how it works without GboardWu, and how the update went if you use both. Root installs without GboardWu are not tested yet.
 
 ### ✨ New Features
 

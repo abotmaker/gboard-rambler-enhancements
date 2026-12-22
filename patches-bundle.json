@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T22:00:09",
-  "description": "Quick Actions chips with custom prompt & 1-tap Original undo, experimental Pause & resume dictation, AI post-processing (opt-in BYOK Voice Translation & Custom Prompts respecting app writing rules) + Spacebar swipe gestures (frosted blur overlay, slide left to Cancel / up to Lock, on by default), updated RU/UK translations, AI Rewrite V2 enhancements & BYOK, Hex waveforms, Auto-Learn, persistent Auto-sync contact names toggle, Minimize keyboard bar, Screen rotation recovery, and Material You M3 Expressive settings UI. Stacks cleanly with GboardWu v4.5.0+ & v5.0.0+ (Gboard 18.5.4 & 18.8.3).",
-  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v3.1.0-dev.2/patches-3.1.0-dev.2.mpp",
+  "created_at": "2026-12-22T13:41:14",
+  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Now works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+ as before. Also new: simpler settings, a spare AI service, clearer AI errors with Retry, a help report that never includes your text, and own AI servers such as Ollama that connect. Test version: please save a backup first.",
+  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.0-dev.1/patches-4.0.0-dev.1.mpp",
   "signature_download_url": "",
-  "version": "3.1.0-dev.2"
+  "version": "4.0.0-dev.1"
 }
