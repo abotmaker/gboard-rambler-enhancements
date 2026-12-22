@@ -14,11 +14,13 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -337,6 +339,11 @@ public final class RamblerWritingToolsByokClient {
         }
     }
 
+    private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.\\d{1,3}){3}");
+    private static final Pattern PRIVATE_IPV4 = Pattern.compile(
+            "(10(\\.\\d{1,3}){3})|(192\\.168(\\.\\d{1,3}){2})"
+                    + "|(172\\.(1[6-9]|2\\d|3[01])(\\.\\d{1,3}){2})");
+
     private static volatile HttpTransport transportForTesting;
     private static volatile Config configOverrideForTesting;
     private static volatile SecretKey secretKeyOverrideForTesting;
@@ -573,15 +580,37 @@ public final class RamblerWritingToolsByokClient {
         }
     }
 
+    /** A plain-http server on this phone or the home network, which needs no API key. */
     static boolean isLocalEndpoint(String baseUrl) {
-        if (baseUrl == null) {
-            return false;
+        URL url = parseUrl(baseUrl);
+        return url != null
+                && "http".equals(url.getProtocol())
+                && (isLoopbackHost(url.getHost()) || isHomeNetworkHost(url.getHost()));
+    }
+
+    /** True for another device at home. Android 17 lets apps reach those only with a permission. */
+    static boolean isHomeNetworkEndpoint(String baseUrl) {
+        URL url = parseUrl(baseUrl);
+        return url != null && isHomeNetworkHost(url.getHost());
+    }
+
+    private static URL parseUrl(String value) {
+        try {
+            return value == null ? null : new URL(value.trim());
+        } catch (MalformedURLException err) {
+            return null;
         }
-        String lower = baseUrl.toLowerCase(Locale.US);
-        return lower.startsWith("http://127.0.0.1")
-                || lower.startsWith("http://localhost")
-                || lower.startsWith("http://10.")
-                || lower.startsWith("http://192.168.");
+    }
+
+    private static boolean isLoopbackHost(String host) {
+        return host.equalsIgnoreCase("localhost")
+                || host.equals("[::1]")
+                || LOOPBACK_IPV4.matcher(host).matches();
+    }
+
+    private static boolean isHomeNetworkHost(String host) {
+        return host.toLowerCase(Locale.US).endsWith(".local")
+                || PRIVATE_IPV4.matcher(host).matches();
     }
 
     public static Config readConfig(Context context) {
@@ -866,6 +895,12 @@ public final class RamblerWritingToolsByokClient {
     }
 
     private static CallResult invokeApi(Config config, String systemPrompt, String userMessage) {
+        URL server = parseUrl(config.baseUrl);
+        if (server != null && "http".equals(server.getProtocol())
+                && !isLocalEndpoint(config.baseUrl)) {
+            // Anyone on the way could read the key and the text.
+            return CallResult.fail("Use https:// for servers outside your home network", 0, 0L);
+        }
         long startNs = System.nanoTime();
         try {
             String url;

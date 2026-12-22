@@ -37,18 +37,70 @@ class RamblerEnhancementsPatchTest {
             val targets = gboardCompat.targets
             assertEquals(2, targets.size)
             assertTrue(
-                "Patch ${patch.name} should declare stable verified target $VERIFIED_GBOARD_18_8_3_VERSION",
-                targets.any { it.version == VERIFIED_GBOARD_18_8_3_VERSION && !it.isExperimental },
-            )
-            assertTrue(
                 "Patch ${patch.name} should declare stable verified target $VERIFIED_GBOARD_VERSION",
                 targets.any { it.version == VERIFIED_GBOARD_VERSION && !it.isExperimental },
+            )
+            assertTrue(
+                "Patch ${patch.name} should declare stable verified target $LEGACY_GBOARD_VERSION",
+                targets.any { it.version == LEGACY_GBOARD_VERSION && !it.isExperimental },
             )
             assertTrue(
                 "Patch ${patch.name} should have a concise non-blank description",
                 patch.description.orEmpty().isNotBlank() && patch.description.orEmpty().length <= 280,
             )
         }
+    }
+
+    @Test
+    fun recommendedGboardVersionIs1883() {
+        val targets = COMPATIBILITY_GBOARD.targets
+        assertEquals("18.8.3.1022711984-release-arm64-v8a", targets.first().version)
+    }
+
+    @Test
+    fun missingBindingsFallBackToTheNamesOfThePatchedVersion() {
+        fun prefsClass(legacy: Boolean): String {
+            val configClass = app.morphe.patcher.util.proxy.mutableTypes.MutableClass(
+                com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+                    DYNAMIC_CONFIG_TYPE,
+                    com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                    "Ljava/lang/Object;",
+                    emptyList(),
+                    null,
+                    emptySet(),
+                    emptyList(),
+                    emptyList(),
+                ),
+            )
+            rewriteDynamicConfigClinitOnClass(configClass, RamblerPatchRunState(), legacyGboard = legacy)
+            val references = configClass.methods.single { it.name == "<clinit>" }.implementation!!.instructions
+                .filterIsInstance<com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction>()
+                .map { it.reference }
+            val field = references.indexOfFirst {
+                (it as? com.android.tools.smali.dexlib2.iface.reference.FieldReference)?.name == "PREFS_CLASS"
+            }
+            return (references[field - 1] as com.android.tools.smali.dexlib2.iface.reference.StringReference).string
+        }
+        assertEquals("qzm", prefsClass(legacy = false))
+        assertEquals("qvt", prefsClass(legacy = true))
+    }
+
+    @Test
+    fun ownAiServerIsReachable() {
+        val manifest = parseXml(
+            """
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.google.android.inputmethod.latin">
+                <application android:usesCleartextTraffic="false" />
+            </manifest>
+            """.trimIndent(),
+        )
+        repeat(2) { allowOwnAiServer(manifest) }
+        val root = manifest.documentElement
+        assertEquals("true", root.childElements("application").single().androidAttr("usesCleartextTraffic"))
+        assertEquals(
+            listOf("android.permission.ACCESS_LOCAL_NETWORK"),
+            root.childElements("uses-permission").map { it.androidAttr("name") },
+        )
     }
 
     @Test

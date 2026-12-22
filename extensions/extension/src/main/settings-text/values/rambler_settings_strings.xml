@@ -223,7 +223,7 @@
     <string name="rambler_wt_byok_test_btn">Test connection</string>
     <string name="rambler_wt_byok_testing">Testing %1$s (%2$s)…</string>
     <string name="rambler_wt_byok_connected">✓ Connected in %1$dms (%2$s)</string>
-    <string name="rambler_wt_byok_key_local">No key (local)</string>
+    <string name="rambler_wt_byok_key_local">not needed (local)</string>
     <string name="rambler_wt_byok_key_not_set">Not set</string>
     <string name="rambler_wt_byok_toast_enabled">AI service on (%1$s · %2$s)</string>
     <string name="rambler_wt_byok_toast_paused">AI service paused (%1$s settings saved).</string>

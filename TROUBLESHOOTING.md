@@ -18,7 +18,7 @@ If you want to test pre-release fixes from the `dev` branch, turn on **Use pre-r
 ### Do I need GboardWu too? Which Gboard versions work?
 No, not in versions after `v3.1.0-dev.2`. This pack works on its own on **Gboard `18.8.3`** and installs as **Gboard Rambler**, with Rambler already on. (`v3.1.0-dev.2` and older need GboardWu.)
 
-You can still use both packs together, on **Gboard `18.8.3`** (GboardWu `v5.0.0+`) or **`18.5.4`** (GboardWu `v4.5.0+`). Don't turn on Rambler patches from another pack at the same time.
+You can still use both packs together, on **Gboard `18.8.3`** (GboardWu `v5.0.0+`, recommended) or the older **`18.5.4`** (GboardWu `v4.5.0+`). Don't turn on Rambler patches from another pack at the same time.
 
 ### I added GboardWu and this pack, but only one of them is used
 Morphe Manager's normal mode uses one source at a time. Turn on **Expert mode** in its settings, then patch again with both sources turned on.
@@ -59,6 +59,12 @@ Google's built-in Gboard Server model has a tight output limit (~256 tokens) and
 - Open **Rambler Enhancements -> AI -> AI service**, choose a service, paste your key and turn on **Use my AI service for AI Rewrite**.
 - **Groq (free tier, selected by default)** is usually the fastest (~250 to 600 ms). Gemini (free tier), OpenRouter (free tier) and OpenAI are also built in, with a link to get a key for each. For Ollama or another server, tap **Advanced (custom server or model)**.
 - Tap **Test connection** to check your key before saving.
+
+### My own server (Ollama, LM Studio, llama-server) can't be reached
+- Use a version after `v3.1.0-dev.2`. Older versions could not reach servers that use `http://`.
+- `http://` works for your own phone (`127.0.0.1`, `localhost`) and your home network (such as `192.168.x.x` or a `.local` name). Any other server needs `https://`, so nobody on the way can read your key or text.
+- On Android 17, tap **Allow** when Android asks about devices on your network. If you tapped **Don't allow**, turn on **Nearby devices** for the keyboard in Android's app settings.
+- The server must listen on your network, not only on itself. For Ollama, start it with `OLLAMA_HOST=0.0.0.0`.
 
 ### My AI service shows an error. What does it mean?
 | Message | What to do |

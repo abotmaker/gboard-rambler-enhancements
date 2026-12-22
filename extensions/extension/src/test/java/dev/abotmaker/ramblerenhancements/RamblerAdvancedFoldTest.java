@@ -87,7 +87,7 @@ public class RamblerAdvancedFoldTest {
 
     private View openServiceWindow() {
         RamblerWritingToolsDialogs.showByokConfigDialog(
-                Robolectric.buildActivity(android.app.Activity.class).setup().get(), () -> { });
+                Robolectric.buildActivity(RamblerEnhancementsActivity.class).setup().get(), () -> { });
         AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
         return Shadows.shadowOf(dialog).getView();
     }

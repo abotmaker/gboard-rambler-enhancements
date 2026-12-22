@@ -166,7 +166,7 @@ val ramblerAppNameAndIdPatch = bytecodePatch(
         if (ramblerBasePack(this) != RamblerBasePack.STANDALONE) return@finalize
         val check = findSignatureCheck(this) ?: throw PatchException(
             "Gboard would not start: this Gboard version checks its signature in a way these " +
-                "patches don't know yet. Use Gboard $VERIFIED_GBOARD_18_8_3_VERSION, or add " +
+                "patches don't know yet. Use Gboard $VERIFIED_GBOARD_VERSION, or add " +
                 "GboardWu as a second source.",
         )
         val target = mutableClassDefBy(check.definingClass).methods.single {

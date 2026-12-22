@@ -161,12 +161,13 @@ final class RamblerWritingToolsDialogs {
         dialog.show();
     }
 
-    static void showByokConfigDialog(Activity activity, Runnable onSaved) {
+    static void showByokConfigDialog(RamblerEnhancementsActivity activity, Runnable onSaved) {
         showByokConfigDialog(activity, onSaved, true);
     }
 
     /** {@code showEnableSwitch} is false where the page behind already has that same switch. */
-    static void showByokConfigDialog(Activity activity, Runnable onSaved, boolean showEnableSwitch) {
+    static void showByokConfigDialog(
+            RamblerEnhancementsActivity activity, Runnable onSaved, boolean showEnableSwitch) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         int dp = RamblerUiKit.dp(activity, 1);
         RamblerWritingToolsByokClient.Config current =
@@ -628,7 +629,7 @@ final class RamblerWritingToolsDialogs {
                 });
             }, "rambler-byok-test");
             t.setDaemon(true);
-            t.start();
+            activity.askHomeNetworkPermission(probe.baseUrl, t::start);
         });
         LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -709,6 +710,7 @@ final class RamblerWritingToolsDialogs {
                     if (onSaved != null) {
                         onSaved.run();
                     }
+                    activity.askHomeNetworkPermission(updated.baseUrl, () -> { });
                 }));
         dialog.show();
     }

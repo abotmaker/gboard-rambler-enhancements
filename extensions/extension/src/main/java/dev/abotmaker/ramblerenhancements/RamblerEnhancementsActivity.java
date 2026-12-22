@@ -13,6 +13,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -68,6 +69,9 @@ public final class RamblerEnhancementsActivity extends Activity {
     private static final int REQ_CONTACTS_PERMISSION = 4103;
     private static final int REQ_EXPORT_BACKUP = 4104;
     private static final int REQ_IMPORT_BACKUP = 4105;
+    private static final int REQ_HOME_NETWORK_PERMISSION = 4106;
+    private static final String HOME_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK";
+    private static final int ANDROID_17 = 37;
     private static final int PREVIEW_WORD_LIMIT = 8;
     private static final long HIGHLIGHT_DURATION_MS = 1450L;
     private static final long UNDO_BANNER_TIMEOUT_MS = 6000L;
@@ -206,6 +210,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     private TextView topBarTitleView;
     private HexDotScopeSimulation.Stage previewStage = HexDotScopeSimulation.Stage.RECORDING;
     private String pendingExportPayload;
+    private Runnable afterHomeNetworkPermission;
     private String activeSection;
     private String pendingHighlightKey;
     /** Advanced blocks the user opened or closed themselves, by block id. */
@@ -394,7 +399,23 @@ public final class RamblerEnhancementsActivity extends Activity {
                 showToast(RamblerText.get(this, R.string.rambler_dict_toast_contacts_no_perm));
                 refreshUiPreservingScroll();
             }
+        } else if (requestCode == REQ_HOME_NETWORK_PERMISSION && afterHomeNetworkPermission != null) {
+            Runnable next = afterHomeNetworkPermission;
+            afterHomeNetworkPermission = null;
+            next.run();
         }
+    }
+
+    /** Runs {@code next} once Android has asked for access to an AI server on the home network. */
+    void askHomeNetworkPermission(String serverUrl, Runnable next) {
+        if (Build.VERSION.SDK_INT < ANDROID_17
+                || !RamblerWritingToolsByokClient.isHomeNetworkEndpoint(serverUrl)
+                || checkSelfPermission(HOME_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            next.run();
+            return;
+        }
+        afterHomeNetworkPermission = next;
+        requestPermissions(new String[]{HOME_NETWORK_PERMISSION}, REQ_HOME_NETWORK_PERMISSION);
     }
 
     static String normalizeSection(String section) {

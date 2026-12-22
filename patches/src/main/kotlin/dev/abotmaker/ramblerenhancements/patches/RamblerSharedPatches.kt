@@ -27,26 +27,27 @@ import org.w3c.dom.Element
 import java.util.WeakHashMap
 
 internal const val GBOARD_PACKAGE = "com.google.android.inputmethod.latin"
-internal const val VERIFIED_GBOARD_18_8_3_VERSION = "18.8.3.1022711984-release-arm64-v8a"
-internal const val VERIFIED_GBOARD_VERSION = "18.5.4.993608717-release-arm64-v8a"
+internal const val VERIFIED_GBOARD_VERSION = "18.8.3.1022711984-release-arm64-v8a"
+internal const val LEGACY_GBOARD_VERSION = "18.5.4.993608717-release-arm64-v8a"
 internal val COMPATIBILITY_GBOARD = Compatibility(
     name = "Gboard",
     packageName = GBOARD_PACKAGE,
     appIconColor = 0x1A73E8,
     targets = listOf(
         AppTarget(
-            version = VERIFIED_GBOARD_18_8_3_VERSION,
-            isExperimental = false,
-            description = "Tested on its own and together with GboardWu 5.0+.",
-        ),
-        AppTarget(
             version = VERIFIED_GBOARD_VERSION,
             isExperimental = false,
-            description = "Tested together with GboardWu 4.7.x.",
+            description = "Recommended. Works on its own or together with GboardWu 5.0+.",
+        ),
+        AppTarget(
+            version = LEGACY_GBOARD_VERSION,
+            isExperimental = false,
+            description = "Older version, only together with GboardWu 4.7.x.",
         ),
     ),
 )
 internal const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+internal const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 internal const val OPEN_SETTINGS_ACTION = "dev.abotmaker.ramblerenhancements.OPEN_SETTINGS"
 internal const val SETTINGS_ACTIVITY_CLASS =
     "dev.abotmaker.ramblerenhancements.RamblerEnhancementsActivity"
@@ -1073,12 +1074,17 @@ internal fun installSpacebarTriggerHooks(
 
 private fun BytecodePatchContext.rewriteDynamicConfigClinit(state: RamblerPatchRunState) {
     val configClass = mutableClassDefBy(DYNAMIC_CONFIG_TYPE)
-    rewriteDynamicConfigClinitOnClass(configClass, state)
+    rewriteDynamicConfigClinitOnClass(
+        configClass,
+        state,
+        legacyGboard = packageMetadata.versionName == LEGACY_GBOARD_VERSION,
+    )
 }
 
 internal fun rewriteDynamicConfigClinitOnClass(
     configClass: MutableClass,
     state: RamblerPatchRunState,
+    legacyGboard: Boolean = false,
 ) {
     // D8 folds static constant initializers into DEX static_values and may emit a 0-register
     // <clinit> (or omit <clinit> entirely). Replacing it with a fresh MutableMethodImplementation
@@ -1107,6 +1113,9 @@ internal fun rewriteDynamicConfigClinitOnClass(
         sb.appendLine("const-string v0, \"$escaped\"")
         sb.appendLine("sput-object v0, $DYNAMIC_CONFIG_TYPE->$fieldName:Ljava/lang/String;")
     }
+
+    // Only used when a binding was not found in this APK: 18.8.3 names, or 18.5.4 names on 18.5.4.
+    fun default(current: String, legacy: String) = if (legacyGboard) legacy else current
 
     // Selected feature gates
     putBool("FEATURE_WAVEFORM", RamblerFeature.WAVEFORM in state.selectedFeatures)
@@ -1139,17 +1148,17 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("DEFAULTED_BINDINGS", unresolved)
     putStr("BASE_PACK", state.basePack.wireName)
 
-    // Flag bindings (resolved or 18.5.4 defaults)
+    // Flag bindings
     val flags = state.flagTargets
     putStr("FLAG_NAME_FIELD", flags?.flagNameField ?: "a")
     putStr("FLAG_RECOMPUTE_METHOD", flags?.recomputeMethod?.name ?: "x")
-    putStr("FLAG_NOTIFY_METHOD", flags?.notifyMethod ?: "t")
-    putStr("FLAG_MANAGER_CLASS", flags?.flagManagerClass?.ifEmpty { null } ?: "okf")
+    putStr("FLAG_NOTIFY_METHOD", flags?.notifyMethod ?: default("u", "t"))
+    putStr("FLAG_MANAGER_CLASS", flags?.flagManagerClass?.ifEmpty { null } ?: default("omk", "okf"))
     putStr("FLAG_EDITOR_FACTORY_METHOD", flags?.flagEditorFactoryMethod?.ifEmpty { null } ?: "g")
-    putStr("FLAG_LAYER_ENUM_CLASS", flags?.flagLayerEnumClass?.ifEmpty { null } ?: "olk")
+    putStr("FLAG_LAYER_ENUM_CLASS", flags?.flagLayerEnumClass?.ifEmpty { null } ?: default("onp", "olk"))
     putStr("FLAG_EDITOR_SET_BOOL_METHOD", flags?.flagEditorSetBoolMethod?.ifEmpty { null } ?: "e")
 
-    // Waveform bindings (resolved or 18.5.4 defaults)
+    // Waveform bindings
     val wf = state.waveformTargets
     putStr("DRAWABLE_SHADER_FIELD", wf?.drawableShaderField ?: "e")
     putStr("DRAWABLE_CORNER_RADIUS_FIELD", wf?.drawableCornerRadiusField ?: "h")
@@ -1158,48 +1167,48 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("SHADER_EXIT_FADE_FIELD", wf?.shaderExitFadeField ?: "j")
     putStr("SHADER_GLOBAL_ALPHA_FIELD", wf?.shaderGlobalAlphaField ?: "o")
 
-    // MUSE_STATS / Protobuf bindings (resolved or 18.5.4 defaults)
+    // MUSE_STATS / Protobuf bindings
     val ms = state.museStatsTargets
     putStr("MODULE_LOAD_METHOD", ms?.moduleLoadMethod ?: "b")
-    putStr("UFC_INTERFACE_CLASS", ms?.ufcInterfaceClass ?: "see")
-    putStr("UFC_FEATURE_ENUM_CLASS", ms?.ufcFeatureEnumClass ?: "sdo")
+    putStr("UFC_INTERFACE_CLASS", ms?.ufcInterfaceClass ?: default("sjz", "see"))
+    putStr("UFC_FEATURE_ENUM_CLASS", ms?.ufcFeatureEnumClass ?: default("sji", "sdo"))
     putStr("UFC_ENUM_FROM_ID_METHOD", ms?.ufcEnumFromIdMethod ?: "a")
-    putStr("UFC_READ_METHOD", ms?.ufcReadMethod ?: "c")
+    putStr("UFC_READ_METHOD", ms?.ufcReadMethod ?: default("d", "c"))
     putStr("UFC_UPDATE_METHOD", ms?.ufcUpdateMethod ?: "n")
-    putStr("FUNCTION_INTERFACE_CLASS", ms?.functionInterfaceClass ?: "wgh")
-    putStr("MUSE_STATS_CLASS", ms?.museStatsClass ?: "scf")
+    putStr("FUNCTION_INTERFACE_CLASS", ms?.functionInterfaceClass ?: default("wqz", "wgh"))
+    putStr("MUSE_STATS_CLASS", ms?.museStatsClass ?: default("sic", "scf"))
     putStr("MUSE_STATS_DEFAULT_FIELD", ms?.museStatsDefaultField ?: "a")
-    putStr("MUSE_STATS_WORDS_FIELD", ms?.museStatsWordsField ?: "b")
-    putStr("MUSE_STATS_EXTRA_DELETE_FIELDS", ms?.museStatsExtraDeleteFields ?: "")
-    putStr("MUSE_WORD_CLASS", ms?.museWordClass ?: "sce")
+    putStr("MUSE_STATS_WORDS_FIELD", ms?.museStatsWordsField ?: default("d", "b"))
+    putStr("MUSE_STATS_EXTRA_DELETE_FIELDS", ms?.museStatsExtraDeleteFields ?: default("b,e,j", ""))
+    putStr("MUSE_WORD_CLASS", ms?.museWordClass ?: default("sib", "sce"))
     putStr("MUSE_WORD_DEFAULT_FIELD", ms?.museWordDefaultField ?: "a")
-    putStr("MUSE_WORD_TEXT_FIELD", ms?.museWordTextField ?: "b")
-    putStr("PROTO_BASE_CLASS", ms?.protoBaseClass ?: "aaln")
-    putStr("PROTO_BUILDER_CLASS", ms?.protoBuilderClass ?: "aali")
-    putStr("PROTO_LIST_CLASS", ms?.protoListClass ?: "aamd")
-    putStr("PROTO_PARSE_METHOD", ms?.protoParseMethod ?: "t")
-    putStr("PROTO_TO_BUILDER_METHOD", ms?.protoToBuilderMethod ?: "o")
+    putStr("MUSE_WORD_TEXT_FIELD", ms?.museWordTextField ?: default("c", "b"))
+    putStr("PROTO_BASE_CLASS", ms?.protoBaseClass ?: default("aaxe", "aaln"))
+    putStr("PROTO_BUILDER_CLASS", ms?.protoBuilderClass ?: default("aawz", "aali"))
+    putStr("PROTO_LIST_CLASS", ms?.protoListClass ?: default("aaxu", "aamd"))
+    putStr("PROTO_PARSE_METHOD", ms?.protoParseMethod ?: default("u", "t"))
+    putStr("PROTO_TO_BUILDER_METHOD", ms?.protoToBuilderMethod ?: default("q", "o"))
     putStr("PROTO_MUTABLE_COPY_METHOD", ms?.protoMutableCopyMethod ?: "E")
-    putStr("BUILDER_COPY_ON_WRITE_METHOD", ms?.builderCopyOnWriteMethod ?: "t")
-    putStr("BUILDER_BUILD_METHOD", ms?.builderBuildMethod ?: "o")
+    putStr("BUILDER_COPY_ON_WRITE_METHOD", ms?.builderCopyOnWriteMethod ?: default("O", "t"))
+    putStr("BUILDER_BUILD_METHOD", ms?.builderBuildMethod ?: default("J", "o"))
     putStr("BUILDER_INSTANCE_FIELD", ms?.builderInstanceField ?: "b")
     putStr("LIST_IS_MODIFIABLE_METHOD", ms?.listIsModifiableMethod ?: "c")
 
-    // Preferences bindings (resolved or 18.5.4 defaults)
+    // Preferences bindings
     val prefs = state.prefsTargets
-    putStr("PREFS_CLASS", prefs?.prefsClass ?: "qvt")
+    putStr("PREFS_CLASS", prefs?.prefsClass ?: default("qzm", "qvt"))
     putStr("PREFS_GET_INSTANCE_METHOD", prefs?.getInstanceMethod ?: "I")
     putStr("PREFS_READ_STRING_METHOD", prefs?.readStringMethod ?: "d")
     putStr("PREFS_WRITE_STRING_METHOD", prefs?.writeStringMethod ?: "i")
 
-    // AndroidX Preference launch & visibility bindings (resolved or 18.5.4 defaults)
+    // AndroidX Preference launch & visibility bindings
     val prefLaunch = state.prefLaunchTargets
     putStr("PREF_CONTEXT_FIELD", prefLaunch?.contextField ?: "j")
     putStr("PREF_INTENT_FIELD", prefLaunch?.intentField ?: "s")
     putStr("PREF_KEY_FIELD", prefLaunch?.keyField ?: "r")
     putStr("PREF_SET_VISIBLE_METHOD", prefLaunch?.setVisibleMethod ?: "W")
 
-    // AgenticDictationExtension fields for per-app custom instructions (resolved or 18.5.4 defaults)
+    // AgenticDictationExtension fields for per-app custom instructions
     val bundle = state.sessionBundleTargets
     putStr(
         "AGENTIC_CONTEXT_FIELD",
@@ -1207,49 +1216,49 @@ internal fun rewriteDynamicConfigClinitOnClass(
     )
     putStr("AGENTIC_EDITOR_INFO_FIELD", bundle?.editorInfoField ?: "h")
 
-    // InputConnection wrapper interface methods (resolved or 18.5.4 defaults)
+    // InputConnection wrapper interface methods
     val pipeline = state.commitPipelineTargets
-    putStr("PCN_GET_EDITOR_INFO_METHOD", pipeline?.pcnGetEditorInfoMethod ?: "k")
+    putStr("PCN_GET_EDITOR_INFO_METHOD", pipeline?.pcnGetEditorInfoMethod ?: default("l", "k"))
     putStr("PCN_PERFORM_ACTION_METHOD", pipeline?.pcnPerformActionMethod ?: "y")
     putStr("PCN_BEGIN_BATCH_EDIT_METHOD", pipeline?.pcnBeginBatchEditMethod ?: "n")
     putStr("PCN_END_BATCH_EDIT_METHOD", pipeline?.pcnEndBatchEditMethod ?: "u")
     putStr("PCN_DELETE_SURROUNDING_METHOD", pipeline?.pcnDeleteSurroundingMethod ?: "t")
     putStr("PCN_COMMIT_TEXT_METHOD", pipeline?.pcnCommitTextMethod ?: "r")
     val spacing = state.appendSpacingTargets
-    putStr("PCN_SURROUNDING_TEXT_METHOD", spacing?.surroundingMethodName ?: "l")
-    putStr("PDX_BEFORE_CURSOR_METHOD", spacing?.beforeCursorMethodName ?: "n")
-    putStr("PDX_AFTER_CURSOR_METHOD", spacing?.afterCursorMethodName ?: "m")
+    putStr("PCN_SURROUNDING_TEXT_METHOD", spacing?.surroundingMethodName ?: default("m", "l"))
+    putStr("PDX_BEFORE_CURSOR_METHOD", spacing?.beforeCursorMethodName ?: default("o", "n"))
+    putStr("PDX_AFTER_CURSOR_METHOD", spacing?.afterCursorMethodName ?: default("n", "m"))
 
-    // Gboard Toolbar Access Point bindings (resolved or 18.5.4 defaults)
+    // Gboard Toolbar Access Point bindings
     val ap = state.accessPointTargets
-    putStr("AP_CONTROLLER_CLASS", ap?.controllerClass ?: "mwv")
+    putStr("AP_CONTROLLER_CLASS", ap?.controllerClass ?: default("myf", "mwv"))
     putStr("AP_CONTROLLER_ORDER_HELPER_FIELD", ap?.controllerOrderHelperField ?: "g")
     putStr("AP_CONTROLLER_REGISTER_METHOD", ap?.controllerRegisterMethod ?: "g")
-    putStr("AP_ORDER_HELPER_CLASS", ap?.orderHelperClass ?: "mwg")
-    putStr("AP_ORDER_HELPER_CATALOG_FIELD", ap?.orderHelperCatalogField ?: "c")
-    putStr("AP_IMMUTABLE_SET_CLASS", ap?.immutableSetClass ?: "wpa")
+    putStr("AP_ORDER_HELPER_CLASS", ap?.orderHelperClass ?: default("mxq", "mwg"))
+    putStr("AP_ORDER_HELPER_CATALOG_FIELD", ap?.orderHelperCatalogField ?: default("b", "c"))
+    putStr("AP_IMMUTABLE_SET_CLASS", ap?.immutableSetClass ?: default("xaf", "wpa"))
     putStr("AP_IMMUTABLE_SET_COPY_METHOD", ap?.immutableSetCopyMethod ?: "n")
-    putStr("AP_DESCRIPTOR_CLASS", ap?.descriptorClass ?: "mtr")
+    putStr("AP_DESCRIPTOR_CLASS", ap?.descriptorClass ?: default("mvd", "mtr"))
     putStr("AP_DESCRIPTOR_BUILDER_FACTORY_METHOD", ap?.descriptorBuilderFactoryMethod ?: "c")
-    putStr("AP_BUILDER_BASE_CLASS", ap?.builderBaseClass ?: "mtm")
-    putStr("AP_BUILDER_CONCRETE_CLASS", ap?.builderConcreteClass ?: "mtm")
+    putStr("AP_BUILDER_BASE_CLASS", ap?.builderBaseClass ?: default("muy", "mtm"))
+    putStr("AP_BUILDER_CONCRETE_CLASS", ap?.builderConcreteClass ?: default("muy", "mtm"))
     putStr("AP_BUILDER_TOKEN_METHOD", ap?.builderTokenMethod ?: "l")
     putStr("AP_BUILDER_RUNNABLE_METHOD", ap?.builderRunnableMethod ?: "q")
     putStr("AP_BUILDER_BUILD_METHOD", ap?.builderBuildMethod ?: "a")
     putStr("AP_BUILDER_ICON_FIELD", ap?.builderIconField ?: "c")
     putStr("AP_BUILDER_LABEL_FIELD", ap?.builderLabelField ?: "d")
 
-    // Spacebar long-press -> Rambler trigger bindings (resolved or 18.5.4 defaults)
+    // Spacebar long-press -> Rambler trigger bindings
     val sp = state.spacebarTriggerTargets
     putStr("SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD", sp?.eventGetKeyDataMethod ?: "g")
     putStr("SPACEBAR_LP_EVENT_ACTION_FIELD", sp?.eventActionField ?: "a")
     putStr("SPACEBAR_LP_KEYDATA_CODE_FIELD", sp?.keyDataCodeField ?: "c")
     putStr("SPACEBAR_LP_KEYDATA_DATA_FIELD", sp?.keyDataDataField ?: "e")
-    putStr("SPACEBAR_LP_EXT_GET_CONTEXT_METHOD", sp?.extGetContextMethod ?: "ac")
-    putStr("SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD", sp?.agenticIsActiveMethod ?: "ag")
+    putStr("SPACEBAR_LP_EXT_GET_CONTEXT_METHOD", sp?.extGetContextMethod ?: default("af", "ac"))
+    putStr("SPACEBAR_LP_AGENTIC_IS_ACTIVE_METHOD", sp?.agenticIsActiveMethod ?: default("ai", "ag"))
     putStr("SPACEBAR_LP_AGENTIC_TRIGGER_METHOD", sp?.agenticTriggerMethod ?: "C")
     putStr("SPACEBAR_LP_AGENTIC_ABORT_METHOD", sp?.agenticAbortMethod ?: "")
-    putStr("SPACEBAR_LP_AGENTIC_CLASS", sp?.agenticClassName ?: "fhv")
+    putStr("SPACEBAR_LP_AGENTIC_CLASS", sp?.agenticClassName ?: default("fiu", "fhv"))
     putStr("SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD", sp?.agenticUiManagerField ?: "c")
     putStr("SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD", sp?.uiManagerGetStateMethod ?: "h")
 
@@ -1264,7 +1273,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("IME_INPUT_CONNECTION_PROVIDER_CLASS", ime?.inputConnectionProviderClass ?: "")
     putStr("IME_SET_INPUT_CONNECTION_PROVIDER_METHOD", ime?.setInputConnectionProviderMethod ?: "")
 
-    // StyledLayoutInflater CSS color lookup methods (resolved or 18.5.4 / 18.8.3 defaults)
+    // StyledLayoutInflater CSS color lookup methods
     val wt = state.collapsedWidgetThemeTargets
     putStr("STYLED_INFLATER_BG_COLOR_METHOD", wt?.styledInflaterBgColorMethod ?: "a")
     putStr("STYLED_INFLATER_FG_COLOR_METHOD", wt?.styledInflaterFgColorMethod ?: "d")
@@ -1431,6 +1440,11 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
                 RamblerFeature.PRODUCTIVITY_TOOLS in selected
             ) {
                 ensureLauncherQueries(manifestDoc)
+            }
+            if (RamblerFeature.WRITING_TOOLS in selected ||
+                RamblerFeature.PRODUCTIVITY_TOOLS in selected
+            ) {
+                allowOwnAiServer(manifestDoc)
             }
         }
 
@@ -1781,6 +1795,26 @@ internal fun registerSettingsActivity(manifestDoc: Document) {
             manifestDoc.createElement("category").apply {
                 setAndroidAttr("name", "android.intent.category.DEFAULT")
             },
+        )
+    }
+}
+
+/**
+ * Lets the AI service be a server on the phone or the home network, such as Ollama. Those speak
+ * plain http, which Gboard forbids for the whole app, and Android 17 also asks for a permission.
+ * RamblerWritingToolsByokClient itself refuses plain http to any other address.
+ */
+internal fun allowOwnAiServer(manifestDoc: Document) {
+    val manifest = manifestDoc.documentElement
+    val application = manifest.childElements("application").firstOrNull()
+        ?: throw PatchException("AndroidManifest.xml is missing <application>")
+    application.setAndroidAttr("usesCleartextTraffic", "true")
+    if (manifest.childElements("uses-permission").none { it.androidAttr("name") == LOCAL_NETWORK_PERMISSION }) {
+        manifest.insertBefore(
+            manifestDoc.createElement("uses-permission").apply {
+                setAndroidAttr("name", LOCAL_NETWORK_PERMISSION)
+            },
+            application,
         )
     }
 }

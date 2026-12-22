@@ -31,7 +31,7 @@
 
 | Patch | What it adds |
 |---|---|
-| **AI Write & Saved Prompts** | **Describe your edit:** fixed on Gboard 18.8.3, including edits that were cut off<br>**Saved prompts:** tap `☆` to save an edit, then reuse it with one tap in AI Rewrite. You can also hide built-in styles<br>**AI service:** optionally use your own key from **Groq (free, default)**, **Gemini (free)**, **OpenRouter (free)** or **OpenAI**, or your own server such as Ollama<br>**When a service fails:** clear error messages, an optional spare service, and Gboard's own AI as the last backup<br>**Privacy:** keys are encrypted on your phone and never included in backups |
+| **AI Write & Saved Prompts** | **Describe your edit:** fixed on Gboard 18.8.3, including edits that were cut off<br>**Saved prompts:** tap `☆` to save an edit, then reuse it with one tap in AI Rewrite. You can also hide built-in styles<br>**AI service:** optionally use your own key from **Groq (free, default)**, **Gemini (free)**, **OpenRouter (free)** or **OpenAI**, or your own server on your phone or home network, such as Ollama<br>**When a service fails:** clear error messages, an optional spare service, and Gboard's own AI as the last backup<br>**Privacy:** keys are encrypted on your phone and never included in backups |
 | **Waveform Animation** | **Listening:** Hex Dot Scope or Android Wave<br>**Processing:** Flow, Pulse or Sweep, plus a finishing sweep when text is inserted<br>**Looks:** 5 ready-made looks, custom colors, glow tuning and a live preview |
 | **Productivity Tools** | **Start your way:** hold the space bar *(Both / Hold / Toggle)*, slide left to cancel or up to lock, or use the toolbar button<br>**While speaking:** minimize the keyboard, pause and resume *(experimental)*, longer dictations, and keep going when the screen rotates<br>**Translate & AI actions:** translate what you say, run custom prompts, or tap **Quick actions** to polish, shorten or translate, with **Original** to go back *(needs an AI service)*<br>**Voice actions:** send or search by voice, shortcuts that expand into longer text, find & replace, smart search bars, and auto-learn from your fixes *(Beta)*<br>**Feedback:** optional vibration and 5 sound styles with volume and headphones-only choices<br>**Your data:** private stats and history, plus backup and restore |
 | **Custom Instructions** | **Writing style by app:** one style for all apps, and different ones for each app or keyboard language, with examples to start from |
@@ -64,7 +64,7 @@ That's all. It installs next to Google's Gboard, and Rambler is already on.
 
 Please don't also turn on Rambler patches from another pack.
 
-**Compatibility:** On its own: tested on Gboard **`18.8.3.1022711984-release-arm64-v8a`**. With GboardWu: Gboard `18.8.3` (GboardWu `v5.0.0+`) and **`18.5.4.993608717-release-arm64-v8a`** (GboardWu `v4.5.0+-4.7.x`). Newer versions may work too. **Android 13+** required for Hex waveforms.
+**Compatibility:** Use Gboard **`18.8.3.1022711984-release-arm64-v8a`**. Every feature is made for it, on its own or with GboardWu `v5.0.0+`. The older `18.5.4.993608717-release-arm64-v8a` is only supported together with GboardWu `v4.5.0+-4.7.x`. Newer versions may work too. **Android 13+** required for Hex waveforms.
 
 ## FAQ & Troubleshooting
 

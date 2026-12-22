@@ -231,7 +231,7 @@
     <string name="rambler_wt_byok_test_btn">Проверить подключение</string>
     <string name="rambler_wt_byok_testing">Проверка %1$s (%2$s)…</string>
     <string name="rambler_wt_byok_connected">✓ Подключено за %1$d мс (%2$s)</string>
-    <string name="rambler_wt_byok_key_local">Без ключа (локально)</string>
+    <string name="rambler_wt_byok_key_local">не нужен (локально)</string>
     <string name="rambler_wt_byok_key_not_set">Не задан</string>
     <string name="rambler_wt_byok_toast_enabled">Сервис ИИ включён (%1$s · %2$s)</string>
     <string name="rambler_wt_byok_toast_paused">Сервис ИИ приостановлен (настройки %1$s сохранены).</string>
