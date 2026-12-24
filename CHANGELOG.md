@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.0.1-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0...v4.0.1-dev.1) (2026-12-24)
+
+**This is a test version.** The fix below has been tested on an emulator with GboardSamsung, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Your saved prompts in AI Rewrite:** Fix your own buttons, such as "Translate to English", only polishing the text instead of doing what you asked. This happened in the older AI Rewrite panel, which GboardSamsung uses by default
+* **Gboard - Switching between saved prompts:** In that same panel, fix a button sometimes not reacting to a tap, and earlier prompts being mixed into the next one
+
+### ✨ Improvements
+
+* **Gboard - More helpful reports:** A report from **Rambler Enhancements -> Help** now shows whether your prompt was sent, by its length only. It still never includes your text
+
 ## [4.0.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v3.0.2...v4.0.0) (2026-12-22)
 
 **Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. It now works without GboardWu, too.** If you already use both packs, update as usual: your keyboard's name and settings stay the same. It's still a good idea to save a backup first under **Data & backup**, which is called **Backup & restore** after the update.
