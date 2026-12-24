@@ -9,10 +9,13 @@
 * **Gboard - Clearer messages when your AI service fails:** Messages now name the service, such as "Couldn't reach Gemini", and tell you when Google's AI is used instead
 * **Gboard - One switch for your AI service:** It is now called **Use my AI service** and lists everything it is used for. If you turn on translation, custom prompts or quick actions while it is paused, you are asked whether to turn it on
 * **Gboard - Ready as soon as you add a key:** Adding your first AI service now also turns on **Quick actions**, and offers translation and custom prompts, which stay off until you choose them. If you had quick actions off on purpose, they stay off
+* **Gboard - Quick actions on your toolbar:** The button now goes straight onto your toolbar the first time you turn quick actions on, so you no longer have to look for it in the four-dots menu. Drag it off and it stays off. If you have arranged the toolbar yourself, nothing moves, and you get an **Add to toolbar** button instead
 * **Gboard - One tap less:** Turning on translation, custom prompts or quick actions without an AI service asks for a key as before, and now turns the feature on once you save
 
 ### 🐛 Bug Fixes
 
+* **Gboard - Messages you never saw:** Android hides short messages from a keyboard that isn't allowed to send notifications, so you couldn't tell why an edit failed. They now appear in a small bubble above the keyboard instead
+* **Gboard - Adding a key:** Fix **Save** being hidden behind the keyboard while you type your key
 * **Gboard - Restoring a backup:** Fix your API key being saved under the wrong AI service when the backup used a different one. Backups never hold keys, so you may need to add the key for that service again
 
 ## [4.0.1-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0...v4.0.1-dev.1) (2026-12-24)

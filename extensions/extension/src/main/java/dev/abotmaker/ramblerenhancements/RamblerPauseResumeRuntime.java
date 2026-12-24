@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1012,16 +1011,7 @@ final class RamblerPauseResumeRuntime {
     }
 
     private static void toast(Context context, String msg) {
-        if (context == null || msg == null || msg.isEmpty()) {
-            return;
-        }
-        Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
-        MAIN.post(() -> {
-            try {
-                Toast.makeText(app, msg, Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) {
-            }
-        });
+        RamblerKeyboardMessage.show(context, msg);
     }
 
     private static void logInfo(String msg) {

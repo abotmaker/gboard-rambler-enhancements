@@ -11,7 +11,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +26,7 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.style.BackgroundColorSpan;
+import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -68,6 +71,8 @@ import java.util.function.Supplier;
  */
 public final class RamblerEnhancementsActivity extends Activity {
     private static final String TAG = "RamblerEnhancements";
+    /** Stands in for a picture inside a text. */
+    private static final String ICON_PLACEHOLDER = "\uFFFC";
     private static final int REQ_IMPORT_WORDS = 4101;
     private static final int REQ_EXPORT_WORDS = 4102;
     private static final int REQ_CONTACTS_PERMISSION = 4103;
@@ -4089,19 +4094,33 @@ public final class RamblerEnhancementsActivity extends Activity {
                 chipsOn,
                 checked -> {
                     if (checked && !byokCfg.isReady()) {
-                        turnOnWithAiService(byokCfg, () -> {
-                            RamblerEnhancementsSettings.writePostActionChipsEnabled(this, true);
-                            RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
-                        });
+                        turnOnWithAiService(byokCfg, () -> writeQuickActions(true));
                         refreshUiPreservingScroll();
                         return;
                     }
-                    RamblerEnhancementsSettings.writePostActionChipsEnabled(this, checked);
-                    RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+                    writeQuickActions(checked);
+                    if (RamblerToolbarAccessPoint.readQuickActionsSpot(this)
+                            == RamblerToolbarAccessPoint.QuickActionsSpot.ON_TOOLBAR) {
+                        showToast(RamblerText.get(this, R.string.rambler_pd_chips_toast_on_toolbar));
+                    }
                     refreshUiPreservingScroll();
                 });
 
         if (chipsOn) {
+            if (RamblerToolbarAccessPoint.readQuickActionsSpot(this)
+                    == RamblerToolbarAccessPoint.QuickActionsSpot.IN_MENU) {
+                addGroupRow(
+                        chipsGroup,
+                        null,
+                        RamblerText.get(this, R.string.rambler_pd_chips_add_toolbar_title),
+                        RamblerText.get(this, R.string.rambler_pd_chips_add_toolbar_summary),
+                        null,
+                        true,
+                        () -> {
+                            addQuickActionsToToolbar();
+                            refreshUiPreservingScroll();
+                        });
+            }
             boolean autoMode = RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO.equals(
                     RamblerEnhancementsSettings.readPostActionChipsMode(this));
             LinearLayout chipsTimeoutCard = buildPostActionChipsTimeoutCard(pal);
@@ -5588,19 +5607,26 @@ public final class RamblerEnhancementsActivity extends Activity {
      * @param feature what the user was turning on when we asked for the key, or null
      */
     void onAiServiceAdded(RamblerWritingToolsByokClient.Config config, Runnable feature) {
+        boolean quickBefore = RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
         if (feature != null) {
             feature.run();
         }
-        boolean quickAdded = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
-                && !RamblerEnhancementsSettings.hasChosenPostActionChips(this)
-                && RamblerEnhancementsSettings.writePostActionChipsEnabled(this, true);
-        if (quickAdded) {
-            RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+                && !RamblerEnhancementsSettings.hasChosenPostActionChips(this)) {
+            writeQuickActions(true);
         }
+        boolean quickAdded = !quickBefore
+                && RamblerEnhancementsSettings.readPostActionChipsEnabled(this);
         if (feature != null || !RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            boolean onToolbar = RamblerToolbarAccessPoint.readQuickActionsSpot(this)
+                    == RamblerToolbarAccessPoint.QuickActionsSpot.ON_TOOLBAR;
             showToast(quickAdded
                     ? RamblerText.format(
-                            this, R.string.rambler_ai_toast_ready_quick, config.serviceName())
+                            this,
+                            onToolbar
+                                    ? R.string.rambler_ai_toast_ready_toolbar
+                                    : R.string.rambler_ai_toast_ready_quick,
+                            config.serviceName())
                     : RamblerText.format(
                             this,
                             R.string.rambler_wt_byok_toast_enabled,
@@ -5611,23 +5637,77 @@ public final class RamblerEnhancementsActivity extends Activity {
         showAiServiceReady(config, quickAdded);
     }
 
+    private void writeQuickActions(boolean enabled) {
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(this, enabled);
+        RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+    }
+
+    private boolean addQuickActionsToToolbar() {
+        boolean added = RamblerToolbarAccessPoint.addQuickActionsToToolbar(this);
+        showToast(RamblerText.get(this, added
+                ? R.string.rambler_pd_chips_toast_on_toolbar
+                : R.string.rambler_pd_chips_toast_add_failed));
+        return added;
+    }
+
+    /** The "ready" text with a small picture of the button, so people know what to look for. */
+    private CharSequence quickActionsOnToolbarMessage(RamblerWaveformDialogs.Palette pal) {
+        String text = RamblerText.format(
+                this, R.string.rambler_ai_ready_message_toolbar, ICON_PLACEHOLDER);
+        int at = text.indexOf(ICON_PLACEHOLDER);
+        Icon icon = RamblerToolbarAccessPoint.createQuickActionsToolbarIcon(this);
+        Drawable picture = icon == null ? null : icon.loadDrawable(this);
+        if (at < 0 || picture == null) {
+            return text.replace(ICON_PLACEHOLDER, "").trim();
+        }
+        picture.setTint(pal.accent);
+        picture.setBounds(0, 0, dp(20), dp(20));
+        SpannableString message = new SpannableString(text);
+        message.setSpan(
+                new ImageSpan(picture, ImageSpan.ALIGN_BOTTOM),
+                at,
+                at + ICON_PLACEHOLDER.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return message;
+    }
+
     private void showAiServiceReady(
             RamblerWritingToolsByokClient.Config config, boolean quickAdded) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        RamblerToolbarAccessPoint.QuickActionsSpot spot = quickAdded
+                ? RamblerToolbarAccessPoint.readQuickActionsSpot(this)
+                : RamblerToolbarAccessPoint.QuickActionsSpot.UNKNOWN;
         LinearLayout options = new LinearLayout(this);
         options.setOrientation(LinearLayout.VERTICAL);
         options.setPadding(dp(24), dp(12), dp(24), dp(4));
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(RamblerText.format(
                         this, R.string.rambler_ai_ready_title, config.serviceName()))
-                .setMessage(RamblerText.get(
-                        this,
-                        quickAdded
-                                ? R.string.rambler_ai_ready_message_quick
-                                : R.string.rambler_ai_ready_message))
+                .setMessage(spot == RamblerToolbarAccessPoint.QuickActionsSpot.ON_TOOLBAR
+                        ? quickActionsOnToolbarMessage(pal)
+                        : RamblerText.get(
+                                this,
+                                quickAdded
+                                        ? R.string.rambler_ai_ready_message_quick
+                                        : R.string.rambler_ai_ready_message))
                 .setView(options)
                 .setPositiveButton(RamblerText.get(this, R.string.rambler_common_done), null)
                 .create();
+        if (spot == RamblerToolbarAccessPoint.QuickActionsSpot.IN_MENU) {
+            // They arranged the toolbar themselves, so it only changes if they want it to.
+            TextView[] add = new TextView[1];
+            add[0] = RamblerUiKit.createPillButton(
+                    this, RamblerText.get(this, R.string.rambler_ai_ready_add_toolbar), true, pal,
+                    () -> {
+                        if (addQuickActionsToToolbar()) {
+                            add[0].setVisibility(View.GONE);
+                        }
+                    });
+            add[0].setTag("ai_ready_add_toolbar");
+            LinearLayout.LayoutParams addParams = matchWrap();
+            addParams.bottomMargin = dp(8);
+            options.addView(add[0], addParams);
+        }
         int[] labels = {
             R.string.rambler_pd_translate_enable_title, R.string.rambler_ai_ready_custom};
         String[] rows = {"voice_translate", "custom_post_prompts"};

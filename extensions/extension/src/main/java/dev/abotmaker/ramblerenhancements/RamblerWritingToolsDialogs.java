@@ -11,6 +11,7 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -661,6 +662,11 @@ final class RamblerWritingToolsDialogs {
                 .setPositiveButton(RamblerText.get(activity, R.string.rambler_common_save), null)
                 .create();
 
+        if (dialog.getWindow() != null) {
+            // Keeps Save above the keyboard while the key is being typed.
+            dialog.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     stashCurrentKey.run();

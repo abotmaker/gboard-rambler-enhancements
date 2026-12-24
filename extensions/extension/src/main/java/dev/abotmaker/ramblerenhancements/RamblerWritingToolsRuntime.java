@@ -27,7 +27,6 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -267,8 +266,7 @@ public final class RamblerWritingToolsRuntime {
                                 toastContext,
                                 R.string.rambler_byok_via_backup,
                                 config.backup.providerLabel(toastContext));
-                        MAIN_HANDLER.post(() -> Toast.makeText(
-                                toastContext, notice, Toast.LENGTH_SHORT).show());
+                        RamblerKeyboardMessage.show(toastContext, notice);
                     }
                     Object responseList = buildGboardPromptResponseList(
                             gboardLoader, result.text, null);
@@ -337,7 +335,7 @@ public final class RamblerWritingToolsRuntime {
     }
 
     private static void showToast(Context context, String message) {
-        MAIN_HANDLER.post(() -> Toast.makeText(context, message, Toast.LENGTH_LONG).show());
+        RamblerKeyboardMessage.showLong(context, message);
     }
 
     private static String extractPromptTextFromMessages(List<?> messages) {
@@ -1715,10 +1713,8 @@ public final class RamblerWritingToolsRuntime {
                     et.setSelection(prompt.instruction.length());
                     et.requestFocus();
                 }
-                Toast.makeText(
-                        context.getApplicationContext(),
-                        RamblerText.get(context, R.string.rambler_wt_runtime_loaded_editor),
-                        Toast.LENGTH_SHORT).show();
+                RamblerKeyboardMessage.show(
+                        context, RamblerText.get(context, R.string.rambler_wt_runtime_loaded_editor));
                 return true;
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1759,14 +1755,13 @@ public final class RamblerWritingToolsRuntime {
         boolean nowSaved = RamblerWritingToolsPrompts.toggleSaveInstruction(context, instruction);
         updateSaveButtonState(session);
         rebuildChips(session);
-        Toast.makeText(
-                context.getApplicationContext(),
+        RamblerKeyboardMessage.show(
+                context,
                 RamblerText.get(
                         context,
                         nowSaved
                                 ? R.string.rambler_wt_runtime_saved_toast
-                                : R.string.rambler_wt_runtime_removed_toast),
-                Toast.LENGTH_SHORT).show();
+                                : R.string.rambler_wt_runtime_removed_toast));
     }
 
     private static void updateSaveButtonState(PanelSession session) {

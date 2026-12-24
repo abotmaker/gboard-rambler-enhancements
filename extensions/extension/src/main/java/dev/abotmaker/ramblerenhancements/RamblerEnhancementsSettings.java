@@ -94,6 +94,9 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_custom_post_prompts_enabled";
     public static final String PREF_KEY_POST_ACTION_CHIPS_ENABLED =
             "pref_rambler_post_action_chips_enabled";
+    /** True while the button waits for its one automatic trip to the toolbar, then false. */
+    static final String PREF_KEY_QUICK_ACTIONS_PLACEMENT_PENDING =
+            "pref_rambler_quick_actions_placement_pending";
     public static final String PREF_KEY_POST_ACTION_CHIPS_MODE =
             "pref_rambler_post_action_chips_mode";
     public static final String PREF_KEY_POST_ACTION_CHIPS_AUTO_TIMEOUT_SEC =
@@ -1007,7 +1010,22 @@ public final class RamblerEnhancementsSettings {
     }
 
     public static boolean writePostActionChipsEnabled(Context context, boolean enabled) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (enabled
+                && prefs != null
+                && !prefs.contains(PREF_KEY_QUICK_ACTIONS_PLACEMENT_PENDING)
+                && !readPostActionChipsEnabled(context)) {
+            writeDedicatedBoolean(context, PREF_KEY_QUICK_ACTIONS_PLACEMENT_PENDING, true);
+        }
         return writeDedicatedBoolean(context, PREF_KEY_POST_ACTION_CHIPS_ENABLED, enabled);
+    }
+
+    static boolean isQuickActionsPlacementPending(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_QUICK_ACTIONS_PLACEMENT_PENDING, false);
+    }
+
+    static void finishQuickActionsPlacement(Context context) {
+        writeDedicatedBoolean(context, PREF_KEY_QUICK_ACTIONS_PLACEMENT_PENDING, false);
     }
 
     public static boolean writePostActionChipsMode(Context context, String mode) {

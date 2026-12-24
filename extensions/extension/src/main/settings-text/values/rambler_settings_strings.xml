@@ -1101,6 +1101,13 @@
     <string name="rambler_ai_ready_message_quick">AI Rewrite now uses it, and quick actions are on. You can also:</string>
     <string name="rambler_ai_ready_custom">Set up custom prompts</string>
     <string name="rambler_ai_toast_ready_quick">%1$s is ready. Quick actions are now on too.</string>
+    <string name="rambler_ai_ready_message_toolbar">AI Rewrite now uses it. Quick actions are now on your toolbar: %1$s\n\nYou can also:</string>
+    <string name="rambler_ai_toast_ready_toolbar">%1$s is ready. Quick actions are now on your toolbar.</string>
+    <string name="rambler_ai_ready_add_toolbar">Add quick actions to toolbar</string>
+    <string name="rambler_pd_chips_add_toolbar_title">Add to toolbar</string>
+    <string name="rambler_pd_chips_add_toolbar_summary">Keep the quick actions button in view instead of in the four-dots menu.</string>
+    <string name="rambler_pd_chips_toast_on_toolbar">Quick actions are now on your toolbar. You can drag the button to move it.</string>
+    <string name="rambler_pd_chips_toast_add_failed">Couldn\'t add it. Open the four-dots menu and drag Quick Actions up.</string>
     <string name="rambler_err_retry">Retry</string>
     <string name="rambler_byok_via_backup">%1$s (backup service)</string>
     <string name="rambler_byok_backup_header">Backup AI service (optional)</string>

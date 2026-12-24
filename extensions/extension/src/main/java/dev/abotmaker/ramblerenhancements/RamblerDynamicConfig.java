@@ -117,6 +117,16 @@ public final class RamblerDynamicConfig {
     public static String AP_BUILDER_BUILD_METHOD = "a";
     public static String AP_BUILDER_ICON_FIELD = "c";
     public static String AP_BUILDER_LABEL_FIELD = "d";
+    // Empty when this Gboard's toolbar could not be read; the buttons then stay in the 4-dots menu.
+    public static String AP_CONTROLLER_PLACE_METHOD = "";
+    public static String AP_CONTROLLER_REFRESH_METHOD = "";
+    public static String AP_CONTROLLER_BUTTONS_METHOD = "";
+    public static String AP_CONTROLLER_REMOVE_METHOD = "";
+    public static String AP_ORDER_CLASS = "";
+    public static String AP_ORDER_HELPER_ORDER_FIELD = "";
+    public static String AP_ORDER_CUSTOMIZED_METHOD = "";
+    public static String AP_ORDER_HELPER_RELOAD_METHOD = "";
+    public static String AP_ORDER_HELPER_STORE_COUNT_METHOD = "";
 
     // Spacebar long-press -> Rambler trigger bindings
     public static String SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = "g";

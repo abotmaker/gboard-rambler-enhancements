@@ -1145,6 +1145,13 @@
     <string name="rambler_ai_ready_message_quick">ИИ-перезапись теперь использует его, быстрые действия включены. Ещё можно:</string>
     <string name="rambler_ai_ready_custom">Настроить свои промпты</string>
     <string name="rambler_ai_toast_ready_quick">%1$s готов к работе. Быстрые действия тоже включены.</string>
+    <string name="rambler_ai_ready_message_toolbar">ИИ-перезапись теперь использует его. Быстрые действия теперь на панели: %1$s\n\nЕщё можно:</string>
+    <string name="rambler_ai_toast_ready_toolbar">%1$s готов к работе. Быстрые действия теперь на панели.</string>
+    <string name="rambler_ai_ready_add_toolbar">Добавить быстрые действия на панель</string>
+    <string name="rambler_pd_chips_add_toolbar_title">Добавить на панель</string>
+    <string name="rambler_pd_chips_add_toolbar_summary">Кнопка быстрых действий будет на виду, а не в меню с четырьмя точками.</string>
+    <string name="rambler_pd_chips_toast_on_toolbar">Быстрые действия теперь на панели. Кнопку можно перетащить.</string>
+    <string name="rambler_pd_chips_toast_add_failed">Не удалось добавить. Откройте меню с четырьмя точками и перетащите «Быстрые действия» вверх.</string>
     <string name="rambler_err_retry">Повторить</string>
     <string name="rambler_byok_via_backup">%1$s (запасной сервис)</string>
     <string name="rambler_byok_backup_header">Запасной сервис ИИ (необязательно)</string>

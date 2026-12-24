@@ -9,7 +9,6 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -327,26 +326,7 @@ public final class RamblerPostDictationByok {
             (config, task) -> RamblerWritingToolsByokClient.callCustom(
                     config, task.systemPrompt, task.userMessage);
     private static final EditorBridge DEFAULT_EDITOR_BRIDGE = new ReflectiveEditorBridge();
-    private static WeakReference<Toast> activeToastRef;
-    private static final ToastNotifier DEFAULT_TOAST = (ctx, msg) -> {
-        if (ctx == null || msg == null || msg.isEmpty()) {
-            return;
-        }
-        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        MAIN.post(() -> {
-            try {
-                Toast prev = activeToastRef != null ? activeToastRef.get() : null;
-                if (prev != null) {
-                    prev.cancel();
-                }
-                Toast toast = Toast.makeText(app, msg, Toast.LENGTH_SHORT);
-                activeToastRef = new WeakReference<Toast>(toast);
-                toast.show();
-            } catch (Throwable ignored) {
-                // Never crash on toast failure.
-            }
-        });
-    };
+    private static final ToastNotifier DEFAULT_TOAST = RamblerKeyboardMessage::show;
 
     private static final class DictationSession {
         final int gen;

@@ -538,6 +538,14 @@ internal fun installToolbarAccessPointHooks(targets: AccessPointTargets) {
         )
         ctor.addInstructions(retIdx + 1, "return-void")
     }
+
+    targets.placement?.let { placement ->
+        placement.showMethod.addInstructions(
+            placement.showHookIndex,
+            "invoke-static {p0, v${placement.showCountRegister}}, " +
+                "$TOOLBAR_ACCESS_POINT_TYPE->onToolbarShown(Ljava/lang/Object;I)V",
+        )
+    }
 }
 
 internal fun installPerAppCustomInstructionHook(targets: SessionBundleTargets) {
@@ -1140,6 +1148,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
         "commit" to state.commitPipelineTargets,
         "voice-lifecycle" to state.voiceLifecycleTargets,
         "toolbar" to state.accessPointTargets,
+        "toolbar-placement" to state.accessPointTargets?.placement,
         "spacebar" to state.spacebarTriggerTargets,
         "minimize" to state.accessoryModeTargets,
         "keyboard-lifecycle" to state.imeLifecycleTargets,
@@ -1248,6 +1257,16 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putStr("AP_BUILDER_BUILD_METHOD", ap?.builderBuildMethod ?: "a")
     putStr("AP_BUILDER_ICON_FIELD", ap?.builderIconField ?: "c")
     putStr("AP_BUILDER_LABEL_FIELD", ap?.builderLabelField ?: "d")
+    val placement = ap?.placement
+    putStr("AP_CONTROLLER_PLACE_METHOD", placement?.placeMethod ?: "")
+    putStr("AP_CONTROLLER_REFRESH_METHOD", placement?.refreshMethod ?: "")
+    putStr("AP_CONTROLLER_BUTTONS_METHOD", placement?.buttonsMethod ?: "")
+    putStr("AP_CONTROLLER_REMOVE_METHOD", placement?.removeMethod ?: "")
+    putStr("AP_ORDER_CLASS", placement?.orderClass ?: "")
+    putStr("AP_ORDER_HELPER_ORDER_FIELD", placement?.orderField ?: "")
+    putStr("AP_ORDER_CUSTOMIZED_METHOD", placement?.orderCustomizedMethod ?: "")
+    putStr("AP_ORDER_HELPER_RELOAD_METHOD", placement?.orderReloadMethod ?: "")
+    putStr("AP_ORDER_HELPER_STORE_COUNT_METHOD", placement?.orderStoreCountMethod ?: "")
 
     // Spacebar long-press -> Rambler trigger bindings
     val sp = state.spacebarTriggerTargets
