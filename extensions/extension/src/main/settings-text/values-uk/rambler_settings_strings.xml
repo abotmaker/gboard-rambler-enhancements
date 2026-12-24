@@ -1140,6 +1140,11 @@
     <string name="rambler_ai_edits_use">Редагування робить: %1$s</string>
     <string name="rambler_ai_google">ШІ Google</string>
     <string name="rambler_ai_edits_summary_empty">Додайте свій сервіс ШІ для точного перекладу й довгих текстів.</string>
+    <string name="rambler_ai_ready_title">%1$s готовий до роботи</string>
+    <string name="rambler_ai_ready_message">ШІ-перефразування тепер використовує його. Ще можна:</string>
+    <string name="rambler_ai_ready_message_quick">ШІ-перефразування тепер використовує його, швидкі дії ввімкнено. Ще можна:</string>
+    <string name="rambler_ai_ready_custom">Налаштувати власні запити</string>
+    <string name="rambler_ai_toast_ready_quick">%1$s готовий до роботи. Швидкі дії теж увімкнено.</string>
     <string name="rambler_err_retry">Повторити</string>
     <string name="rambler_byok_via_backup">%1$s (запасний сервіс)</string>
     <string name="rambler_byok_backup_header">Запасний сервіс ШІ (необов\'язково)</string>

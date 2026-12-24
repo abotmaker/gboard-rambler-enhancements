@@ -66,6 +66,11 @@
     <string name="rambler_ai_edits_use">編輯使用：%1$s</string>
     <string name="rambler_ai_google">Google AI</string>
     <string name="rambler_ai_edits_summary_empty">新增自己的 AI 服務，翻譯更準確，也能處理長文字。</string>
+    <string name="rambler_ai_ready_title">%1$s 已就緒</string>
+    <string name="rambler_ai_ready_message">AI Rewrite 現在會使用它。您也可以：</string>
+    <string name="rambler_ai_ready_message_quick">AI Rewrite 現在會使用它，快速動作也已開啟。您也可以：</string>
+    <string name="rambler_ai_ready_custom">設定自訂提示</string>
+    <string name="rambler_ai_toast_ready_quick">%1$s 已就緒，快速動作也已開啟。</string>
     <string name="rambler_err_retry">重試</string>
     <string name="rambler_byok_via_backup">%1$s（備援服務）</string>
     <string name="rambler_byok_backup_header">備援服務（選填）</string>

@@ -168,6 +168,15 @@ final class RamblerWritingToolsDialogs {
     /** {@code showEnableSwitch} is false where the page behind already has that same switch. */
     static void showByokConfigDialog(
             RamblerEnhancementsActivity activity, Runnable onSaved, boolean showEnableSwitch) {
+        showByokConfigDialog(activity, onSaved, showEnableSwitch, null);
+    }
+
+    /** {@code feature} is turned on once the service is ready; not when the user cancels. */
+    static void showByokConfigDialog(
+            RamblerEnhancementsActivity activity,
+            Runnable onSaved,
+            boolean showEnableSwitch,
+            Runnable feature) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(activity);
         int dp = RamblerUiKit.dp(activity, 1);
         RamblerWritingToolsByokClient.Config current =
@@ -191,6 +200,11 @@ final class RamblerWritingToolsDialogs {
                 RamblerWritingToolsByokClient.readProviderApiKey(
                         activity, RamblerWritingToolsByokClient.PRESET_ID_CUSTOM));
         keysByPreset.put(activePresetId[0], current.apiKey);
+        boolean hadNoService = !current.hasCredentials();
+        for (String savedKey : keysByPreset.values()) {
+            hadNoService &= savedKey == null || savedKey.isEmpty();
+        }
+        final boolean firstService = hadNoService;
 
         TextView intro = new TextView(activity);
         intro.setText(RamblerText.get(activity, R.string.rambler_wt_byok_intro));
@@ -399,6 +413,7 @@ final class RamblerWritingToolsDialogs {
                 pal.accent,
                 dp * 12);
         container.addView(keyHeader);
+        apiKeyInput.setTag("byok_api_key");
         apiKeyInput.setHint(RamblerText.get(activity, R.string.rambler_wt_byok_api_key_hint));
         apiKeyInput.setSingleLine(true);
         apiKeyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -691,8 +706,17 @@ final class RamblerWritingToolsDialogs {
                     RamblerWritingToolsByokClient.writeProviderApiKeys(activity, keysByPreset);
                     RamblerWritingToolsByokClient.writeConfig(activity, updated);
                     dialog.dismiss();
+                    if (updated.isReady() && (firstService || feature != null)) {
+                        if (firstService) {
+                            activity.onAiServiceAdded(updated, feature);
+                        } else {
+                            feature.run();
+                        }
+                    }
                     String toastMsg;
-                    if (updated.isReady()) {
+                    if (updated.isReady() && firstService) {
+                        toastMsg = null;
+                    } else if (updated.isReady()) {
                         toastMsg = RamblerText.format(
                                 activity,
                                 R.string.rambler_wt_byok_toast_enabled,
@@ -706,7 +730,9 @@ final class RamblerWritingToolsDialogs {
                     } else {
                         toastMsg = RamblerText.get(activity, R.string.rambler_wt_byok_toast_saved_no_key);
                     }
-                    Toast.makeText(activity, toastMsg, Toast.LENGTH_SHORT).show();
+                    if (toastMsg != null) {
+                        Toast.makeText(activity, toastMsg, Toast.LENGTH_SHORT).show();
+                    }
                     if (onSaved != null) {
                         onSaved.run();
                     }

@@ -1096,6 +1096,11 @@
     <string name="rambler_ai_edits_use">Edits use: %1$s</string>
     <string name="rambler_ai_google">Google\'s AI</string>
     <string name="rambler_ai_edits_summary_empty">Add your own AI service for better translations and longer texts.</string>
+    <string name="rambler_ai_ready_title">%1$s is ready</string>
+    <string name="rambler_ai_ready_message">AI Rewrite now uses it. You can also:</string>
+    <string name="rambler_ai_ready_message_quick">AI Rewrite now uses it, and quick actions are on. You can also:</string>
+    <string name="rambler_ai_ready_custom">Set up custom prompts</string>
+    <string name="rambler_ai_toast_ready_quick">%1$s is ready. Quick actions are now on too.</string>
     <string name="rambler_err_retry">Retry</string>
     <string name="rambler_byok_via_backup">%1$s (backup service)</string>
     <string name="rambler_byok_backup_header">Backup AI service (optional)</string>

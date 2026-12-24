@@ -1140,6 +1140,11 @@
     <string name="rambler_ai_edits_use">Правки делает: %1$s</string>
     <string name="rambler_ai_google">ИИ Google</string>
     <string name="rambler_ai_edits_summary_empty">Добавьте свой сервис ИИ для точного перевода и длинных текстов.</string>
+    <string name="rambler_ai_ready_title">%1$s готов к работе</string>
+    <string name="rambler_ai_ready_message">ИИ-перезапись теперь использует его. Ещё можно:</string>
+    <string name="rambler_ai_ready_message_quick">ИИ-перезапись теперь использует его, быстрые действия включены. Ещё можно:</string>
+    <string name="rambler_ai_ready_custom">Настроить свои промпты</string>
+    <string name="rambler_ai_toast_ready_quick">%1$s готов к работе. Быстрые действия тоже включены.</string>
     <string name="rambler_err_retry">Повторить</string>
     <string name="rambler_byok_via_backup">%1$s (запасной сервис)</string>
     <string name="rambler_byok_backup_header">Запасной сервис ИИ (необязательно)</string>

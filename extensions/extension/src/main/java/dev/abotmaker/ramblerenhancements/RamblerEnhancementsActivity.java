@@ -3865,14 +3865,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 translateSummary,
                 translateOn,
                 checked -> {
-                    if (checked && !byokCfg.hasCredentials()) {
-                        RamblerWritingToolsDialogs.showByokConfigDialog(
-                                this, this::refreshUiPreservingScroll);
-                        refreshUiPreservingScroll();
-                        return;
-                    }
                     if (checked && !byokCfg.isReady()) {
-                        askToTurnOnAiService(byokCfg, () -> {
+                        turnOnWithAiService(byokCfg, () -> {
                             RamblerEnhancementsSettings.writeVoiceTranslateEnabled(this, true);
                         });
                         refreshUiPreservingScroll();
@@ -3991,14 +3985,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerText.get(this, R.string.rambler_pd_cp_enable_summary),
                 cpOn,
                 checked -> {
-                    if (checked && !byokCfg.hasCredentials()) {
-                        RamblerWritingToolsDialogs.showByokConfigDialog(
-                                this, this::refreshUiPreservingScroll);
-                        refreshUiPreservingScroll();
-                        return;
-                    }
                     if (checked && !byokCfg.isReady()) {
-                        askToTurnOnAiService(byokCfg, () -> {
+                        turnOnWithAiService(byokCfg, () -> {
                             RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(this, true);
                         });
                         refreshUiPreservingScroll();
@@ -4100,14 +4088,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerText.get(this, R.string.rambler_pd_chips_enable_summary),
                 chipsOn,
                 checked -> {
-                    if (checked && !byokCfg.hasCredentials()) {
-                        RamblerWritingToolsDialogs.showByokConfigDialog(
-                                this, this::refreshUiPreservingScroll);
-                        refreshUiPreservingScroll();
-                        return;
-                    }
                     if (checked && !byokCfg.isReady()) {
-                        askToTurnOnAiService(byokCfg, () -> {
+                        turnOnWithAiService(byokCfg, () -> {
                             RamblerEnhancementsSettings.writePostActionChipsEnabled(this, true);
                             RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
                         });
@@ -5599,9 +5581,79 @@ public final class RamblerEnhancementsActivity extends Activity {
         return saved;
     }
 
-    /** A feature that needs the paused service would look on but do nothing, so ask first. */
-    private void askToTurnOnAiService(
+    /**
+     * The first key was just added. Quick actions only run on a tap, so they come on with it.
+     * Translation and custom prompts change text by themselves, so those are only offered.
+     *
+     * @param feature what the user was turning on when we asked for the key, or null
+     */
+    void onAiServiceAdded(RamblerWritingToolsByokClient.Config config, Runnable feature) {
+        if (feature != null) {
+            feature.run();
+        }
+        boolean quickAdded = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+                && !RamblerEnhancementsSettings.hasChosenPostActionChips(this)
+                && RamblerEnhancementsSettings.writePostActionChipsEnabled(this, true);
+        if (quickAdded) {
+            RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+        }
+        if (feature != null || !RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            showToast(quickAdded
+                    ? RamblerText.format(
+                            this, R.string.rambler_ai_toast_ready_quick, config.serviceName())
+                    : RamblerText.format(
+                            this,
+                            R.string.rambler_wt_byok_toast_enabled,
+                            config.providerLabel(this),
+                            config.model));
+            return;
+        }
+        showAiServiceReady(config, quickAdded);
+    }
+
+    private void showAiServiceReady(
+            RamblerWritingToolsByokClient.Config config, boolean quickAdded) {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(24), dp(12), dp(24), dp(4));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(RamblerText.format(
+                        this, R.string.rambler_ai_ready_title, config.serviceName()))
+                .setMessage(RamblerText.get(
+                        this,
+                        quickAdded
+                                ? R.string.rambler_ai_ready_message_quick
+                                : R.string.rambler_ai_ready_message))
+                .setView(options)
+                .setPositiveButton(RamblerText.get(this, R.string.rambler_common_done), null)
+                .create();
+        int[] labels = {
+            R.string.rambler_pd_translate_enable_title, R.string.rambler_ai_ready_custom};
+        String[] rows = {"voice_translate", "custom_post_prompts"};
+        for (int i = 0; i < rows.length; i++) {
+            String row = rows[i];
+            TextView option = RamblerUiKit.createPillButton(
+                    this, RamblerText.get(this, labels[i]), false, pal, () -> {
+                        dialog.dismiss();
+                        openSection(SECTION_POST_AI, row, null);
+                    });
+            option.setTag("ai_ready_" + row);
+            LinearLayout.LayoutParams params = matchWrap();
+            params.bottomMargin = dp(8);
+            options.addView(option, params);
+        }
+        dialog.show();
+    }
+
+    /** A feature that needs the missing or paused service would look on but do nothing. */
+    private void turnOnWithAiService(
             RamblerWritingToolsByokClient.Config config, Runnable turnOnFeature) {
+        if (!config.hasCredentials()) {
+            RamblerWritingToolsDialogs.showByokConfigDialog(
+                    this, this::refreshUiPreservingScroll, true, turnOnFeature);
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle(RamblerText.get(this, R.string.rambler_ai_ask_title))
                 .setMessage(RamblerText.format(

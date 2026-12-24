@@ -181,6 +181,66 @@ public class RamblerAdvancedFoldTest {
         assertTrue(RamblerWritingToolsByokClient.readConfig(context).isReady());
     }
 
+    /** Types a key into the open service window and saves it. */
+    private AlertDialog saveKeyInOpenWindow(String key) {
+        AlertDialog window = ShadowAlertDialog.getLatestAlertDialog();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        ((TextView) Shadows.shadowOf(window).getView().findViewWithTag("byok_api_key")).setText(key);
+        window.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        AlertDialog latest = ShadowAlertDialog.getLatestAlertDialog();
+        return latest == window ? null : latest;
+    }
+
+    private void forgetQuickActionsChoice() {
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit()
+                .remove(RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_ENABLED).commit();
+    }
+
+    @Test
+    public void firstKeyTurnsOnQuickActionsAndOnlyOffersTheAutomaticOnes() {
+        forgetQuickActionsChoice();
+        openServiceWindow();
+        AlertDialog ready = saveKeyInOpenWindow("key");
+
+        assertNotNull(ready);
+        View options = Shadows.shadowOf(ready).getView();
+        assertNotNull(options.findViewWithTag("ai_ready_voice_translate"));
+        assertNotNull(options.findViewWithTag("ai_ready_custom_post_prompts"));
+        assertTrue(RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
+        assertFalse(RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+        assertFalse(RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
+
+        // Changing the key later is not a first time.
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
+        openServiceWindow();
+        assertTrue(saveKeyInOpenWindow("key2") == null);
+        assertFalse(RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
+    }
+
+    @Test
+    public void firstKeyLeavesQuickActionsOffIfTheUserTurnedThemOff() {
+        RamblerEnhancementsSettings.writePostActionChipsEnabled(context, false);
+        openServiceWindow();
+        assertNotNull(saveKeyInOpenWindow("key"));
+        assertFalse(RamblerEnhancementsSettings.readPostActionChipsEnabled(context));
+    }
+
+    @Test
+    public void translationTurnsOnOnceTheMissingKeyIsSaved() {
+        RamblerEnhancementsActivity page = openSection(RamblerEnhancementsActivity.SECTION_POST_AI);
+        page.findRegisteredRowForTesting("voice_translate").performClick();
+        ShadowAlertDialog.getLatestAlertDialog()
+                .getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+
+        page.findRegisteredRowForTesting("voice_translate").performClick();
+        assertTrue("No extra window on the way", saveKeyInOpenWindow("key") == null);
+        assertTrue(RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+        assertFalse(RamblerEnhancementsSettings.readCustomPostPromptsEnabled(context));
+    }
+
     private static boolean hasText(View view, String text) {
         if (view instanceof TextView && text.contentEquals(((TextView) view).getText())) {
             return true;

@@ -1000,6 +1000,12 @@ public final class RamblerEnhancementsSettings {
         return writeDedicatedBoolean(context, PREF_KEY_CUSTOM_POST_PROMPTS_ENABLED, enabled);
     }
 
+    /** True once the user, or a restored backup, has turned quick actions on or off. */
+    static boolean hasChosenPostActionChips(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        return prefs == null || prefs.contains(PREF_KEY_POST_ACTION_CHIPS_ENABLED);
+    }
+
     public static boolean writePostActionChipsEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_POST_ACTION_CHIPS_ENABLED, enabled);
     }
