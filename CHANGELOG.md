@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [4.0.1-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.1...v4.0.1-dev.2) (2026-12-24)
+
+**This is a test version.** It has been tested on an emulator, including updating from 4.0.0 and 4.0.1-dev.1, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
 
 ### ✨ Improvements
 
