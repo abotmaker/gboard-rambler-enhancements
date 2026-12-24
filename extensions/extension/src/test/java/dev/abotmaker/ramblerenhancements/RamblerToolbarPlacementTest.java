@@ -44,6 +44,7 @@ public class RamblerToolbarPlacementTest {
     private static final String QUICK = RamblerToolbarAccessPoint.QUICK_ACTIONS_TOKEN;
     private static final int VISIBLE = 3;
 
+    private static List<String> defaults;
     private final Map<Field, Object> savedNames = new HashMap<Field, Object>();
     private Context context;
 
@@ -73,7 +74,7 @@ public class RamblerToolbarPlacementTest {
     }
 
     public static final class FakeOrderHelper {
-        FakeSet catalog = FakeSet.copy(Arrays.asList("clipboard", "translate", "theme", "share"));
+        FakeSet catalog = FakeSet.copy(defaults);
         List<String> saved;
         FakeOrder order;
         int storedCount = VISIBLE;
@@ -84,7 +85,7 @@ public class RamblerToolbarPlacementTest {
 
         void reload() {
             List<String> tokens = new ArrayList<String>(
-                    saved != null ? saved : Arrays.asList("clipboard", "translate", "theme", "share"));
+                    saved != null ? saved : defaults);
             tokens.retainAll(catalog);
             order = new FakeOrder(tokens, saved != null);
         }
@@ -187,6 +188,7 @@ public class RamblerToolbarPlacementTest {
     @Before
     public void setUp() throws Exception {
         context = RuntimeEnvironment.getApplication();
+        defaults = Arrays.asList("clipboard", "translate", "theme", "share");
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
         for (Field field : RamblerDynamicConfig.class.getDeclaredFields()) {
             if (field.getName().startsWith("AP_")) {
@@ -276,6 +278,34 @@ public class RamblerToolbarPlacementTest {
         turnQuickActions(true);
         assertFalse(keyboard.visible().contains(QUICK));
         assertFalse(openKeyboard(keyboard.helper.saved).visible().contains(QUICK));
+    }
+
+    @Test
+    public void gifMakesRoomSoTheClipboardStays() {
+        defaults = Arrays.asList("sticker", "gif_search", "clipboard", "settings");
+        FakeController keyboard = openKeyboard(null);
+        turnQuickActions(true);
+        assertEquals(Arrays.asList("sticker", "clipboard", QUICK), keyboard.visible());
+        assertEquals("gif_search", keyboard.helper.order.tokens.get(VISIBLE));
+    }
+
+    @Test
+    public void stickersMakeRoomWhenThereIsNoGifButton() {
+        defaults = Arrays.asList("sticker", "translate", "clipboard", "gif_search");
+        FakeController keyboard = openKeyboard(null);
+        turnQuickActions(true);
+        assertEquals(Arrays.asList("translate", "clipboard", QUICK), keyboard.visible());
+    }
+
+    @Test
+    public void addingItToAnUntouchedToolbarAlsoKeepsTheClipboard() {
+        defaults = Arrays.asList("sticker", "gif_search", "clipboard", "settings");
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit().putBoolean(
+                RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_CHIPS_ENABLED, true).commit();
+        FakeController keyboard = openKeyboard(null);
+        assertEquals(Arrays.asList("sticker", "gif_search", "clipboard"), keyboard.visible());
+        assertTrue(RamblerToolbarAccessPoint.addQuickActionsToToolbar(context));
+        assertEquals(Arrays.asList("sticker", "clipboard", QUICK), keyboard.visible());
     }
 
     @Test

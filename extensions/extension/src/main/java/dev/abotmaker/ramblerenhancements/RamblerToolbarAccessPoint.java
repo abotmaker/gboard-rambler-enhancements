@@ -38,6 +38,8 @@ public final class RamblerToolbarAccessPoint {
     public static final String LABEL = "Rambler";
     public static final String QUICK_ACTIONS_TOKEN = "rambler_quick_actions";
     public static final String QUICK_ACTIONS_LABEL = "Quick Actions";
+    /** Gboard's own buttons that make room first, because the emoji key leads to them too. */
+    private static final String[] MAKE_ROOM_TOKENS = {"gif_search", "sticker"};
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
     private static final Map<Object, WeakReference<Context>> CONTROLLERS =
@@ -178,6 +180,35 @@ public final class RamblerToolbarAccessPoint {
         return false;
     }
 
+    /** The first of these buttons that is on the visible toolbar, or null. */
+    private static String findVisible(Handles handles, Object controller, String... tokens)
+            throws Throwable {
+        if (!(handles.placement.buttons.invoke(controller) instanceof List<?> buttons)) {
+            return null;
+        }
+        int count = Math.min(shownFor(controller).count, buttons.size());
+        for (String token : tokens) {
+            for (int i = 0; i < count; i++) {
+                if (hasToken(buttons.get(i), token)) {
+                    return token;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasToken(Object button, String token) throws IllegalAccessException {
+        for (Field field : button.getClass().getDeclaredFields()) {
+            if (field.getType() == String.class && !Modifier.isStatic(field.getModifiers())) {
+                field.setAccessible(true);
+                if (token.equals(field.get(button))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static QuickActionsSpot readQuickActionsSpot(Context context) {
         QuickActionsSpot result = QuickActionsSpot.UNKNOWN;
         if (!RamblerEnhancementsSettings.readPostActionChipsEnabled(context)) {
@@ -226,12 +257,12 @@ public final class RamblerToolbarAccessPoint {
                 return false;
             }
             Shown shown = shownFor(controller);
+            boolean arranged = handles.isOrderCustomized(controller);
             if (!asked) {
                 if (!RamblerEnhancementsSettings.isQuickActionsPlacementPending(context)) {
                     return false;
                 }
-                if (isQuickActionsVisible(handles, controller)
-                        || handles.isOrderCustomized(controller)) {
+                if (isQuickActionsVisible(handles, controller) || arranged) {
                     RamblerEnhancementsSettings.finishQuickActionsPlacement(context);
                     return false;
                 }
@@ -240,7 +271,13 @@ public final class RamblerToolbarAccessPoint {
                 return false;
             }
             int spot = Math.max(0, shown.count - 1);
-            if (asked && handles.placement.storeCount != null) {
+            if (!arranged) {
+                // The last button is the one that has to go, and by default that is the clipboard.
+                String makesRoom = findVisible(handles, controller, MAKE_ROOM_TOKENS);
+                if (makesRoom != null) {
+                    handles.placement.place.invoke(controller, makesRoom, spot, Boolean.FALSE);
+                }
+            } else if (handles.placement.storeCount != null) {
                 // Dragging buttons off makes the toolbar shorter. Use the free space before moving
                 // another button to the menu; Gboard ignores the extra spot if there is none.
                 handles.placement.storeCount.invoke(

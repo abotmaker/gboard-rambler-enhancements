@@ -9,7 +9,7 @@
 * **Gboard - Clearer messages when your AI service fails:** Messages now name the service, such as "Couldn't reach Gemini", and tell you when Google's AI is used instead
 * **Gboard - One switch for your AI service:** It is now called **Use my AI service** and lists everything it is used for. If you turn on translation, custom prompts or quick actions while it is paused, you are asked whether to turn it on
 * **Gboard - Ready as soon as you add a key:** Adding your first AI service now also turns on **Quick actions**, and offers translation and custom prompts, which stay off until you choose them. If you had quick actions off on purpose, they stay off
-* **Gboard - Quick actions on your toolbar:** The button now goes straight onto your toolbar the first time you turn quick actions on, so you no longer have to look for it in the four-dots menu. Drag it off and it stays off. If you have arranged the toolbar yourself, nothing moves, and you get an **Add to toolbar** button instead
+* **Gboard - Quick actions on your toolbar:** The button now goes straight onto your toolbar the first time you turn quick actions on, so you no longer have to look for it in the four-dots menu. The GIF button moves to that menu to make room, or Stickers if there is no GIF button. Drag it off and it stays off. If you have arranged the toolbar yourself, nothing moves, and you get an **Add to toolbar** button instead
 * **Gboard - One tap less:** Turning on translation, custom prompts or quick actions without an AI service asks for a key as before, and now turns the feature on once you save
 
 ### 🐛 Bug Fixes
