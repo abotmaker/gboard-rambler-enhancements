@@ -68,6 +68,11 @@ public final class RamblerWritingToolsRuntime {
             new WeakHashMap<Object, MainPanelAdapterPlan>();
     private static final WeakHashMap<Object, MainPanelRequestState> MAIN_REQUEST_STATES =
             new WeakHashMap<Object, MainPanelRequestState>();
+    /** The button list used last. Gboard's older panel only tells us "suggest" was tapped. */
+    private static volatile WeakReference<MainPanelAdapterPlan> latestPlan =
+            new WeakReference<MainPanelAdapterPlan>(null);
+    /** The saved prompt that panel sent last, or null when it sent one of Gboard's own styles. */
+    private static volatile String olderPanelInstruction;
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static volatile ExecutorService promptExecutor;
     private static volatile Method cachedSubmitMethod;
@@ -145,7 +150,9 @@ public final class RamblerWritingToolsRuntime {
 
     public static String prepareServerPrompt(String prompt) {
         try {
-            String repaired = RamblerWritingToolsPrompts.prepareServerPrompt(prompt);
+            String repaired = RamblerWritingToolsPrompts.prepareServerPrompt(
+                    RamblerWritingToolsPrompts.withoutEarlierInstructions(
+                            prompt, olderPanelInstruction));
             int inLen = prompt == null ? -1 : prompt.length();
             int outLen = repaired == null ? -1 : repaired.length();
             boolean changed = prompt != null ? !prompt.equals(repaired) : repaired != null;
@@ -222,7 +229,8 @@ public final class RamblerWritingToolsRuntime {
             if (!config.isReady()) {
                 return null;
             }
-            final String rawPrompt = extractPromptTextFromMessages(messages);
+            final String rawPrompt = RamblerWritingToolsPrompts.withoutEarlierInstructions(
+                    extractPromptTextFromMessages(messages), olderPanelInstruction);
             if (rawPrompt == null || rawPrompt.isEmpty()) {
                 return null;
             }
@@ -597,6 +605,7 @@ public final class RamblerWritingToolsRuntime {
             synchronized (ADAPTER_PLANS) {
                 ADAPTER_PLANS.put(adapter, plan);
             }
+            latestPlan = new WeakReference<MainPanelAdapterPlan>(plan);
             return newImmutableList;
         } catch (Throwable err) {
             RamblerLog.w(TAG, "customizeMainPanelStyles failed", err);
@@ -725,6 +734,7 @@ public final class RamblerWritingToolsRuntime {
             if (plan == null || position >= plan.slots.size()) {
                 return false;
             }
+            latestPlan = new WeakReference<MainPanelAdapterPlan>(plan);
             ChipSlot slot = plan.slots.get(position);
             if (slot.kind == SLOT_MANAGE) {
                 openWritingToolsManager(plan.context);
@@ -796,6 +806,44 @@ public final class RamblerWritingToolsRuntime {
         } catch (Throwable err) {
             RamblerLog.w(TAG, "onMainPanelRequestStyle failed", err);
             return false;
+        }
+    }
+
+    /**
+     * Called where Gboard reads the fixed instruction of its built-in "suggest" style.
+     *
+     * <p>Saved prompts borrow that style. The newer panel runs them in
+     * {@link #onMainPanelRequestStyle}, but the older one (used when Writing Tools V2 is off, as
+     * GboardSamsung does by default) goes straight to Gboard, which would send its own "make it
+     * more polished" text instead of the user's prompt.
+     */
+    public static String resolveSuggestInstruction(String builtInInstruction) {
+        olderPanelInstruction = null;
+        try {
+            MainPanelAdapterPlan plan = latestPlan.get();
+            if (plan == null || !RamblerDynamicConfig.FEATURE_WRITING_TOOLS) {
+                return builtInInstruction;
+            }
+            int slotIdx = plan.pendingClickSlotIndex >= 0
+                    ? plan.pendingClickSlotIndex
+                    : plan.selectedSlotIndex;
+            if (slotIdx < 0 || slotIdx >= plan.slots.size()) {
+                return builtInInstruction;
+            }
+            ChipSlot slot = plan.slots.get(slotIdx);
+            if (slot.kind != SLOT_SAVED_PROMPT || slot.savedPrompt == null
+                    || slot.savedPrompt.instruction.isEmpty()) {
+                return builtInInstruction;
+            }
+            plan.pendingClickSlotIndex = -1;
+            plan.selectedSlotIndex = slotIdx;
+            olderPanelInstruction = slot.savedPrompt.instruction;
+            RamblerLog.i(TAG, "WT saved prompt sent through the older panel: instrLen="
+                    + slot.savedPrompt.instruction.length());
+            return slot.savedPrompt.instruction;
+        } catch (Throwable err) {
+            RamblerLog.w(TAG, "resolveSuggestInstruction failed", err);
+            return builtInInstruction;
         }
     }
 

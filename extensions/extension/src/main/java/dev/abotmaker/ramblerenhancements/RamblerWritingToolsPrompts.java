@@ -767,6 +767,31 @@ public final class RamblerWritingToolsPrompts {
         return requestIdx >= 0 ? prompt.substring(requestIdx) : prompt;
     }
 
+    /**
+     * Drops what was asked earlier from the live request, when its instruction is the given one.
+     * Each saved prompt works on the original text, so one must not colour the next.
+     */
+    static String withoutEarlierInstructions(String prompt, String instruction) {
+        if (prompt == null || instruction == null) {
+            return prompt;
+        }
+        String live = extractLiveRequestSection(prompt);
+        String current = extractLastTagContent(live, "INSTRUCTION");
+        if (current == null || !current.trim().equals(instruction.trim())) {
+            return prompt;
+        }
+        String cleaned = live;
+        for (String tag : new String[] {"PREVIOUS_INSTRUCTIONS", "PREVIOUS_AI_DRAFTS"}) {
+            String close = "</" + tag + ">";
+            int end = cleaned.lastIndexOf(close);
+            int start = end < 0 ? -1 : cleaned.lastIndexOf("<" + tag + ">", end);
+            if (start >= 0) {
+                cleaned = cleaned.substring(0, start) + cleaned.substring(end + close.length());
+            }
+        }
+        return prompt.substring(0, prompt.length() - live.length()) + cleaned;
+    }
+
     static String extractLastTagContent(String text, String tag) {
         if (text == null || tag == null || tag.isEmpty()) {
             return null;

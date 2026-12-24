@@ -808,6 +808,9 @@ public final class RamblerWritingToolsByokClient {
         if (req.userMessage.isEmpty()) {
             return CallResult.fail("Empty prompt", 0, 0L);
         }
+        // Lengths only, never the text: enough to see in a report whether the prompt arrived.
+        RamblerLog.i(TAG, "WT BYOK request: instrLen=" + req.instruction.length()
+                + " draftLen=" + req.currentDraft.length());
         CallResult raw = invokeWithBackup(config, SYSTEM_PROMPT, req.userMessage);
         if (!raw.success) {
             return raw;

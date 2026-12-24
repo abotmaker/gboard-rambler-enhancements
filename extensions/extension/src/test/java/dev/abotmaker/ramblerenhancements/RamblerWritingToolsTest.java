@@ -230,6 +230,19 @@ public final class RamblerWritingToolsTest {
         MY_STYLE
     }
 
+    /** Stands in for Gboard's own immutable list, which has a static copyOf. */
+    public static final class FakeImmutableList extends java.util.ArrayList<Object> {
+        static FakeImmutableList of(Object... items) {
+            return copyOf(java.util.Arrays.asList(items));
+        }
+
+        public static FakeImmutableList copyOf(java.util.Collection<?> items) {
+            FakeImmutableList list = new FakeImmutableList();
+            list.addAll(items);
+            return list;
+        }
+    }
+
     private static final class FakePanelController {
         @SuppressWarnings("unused")
         Object H;
@@ -249,13 +262,13 @@ public final class RamblerWritingToolsTest {
         RamblerWritingToolsPrompts.upsertPrompt(context, null, "Short", "Make it short");
 
         Object adapter = new Object();
-        java.util.List<FakeBuiltInStyle> original = java.util.List.of(
+        java.util.List<Object> original = FakeImmutableList.of(
                 FakeBuiltInStyle.PROOFREAD,
                 FakeBuiltInStyle.SUGGEST,
                 FakeBuiltInStyle.REPHRASE);
         Object customized = RamblerWritingToolsRuntime.customizeMainPanelStyles(
                 adapter, context, original);
-        assertTrue(customized instanceof java.util.List<?>);
+        assertEquals(5, ((java.util.List<?>) customized).size());
 
         // Slots under AFTER_FIRST: [0]=PROOFREAD, [1]=Short(saved), [2]=SUGGEST(built-in), [3]=REPHRASE, [4]=Manage
         FakePanelController panel = new FakePanelController();
@@ -273,6 +286,87 @@ public final class RamblerWritingToolsTest {
                         adapter, FakeBuiltInStyle.SUGGEST));
         assertFalse(RamblerWritingToolsRuntime.onMainPanelRequestStyle(
                 panel, FakeBuiltInStyle.SUGGEST));
+    }
+
+    @Test
+    public void olderPanelSendsTheTappedSavedPromptInsteadOfGboardsOwnInstruction() {
+        Context context = RuntimeEnvironment.getApplication();
+        String builtIn = "Rewrite the original draft to make it more polished";
+        RamblerDynamicConfig.FEATURE_WRITING_TOOLS = true;
+        RamblerDynamicConfig.WRITING_TOOLS_IMMUTABLE_LIST_COPY_METHOD = "copyOf";
+        RamblerEnhancementsSettings.writeWritingToolsSavedPromptsBarEnabled(context, true);
+        RamblerWritingToolsPrompts.writePrompts(context, java.util.Collections.emptyList());
+        RamblerWritingToolsPrompts.resetBuiltInStyles(context);
+        RamblerWritingToolsPrompts.writeMainPanelPlacement(
+                context, RamblerWritingToolsPrompts.PLACEMENT_AFTER_FIRST);
+        RamblerWritingToolsPrompts.upsertPrompt(context, null, "Ukrainian", "Translate to Ukrainian");
+        RamblerWritingToolsPrompts.upsertPrompt(context, null, "French", "Translate to French");
+        java.util.List<Object> original = FakeImmutableList.of(
+                FakeBuiltInStyle.PROOFREAD,
+                FakeBuiltInStyle.SUGGEST,
+                FakeBuiltInStyle.REPHRASE);
+
+        // [0]=PROOFREAD, [1]=Ukrainian, [2]=French, [3]=SUGGEST(built-in), [4]=REPHRASE
+        Object adapter = new Object();
+        RamblerWritingToolsRuntime.customizeMainPanelStyles(adapter, context, original);
+        assertEquals(builtIn, RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+
+        // The older panel never calls onMainPanelRequestStyle, it only reads the instruction.
+        RamblerWritingToolsRuntime.onMainPanelBeforeChipSelect(adapter, 1, true);
+        assertEquals("Translate to Ukrainian",
+                RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+        assertEquals(1, RamblerWritingToolsRuntime.getMainPanelSelectedPosition(adapter));
+        // Asking again for the same button keeps the same prompt.
+        assertEquals("Translate to Ukrainian",
+                RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+
+        RamblerWritingToolsRuntime.onMainPanelBeforeChipSelect(adapter, 2, true);
+        assertEquals("Translate to French",
+                RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+        assertEquals(2, RamblerWritingToolsRuntime.getMainPanelSelectedPosition(adapter));
+
+        // Gboard's own button keeps Gboard's own instruction.
+        RamblerWritingToolsRuntime.onMainPanelBeforeChipSelect(adapter, 3, true);
+        assertEquals(builtIn, RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+
+        // Opening the panel again starts clean.
+        RamblerWritingToolsRuntime.onMainPanelBeforeChipSelect(adapter, 1, true);
+        RamblerWritingToolsRuntime.customizeMainPanelStyles(new Object(), context, original);
+        assertEquals(builtIn, RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+
+        // With saved prompts first, the older panel runs the first one when it opens.
+        RamblerWritingToolsPrompts.writeMainPanelPlacement(
+                context, RamblerWritingToolsPrompts.PLACEMENT_FIRST);
+        Object first = new Object();
+        RamblerWritingToolsRuntime.customizeMainPanelStyles(first, context, original);
+        assertEquals(FakeBuiltInStyle.SUGGEST,
+                RamblerWritingToolsRuntime.normalizeMainPanelDefaultStyle(
+                        first, FakeBuiltInStyle.PROOFREAD));
+        assertEquals("Translate to Ukrainian",
+                RamblerWritingToolsRuntime.resolveSuggestInstruction(builtIn));
+    }
+
+    @Test
+    public void savedPromptsInTheOlderPanelDoNotBuildOnEachOther() {
+        String prompt = "Rules\n<EXAMPLE><PREVIOUS_INSTRUCTIONS>keep</PREVIOUS_INSTRUCTIONS></EXAMPLE>\n"
+                + "\n---\n## User's Current Request: Context Information\n"
+                + "<CURRENT_DRAFT>hi</CURRENT_DRAFT>\n"
+                + "<PREVIOUS_INSTRUCTIONS>\n<INSTRUCTION>Translate to French</INSTRUCTION>\n"
+                + "</PREVIOUS_INSTRUCTIONS>\n"
+                + "<PREVIOUS_AI_DRAFTS><DRAFT>salut</DRAFT></PREVIOUS_AI_DRAFTS>\n"
+                + "<INSTRUCTION>Translate to Ukrainian</INSTRUCTION>";
+        String cleaned = RamblerWritingToolsPrompts.withoutEarlierInstructions(
+                prompt, "Translate to Ukrainian");
+        assertFalse(cleaned.contains("French"));
+        assertFalse(cleaned.contains("salut"));
+        assertTrue(cleaned.contains("<PREVIOUS_INSTRUCTIONS>keep</PREVIOUS_INSTRUCTIONS>"));
+        assertTrue(cleaned.contains("<CURRENT_DRAFT>hi</CURRENT_DRAFT>"));
+        assertTrue(cleaned.endsWith("<INSTRUCTION>Translate to Ukrainian</INSTRUCTION>"));
+
+        // Typed follow-up edits still build on what came before.
+        assertEquals(prompt, RamblerWritingToolsPrompts.withoutEarlierInstructions(prompt, null));
+        assertEquals(prompt, RamblerWritingToolsPrompts.withoutEarlierInstructions(
+                prompt, "Make it short"));
     }
 
     @Test
