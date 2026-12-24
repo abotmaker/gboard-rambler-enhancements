@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### ✨ Improvements
+
+* **Gboard - See who does your edits:** The top of **AI Rewrite & saved prompts** now says whether your edits use your own AI service or Google's AI. If your service is missing or paused, you can fix it there with one tap
+* **Gboard - No more silent switch to Google:** If you tap a saved prompt without an AI service, a short message now says that Google's AI is doing the edit. It only shows up now and then
+* **Gboard - Clearer messages when your AI service fails:** Messages now name the service, such as "Couldn't reach Gemini", and tell you when Google's AI is used instead
+* **Gboard - One switch for your AI service:** It is now called **Use my AI service** and lists everything it is used for. If you turn on translation, custom prompts or quick actions while it is paused, you are asked whether to turn it on
+
+### 🐛 Bug Fixes
+
+* **Gboard - Restoring a backup:** Fix your API key being saved under the wrong AI service when the backup used a different one. Backups never hold keys, so you may need to add the key for that service again
+
 ## [4.0.1-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0...v4.0.1-dev.1) (2026-12-24)
 
 **This is a test version.** The fix below has been tested on an emulator with GboardSamsung, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.

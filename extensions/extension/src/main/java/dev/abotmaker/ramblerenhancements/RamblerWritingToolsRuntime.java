@@ -215,8 +215,10 @@ public final class RamblerWritingToolsRuntime {
                 || messages.isEmpty()) {
             return null;
         }
+        Context appContext = null;
+        RamblerWritingToolsByokClient.Config readyConfig = null;
         try {
-            Context appContext = context != null ? context.getApplicationContext() : null;
+            appContext = context != null ? context.getApplicationContext() : null;
             if (appContext == null) {
                 appContext = context != null ? context : RamblerFlagRuntime.resolveContext();
             }
@@ -226,22 +228,26 @@ public final class RamblerWritingToolsRuntime {
             RamblerFlagRuntime.seedAndRefreshIfNeeded(appContext);
             final RamblerWritingToolsByokClient.Config config =
                     RamblerWritingToolsByokClient.readConfig(appContext);
-            if (!config.isReady()) {
-                return null;
-            }
             final String rawPrompt = RamblerWritingToolsPrompts.withoutEarlierInstructions(
                     extractPromptTextFromMessages(messages), olderPanelInstruction);
             if (rawPrompt == null || rawPrompt.isEmpty()) {
                 return null;
             }
+            if (!config.isReady()) {
+                showGoogleHint(appContext, config, rawPrompt);
+                return null;
+            }
+            readyConfig = config;
             Object executor = resolveGrpcClientExecutor(grpcClient);
             if (executor == null) {
                 RamblerLog.w(TAG, "WT BYOK: could not resolve GenAiGrpcClient executor; falling back");
+                showNotSent(appContext, config);
                 return null;
             }
             Method scheduleMethod = findScheduleCallableMethod(executor.getClass());
             if (scheduleMethod == null) {
                 RamblerLog.w(TAG, "WT BYOK: could not resolve schedule(Callable,long,TimeUnit); falling back");
+                showNotSent(appContext, config);
                 return null;
             }
 
@@ -277,31 +283,21 @@ public final class RamblerWritingToolsRuntime {
                 }
 
                 if (config.fallbackToGboard) {
-                    final String providerLabel = config.providerLabel(toastContext);
                     final String fallbackToast = RamblerText.format(
                             toastContext,
                             R.string.rambler_err_fallback,
-                            RamblerByokError.message(toastContext, result));
-                    MAIN_HANDLER.post(() -> Toast.makeText(
-                            toastContext,
-                            fallbackToast,
-                            Toast.LENGTH_SHORT).show());
+                            RamblerByokError.message(toastContext, result, config));
+                    showToast(toastContext, fallbackToast);
                     Object fallback = invokeOriginalGboardPromptRequest(
                             grpcClient, context, messages, editorInfo, options);
                     if (fallback != null) {
                         return fallback;
                     }
                 }
-                final String errMsg = RamblerByokError.message(toastContext, result);
-                final String providerLabel = config.providerLabel(toastContext);
-                MAIN_HANDLER.post(() -> Toast.makeText(
+                showToast(toastContext, RamblerText.format(
                         toastContext,
-                        RamblerText.format(
-                                toastContext,
-                                R.string.rambler_wt_runtime_byok_error,
-                                providerLabel,
-                                errMsg),
-                        Toast.LENGTH_LONG).show());
+                        R.string.rambler_err_kept,
+                        RamblerByokError.message(toastContext, result, config)));
                 return buildGboardPromptResponseList(gboardLoader, "", "OTHER");
             };
 
@@ -309,8 +305,39 @@ public final class RamblerWritingToolsRuntime {
                     executor, task, Long.valueOf(0L), TimeUnit.MILLISECONDS);
         } catch (Throwable err) {
             RamblerLog.w(TAG, "maybeExecuteCustomLlmPrompt failed; falling back to Gboard Server", err);
+            if (readyConfig != null) {
+                showNotSent(appContext, readyConfig);
+            }
             return null;
         }
+    }
+
+    /** Now and then says that Google does this edit, so a weak result isn't a mystery. */
+    private static void showGoogleHint(
+            Context context, RamblerWritingToolsByokClient.Config config, String rawPrompt) {
+        if (RamblerWritingToolsByokClient.extractRequestFromGboardPrompt(rawPrompt)
+                .instruction.isEmpty()) {
+            return;
+        }
+        String hint = RamblerAiServiceHint.takeGoogleHint(
+                context, config, System.currentTimeMillis());
+        if (hint != null) {
+            showToast(context, hint);
+        }
+    }
+
+    /** The service is on, but the text never left for it and Google does the edit. */
+    private static void showNotSent(
+            Context context, RamblerWritingToolsByokClient.Config config) {
+        showToast(context, RamblerText.format(
+                context,
+                R.string.rambler_err_fallback,
+                RamblerText.format(
+                        context, R.string.rambler_err_not_sent, config.serviceName())));
+    }
+
+    private static void showToast(Context context, String message) {
+        MAIN_HANDLER.post(() -> Toast.makeText(context, message, Toast.LENGTH_LONG).show());
     }
 
     private static String extractPromptTextFromMessages(List<?> messages) {

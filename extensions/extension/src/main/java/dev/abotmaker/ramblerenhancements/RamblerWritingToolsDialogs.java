@@ -622,7 +622,7 @@ final class RamblerWritingToolsDialogs {
                                 probe.model));
                         testResult.setTextColor(pal.accent);
                     } else {
-                        testResult.setText("\u2717 " + RamblerByokError.message(activity, res)
+                        testResult.setText("\u2717 " + RamblerByokError.message(activity, res, probe)
                                 + "\n" + res.errorSummary);
                         testResult.setTextColor(0xFFD93025);
                     }

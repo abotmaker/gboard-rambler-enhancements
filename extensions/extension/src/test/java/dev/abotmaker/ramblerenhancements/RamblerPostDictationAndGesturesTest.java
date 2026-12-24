@@ -319,7 +319,7 @@ public class RamblerPostDictationAndGesturesTest {
         assertTrue(failedCalled.get());
         assertEquals(0, deleted.get());
         assertEquals(0, actionFired.get());
-        assertTrue(toasted.get().startsWith("Rate limit reached"));
+        assertTrue(toasted.get().startsWith("Groq limit reached"));
 
         // 4. Same-field reactivation does not bump generation; trailing space mismatch still matches.
         assertEquals("hello".length(), RamblerPostDictationByok.matchTailDeleteLength("say hello", "hello"));

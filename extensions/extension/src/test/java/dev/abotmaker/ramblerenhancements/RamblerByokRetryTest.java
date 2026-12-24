@@ -2,6 +2,8 @@ package dev.abotmaker.ramblerenhancements;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -140,8 +142,119 @@ public final class RamblerByokRetryTest {
         assertFalse(RamblerByokError.Kind.BAD_KEY.canRetry);
         assertFalse(RamblerByokError.Kind.BAD_MODEL.canRetry);
         assertTrue(RamblerByokError.Kind.RATE_LIMIT.canRetry);
-        assertEquals("AI service problem (HTTP 503).",
-                RamblerByokError.message(context, fail("HTTP 503: x", 503)));
+        RamblerWritingToolsByokClient.Config gemini = new RamblerWritingToolsByokClient.Config(
+                true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "m", true);
+        assertEquals("Gemini has a problem right now (HTTP 503).",
+                RamblerByokError.message(context, fail("HTTP 503: x", 503), gemini));
+        assertEquals("Couldn't reach Gemini. Check your internet.",
+                RamblerByokError.message(context, fail("UnknownHostException: x", 0), gemini));
+        assertEquals("Couldn't reach 192.168.1.20. Check your internet.",
+                RamblerByokError.message(context, fail("ConnectException: x", 0),
+                        service("http://192.168.1.20:11434/v1")));
+    }
+
+    @Test
+    public void everyFailureNamesTheServiceInEveryLanguage() {
+        int[] texts = {
+            R.string.rambler_err_offline, R.string.rambler_err_timeout, R.string.rambler_err_key,
+            R.string.rambler_err_rate, R.string.rambler_err_model, R.string.rambler_err_too_long,
+            R.string.rambler_err_server, R.string.rambler_err_empty, R.string.rambler_err_other,
+            R.string.rambler_err_other_http, R.string.rambler_err_not_sent,
+        };
+        for (String lang : RamblerText.supportedLanguageTags()) {
+            for (int text : texts) {
+                String shown = String.format(RamblerText.getInLanguage(text, lang), "Groq", 503);
+                assertTrue(lang + ": " + shown, shown.contains("Groq"));
+            }
+        }
+    }
+
+    private static RamblerWritingToolsByokClient.Config groq(boolean enabled, String key) {
+        return new RamblerWritingToolsByokClient.Config(
+                enabled, RamblerWritingToolsByokClient.PROVIDER_OPENAI, key,
+                RamblerWritingToolsByokClient.GROQ_BASE_URL, "m", true);
+    }
+
+    @Test
+    public void googleHintIsShownOnceADayAndThreeTimesAtMost() {
+        long day = RamblerAiServiceHint.DAY_MS;
+        long now = 1_000L * day;
+        RamblerWritingToolsByokClient.Config none = groq(false, "");
+        assertTrue(RamblerAiServiceHint.takeGoogleHint(context, none, now)
+                .contains("Add an AI service"));
+        assertNull(RamblerAiServiceHint.takeGoogleHint(context, none, now + day - 1));
+        assertNotNull(RamblerAiServiceHint.takeGoogleHint(context, none, now + day));
+        assertNotNull(RamblerAiServiceHint.takeGoogleHint(context, none, now + 2 * day));
+        assertNull(RamblerAiServiceHint.takeGoogleHint(context, none, now + 30 * day));
+
+        assertTrue("A paused service is said separately",
+                RamblerAiServiceHint.takeGoogleHint(context, groq(false, "k"), now)
+                        .contains("paused"));
+    }
+
+    @Test
+    public void pausedServiceIsExplainedInsteadOfDoingNothing() {
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(groq(false, "k"));
+        for (int i = 0; i < 2; i++) {
+            assertFalse(RamblerPostDictationByok.maybeRunAsync(
+                    context, pcn, editor, "com.whatsapp", "Hello team", 0));
+        }
+        assertEquals("Hello team", box);
+        assertEquals("Once, not after every dictation", Collections.singletonList(
+                "Your AI service is paused. Turn it on in Rambler settings. Text unchanged."),
+                toasts);
+
+        assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertEquals("Your AI service is paused. Turn it on in Rambler settings.",
+                toasts.get(toasts.size() - 1));
+    }
+
+    private static String backupUsing(Context context, String provider, String url) {
+        RamblerWritingToolsByokClient.writeConfig(context,
+                new RamblerWritingToolsByokClient.Config(true, provider, "from-backup", url, "m", true));
+        return RamblerBackupManager.exportJson(context);
+    }
+
+    @Test
+    public void restoringABackupNeverMovesAKeyToAnotherService() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
+        String gemini = backupUsing(context, RamblerWritingToolsByokClient.PROVIDER_GEMINI,
+                RamblerWritingToolsByokClient.DEFAULT_GEMINI_BASE_URL);
+        String ownServer = backupUsing(context, RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                "https://new.example/v1");
+        String groqBackup = backupUsing(context, RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                RamblerWritingToolsByokClient.GROQ_BASE_URL);
+
+        // Same service: the key stays.
+        RamblerWritingToolsByokClient.writeConfig(context, groq(true, "groq-key"));
+        RamblerBackupManager.importJson(context, groqBackup);
+        assertEquals("groq-key", RamblerWritingToolsByokClient.readConfig(context).apiKey);
+
+        // Another service: its own saved key is used and the Groq key is untouched.
+        RamblerWritingToolsByokClient.writeProviderApiKeys(context, Collections.singletonMap(
+                RamblerWritingToolsByokClient.PRESET_ID_GEMINI, "gemini-key"));
+        RamblerBackupManager.importJson(context, gemini);
+        RamblerWritingToolsByokClient.Config restored =
+                RamblerWritingToolsByokClient.readConfig(context);
+        assertEquals(RamblerWritingToolsByokClient.PROVIDER_GEMINI, restored.provider);
+        assertEquals("gemini-key", restored.apiKey);
+        assertEquals("groq-key", RamblerWritingToolsByokClient.readProviderApiKey(
+                context, RamblerWritingToolsByokClient.PRESET_ID_GROQ));
+
+        // Another service without a saved key, and another own server: no key at all.
+        RamblerWritingToolsByokClient.writeConfig(context, groq(true, "groq-key"));
+        RamblerWritingToolsByokClient.writeProviderApiKeys(context, Collections.singletonMap(
+                RamblerWritingToolsByokClient.PRESET_ID_GEMINI, ""));
+        RamblerBackupManager.importJson(context, gemini);
+        assertFalse(RamblerWritingToolsByokClient.readConfig(context).hasCredentials());
+
+        RamblerWritingToolsByokClient.writeConfig(context, service("https://old.example/v1"));
+        RamblerBackupManager.importJson(context, ownServer);
+        restored = RamblerWritingToolsByokClient.readConfig(context);
+        assertEquals("https://new.example/v1", restored.baseUrl);
+        assertEquals("", restored.apiKey);
     }
 
     @Test
@@ -150,7 +263,7 @@ public final class RamblerByokRetryTest {
         failure = fail("HTTP 429: slow down", 429);
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
         assertEquals("Hello team", box);
-        assertEquals("Rate limit reached. Wait a moment. Text unchanged.",
+        assertEquals("Groq limit reached. Wait a moment. Text unchanged.",
                 toasts.get(toasts.size() - 1));
 
         failure = null;

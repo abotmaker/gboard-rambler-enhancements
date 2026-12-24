@@ -1,6 +1,7 @@
 package dev.abotmaker.ramblerenhancements;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -27,17 +28,22 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @Config(sdk = 34)
 public class RamblerAdvancedFoldTest {
     private boolean cursorFeature;
+    private boolean writingTools;
     private Context context;
 
     @Before
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
         cursorFeature = RamblerDynamicConfig.FEATURE_CURSOR_EDITING;
-        RamblerDynamicConfig.FEATURE_CURSOR_EDITING = true;
+        writingTools = RamblerDynamicConfig.FEATURE_WRITING_TOOLS;
+        RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(true);
+        RamblerDynamicConfig.FEATURE_WRITING_TOOLS = true;
     }
 
     @After
     public void tearDown() {
+        RamblerEnhancementsTest.setAllFeatureFlagsForUiTest(false);
+        RamblerDynamicConfig.FEATURE_WRITING_TOOLS = writingTools;
         RamblerDynamicConfig.FEATURE_CURSOR_EDITING = cursorFeature;
     }
 
@@ -115,6 +121,64 @@ public class RamblerAdvancedFoldTest {
         assertTrue(toggle.getText().toString().endsWith("changed"));
         toggle.performClick();
         assertEquals(View.VISIBLE, window.findViewWithTag("byok_advanced").getVisibility());
+    }
+
+    private RamblerEnhancementsActivity openSection(String section) {
+        return Robolectric.buildActivity(
+                RamblerEnhancementsActivity.class,
+                new Intent(context, RamblerEnhancementsActivity.class)
+                        .putExtra(RamblerEnhancementsActivity.EXTRA_SECTION, section))
+                .setup()
+                .get();
+    }
+
+    private void saveGroq(boolean enabled) {
+        RamblerWritingToolsByokClient.writeConfig(context, new RamblerWritingToolsByokClient.Config(
+                enabled,
+                RamblerWritingToolsByokClient.PROVIDER_OPENAI,
+                "key",
+                RamblerWritingToolsByokClient.GROQ_BASE_URL,
+                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
+                true));
+    }
+
+    @Test
+    public void rewritePageSaysWhoDoesTheEditsAndTurnsAPausedServiceOn() {
+        RamblerEnhancementsActivity page =
+                openSection(RamblerEnhancementsActivity.SECTION_WRITING_TOOLS);
+        View row = page.findRegisteredRowForTesting("writing_tools_byok_config");
+        assertTrue(hasText(row, "Edits use: Google's AI"));
+
+        saveGroq(false);
+        page = openSection(RamblerEnhancementsActivity.SECTION_WRITING_TOOLS);
+        row = page.findRegisteredRowForTesting("writing_tools_byok_config");
+        assertTrue(hasText(row, "Edits use: Google's AI"));
+        row.performClick();
+
+        assertTrue(RamblerWritingToolsByokClient.readConfig(context).isReady());
+        assertTrue(hasText(
+                page.findRegisteredRowForTesting("writing_tools_byok_config"), "Edits use: Groq"));
+    }
+
+    @Test
+    public void translationAsksBeforeTurningThePausedServiceOn() {
+        saveGroq(false);
+        RamblerEnhancementsActivity page = openSection(RamblerEnhancementsActivity.SECTION_POST_AI);
+
+        page.findRegisteredRowForTesting("voice_translate").performClick();
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+        assertFalse(RamblerWritingToolsByokClient.readConfig(context).enabled);
+
+        page.findRegisteredRowForTesting("voice_translate").performClick();
+        ShadowAlertDialog.getLatestAlertDialog()
+                .getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(RamblerEnhancementsSettings.readVoiceTranslateEnabled(context));
+        assertTrue(RamblerWritingToolsByokClient.readConfig(context).isReady());
     }
 
     private static boolean hasText(View view, String text) {

@@ -757,16 +757,13 @@ public final class RamblerBackupManager {
                         || writingToolsObj.has("byokFallbackToGboard")) {
                     RamblerWritingToolsByokClient.Config existingByok =
                             RamblerWritingToolsByokClient.readConfig(context);
-                    RamblerWritingToolsByokClient.writeConfig(
+                    RamblerWritingToolsByokClient.writeRestoredConfig(
                             context,
-                            new RamblerWritingToolsByokClient.Config(
-                                    existingByok.enabled,
-                                    writingToolsObj.optString("byokProvider", existingByok.provider),
-                                    existingByok.apiKey,
-                                    writingToolsObj.optString("byokBaseUrl", existingByok.baseUrl),
-                                    writingToolsObj.optString("byokModel", existingByok.model),
-                                    writingToolsObj.optBoolean(
-                                            "byokFallbackToGboard", existingByok.fallbackToGboard)));
+                            writingToolsObj.optString("byokProvider", existingByok.provider),
+                            writingToolsObj.optString("byokBaseUrl", existingByok.baseUrl),
+                            writingToolsObj.optString("byokModel", existingByok.model),
+                            writingToolsObj.optBoolean(
+                                    "byokFallbackToGboard", existingByok.fallbackToGboard));
                 }
                 restoredSections++;
             }

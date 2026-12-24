@@ -261,6 +261,17 @@ public final class RamblerWritingToolsByokClient {
             return RamblerText.get(context, R.string.rambler_wt_byok_format_openai);
         }
 
+        /** Short name for messages. Your own server is named by its address. */
+        public String serviceName() {
+            if (PROVIDER_GEMINI.equals(provider)) {
+                return "Gemini";
+            }
+            URL server = PRESET_ID_CUSTOM.equals(presetId()) ? parseUrl(baseUrl) : null;
+            return server == null || server.getHost().isEmpty()
+                    ? providerLabel()
+                    : server.getHost();
+        }
+
         public String maskedKey() {
             return maskedKey(null);
         }
@@ -712,6 +723,28 @@ public final class RamblerWritingToolsByokClient {
             RamblerLog.w(TAG, "Failed to save AI Write BYOK config", err);
             return false;
         }
+    }
+
+    /**
+     * Applies a backup, which never holds keys. A key belongs to one service, so the current one
+     * is only kept when the backup uses that same service; otherwise the key saved for the
+     * restored service is used, if there is one.
+     */
+    static boolean writeRestoredConfig(
+            Context context, String provider, String baseUrl, String model, boolean fallback) {
+        Config current = readConfig(context);
+        Config restored = new Config(current.enabled, provider, "", baseUrl, model, fallback);
+        String preset = restored.presetId();
+        String key;
+        if (!preset.equals(current.presetId())) {
+            key = PRESET_ID_CUSTOM.equals(preset) ? "" : readProviderApiKey(context, preset);
+        } else if (PRESET_ID_CUSTOM.equals(preset) && !restored.baseUrl.equals(current.baseUrl)) {
+            key = "";
+        } else {
+            key = current.apiKey;
+        }
+        return writeConfig(
+                context, new Config(current.enabled, provider, key, baseUrl, model, fallback));
     }
 
     public static boolean writeEnabled(Context context, boolean enabled) {

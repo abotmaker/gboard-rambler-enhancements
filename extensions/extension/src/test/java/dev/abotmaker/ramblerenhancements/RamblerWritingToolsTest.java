@@ -1054,6 +1054,63 @@ public final class RamblerWritingToolsTest {
         grpcClient.e.shutdownNow();
     }
 
+    /** A Gboard client without the executor the patch needs, as after a Gboard update. */
+    public static final class UnknownGrpcClient {
+    }
+
+    private static String latestToast() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        String text = org.robolectric.shadows.ShadowToast.getTextOfLatestToast();
+        org.robolectric.shadows.ShadowToast.reset();
+        return text;
+    }
+
+    @Test
+    public void rewriteSaysWhenTheTextDidNotReachTheUsersService() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerDynamicConfig.FEATURE_WRITING_TOOLS = true;
+        RamblerDynamicConfig.WRITING_TOOLS_BYOK_RESPONSE_CLASS = FakeOvv.class.getName();
+        RamblerDynamicConfig.WRITING_TOOLS_BYOK_LIST_CLASS = FakeWyx.class.getName();
+        java.util.List<Object> messages = java.util.Collections.singletonList(
+                new FakePromptMessage(
+                        "<CONTEXT><CURRENT_DRAFT>Hello world</CURRENT_DRAFT></CONTEXT>\n"
+                                + "<INSTRUCTION>Translate to French</INSTRUCTION>\n---"));
+        FakeGrpcClient client = new FakeGrpcClient();
+        latestToast();
+
+        // No key: Google does it, said once and not on the next edit.
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        false, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "", "", "", true));
+        assertNull(RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
+                client, context, messages, null, null));
+        assertEquals("Google's AI is doing this edit. Add an AI service for better translations.",
+                latestToast());
+        assertNull(RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
+                client, context, messages, null, null));
+        assertNull(latestToast());
+
+        // The service is on, but the text can't be handed over.
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "", true));
+        assertNull(RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
+                new UnknownGrpcClient(), context, messages, null, null));
+        assertEquals("Couldn't send this to Gemini. Google's AI is used instead.", latestToast());
+
+        // The service can't be reached and Google is not allowed to step in.
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(
+                new RamblerWritingToolsByokClient.Config(
+                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "", false));
+        RamblerWritingToolsByokClient.setTransportForTesting((url, apiKey, provider, jsonBody) -> {
+            throw new java.net.UnknownHostException("no internet");
+        });
+        ((java.util.concurrent.Future<?>) RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
+                client, context, messages, null, null)).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("Couldn't reach Gemini. Check your internet. Text unchanged.", latestToast());
+        client.e.shutdownNow();
+    }
+
     @Test
     public void promptPanelAttachesChipsBarInsideMeasuredHeaderContainer() {
         Context context = RuntimeEnvironment.getApplication();

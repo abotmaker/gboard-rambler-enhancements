@@ -2159,6 +2159,77 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerWritingToolsPrompts.readHiddenBuiltInStyles(this);
         String placement = RamblerWritingToolsPrompts.readMainPanelPlacement(this);
 
+        RamblerWritingToolsByokClient.Config byokConfig =
+                RamblerWritingToolsByokClient.readConfig(this);
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_hub_byok_title));
+        LinearLayout byokGroup = RamblerUiKit.createCardGroup(this, false);
+        String byokSubtitle;
+        if (byokConfig.hasCredentials()) {
+            List<String> byokParts = new ArrayList<String>();
+            byokParts.add(RamblerText.format(
+                    this,
+                    R.string.rambler_hub_byok_summary_configured,
+                    byokConfig.providerLabel(),
+                    byokConfig.model,
+                    byokConfig.maskedKey(this)));
+            if (byokConfig.fallbackToGboard) {
+                byokParts.add(RamblerText.get(this, R.string.rambler_hub_byok_part_fallback));
+            }
+            if (!byokConfig.enabled) {
+                byokParts.add(RamblerText.get(this, R.string.rambler_stats_badge_paused));
+            }
+            byokSubtitle = joinMiddleDot(byokParts);
+        } else {
+            byokSubtitle = RamblerText.get(this, R.string.rambler_ai_edits_summary_empty);
+        }
+        boolean byokPaused = !byokConfig.isReady() && byokConfig.hasCredentials();
+        addGroupRow(
+                byokGroup,
+                "writing_tools_byok_config",
+                RamblerText.format(
+                        this,
+                        R.string.rambler_ai_edits_use,
+                        byokConfig.isReady()
+                                ? byokConfig.serviceName()
+                                : RamblerText.get(this, R.string.rambler_ai_google)),
+                byokSubtitle,
+                RamblerText.get(
+                        this,
+                        byokConfig.isReady()
+                                ? R.string.rambler_wt_byok_badge_change
+                                : byokPaused
+                                        ? R.string.rambler_ai_turn_on
+                                        : R.string.rambler_hub_byok_badge_setup),
+                true,
+                () -> {
+                    if (byokPaused) {
+                        turnOnAiService();
+                        return;
+                    }
+                    RamblerWritingToolsDialogs.showByokConfigDialog(
+                            this, this::refreshUiPreservingScroll, false);
+                });
+        addGroupToggleRow(
+                byokGroup,
+                "writing_tools_byok_enabled",
+                RamblerText.get(this, R.string.rambler_wt_byok_toggle_title),
+                null,
+                RamblerText.get(this, R.string.rambler_wt_byok_toggle_summary),
+                byokConfig.isReady(),
+                checked -> {
+                    if (checked && !byokConfig.hasCredentials()) {
+                        RamblerWritingToolsDialogs.showByokConfigDialog(
+                                this, this::refreshUiPreservingScroll, false);
+                        refreshUiPreservingScroll();
+                        return;
+                    }
+                    if (!RamblerWritingToolsByokClient.writeEnabled(this, checked)) {
+                        showToast(RamblerText.get(this, R.string.rambler_wt_byok_toggle_err));
+                    }
+                    refreshUiPreservingScroll();
+                });
+        addGroupToParent(contentContainer, byokGroup);
+
         addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_wt_sec_header));
         LinearLayout wtGroup = RamblerUiKit.createCardGroup(this, false);
         addGroupToggleRow(
@@ -2185,65 +2256,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                     () -> showWritingToolsPlacementDialog(placement));
         }
         addGroupToParent(contentContainer, wtGroup);
-
-        RamblerWritingToolsByokClient.Config byokConfig =
-                RamblerWritingToolsByokClient.readConfig(this);
-        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_hub_byok_title));
-        LinearLayout byokGroup = RamblerUiKit.createCardGroup(this, false);
-        addGroupToggleRow(
-                byokGroup,
-                "writing_tools_byok_enabled",
-                RamblerText.get(this, R.string.rambler_wt_byok_toggle_title),
-                null,
-                RamblerText.get(this, R.string.rambler_wt_byok_toggle_summary),
-                byokConfig.isReady(),
-                checked -> {
-                    if (checked && !byokConfig.hasCredentials()) {
-                        RamblerWritingToolsDialogs.showByokConfigDialog(
-                                this, this::refreshUiPreservingScroll, false);
-                        refreshUiPreservingScroll();
-                        return;
-                    }
-                    if (!RamblerWritingToolsByokClient.writeEnabled(this, checked)) {
-                        showToast(RamblerText.get(this, R.string.rambler_wt_byok_toggle_err));
-                    }
-                    refreshUiPreservingScroll();
-                });
-        String byokSubtitle;
-        if (byokConfig.hasCredentials()) {
-            List<String> byokParts = new ArrayList<String>();
-            byokParts.add(RamblerText.format(
-                    this,
-                    R.string.rambler_hub_byok_summary_configured,
-                    byokConfig.providerLabel(),
-                    byokConfig.model,
-                    byokConfig.maskedKey(this)));
-            if (byokConfig.fallbackToGboard) {
-                byokParts.add(RamblerText.get(this, R.string.rambler_hub_byok_part_fallback));
-            }
-            if (!byokConfig.enabled) {
-                byokParts.add(RamblerText.get(this, R.string.rambler_stats_badge_paused));
-            }
-            byokSubtitle = joinMiddleDot(byokParts);
-        } else {
-            byokSubtitle = RamblerText.get(this, R.string.rambler_wt_byok_row_summary_empty);
-        }
-        addGroupRow(
-                byokGroup,
-                "writing_tools_byok_config",
-                RamblerText.get(this, R.string.rambler_wt_byok_row_title),
-                byokSubtitle,
-                byokConfig.isReady()
-                        ? RamblerText.get(this, R.string.rambler_wt_byok_badge_change)
-                        : RamblerText.get(
-                                this,
-                                byokConfig.hasCredentials()
-                                        ? R.string.rambler_common_edit
-                                        : R.string.rambler_hub_byok_badge_setup),
-                true,
-                () -> RamblerWritingToolsDialogs.showByokConfigDialog(
-                        this, this::refreshUiPreservingScroll, false));
-        addGroupToParent(contentContainer, byokGroup);
 
         addSectionHeader(
                 contentContainer,
@@ -3859,6 +3871,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                         refreshUiPreservingScroll();
                         return;
                     }
+                    if (checked && !byokCfg.isReady()) {
+                        askToTurnOnAiService(byokCfg, () -> {
+                            RamblerEnhancementsSettings.writeVoiceTranslateEnabled(this, true);
+                        });
+                        refreshUiPreservingScroll();
+                        return;
+                    }
                     RamblerEnhancementsSettings.writeVoiceTranslateEnabled(this, checked);
                     refreshUiPreservingScroll();
                 });
@@ -3978,6 +3997,13 @@ public final class RamblerEnhancementsActivity extends Activity {
                         refreshUiPreservingScroll();
                         return;
                     }
+                    if (checked && !byokCfg.isReady()) {
+                        askToTurnOnAiService(byokCfg, () -> {
+                            RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(this, true);
+                        });
+                        refreshUiPreservingScroll();
+                        return;
+                    }
                     RamblerEnhancementsSettings.writeCustomPostPromptsEnabled(this, checked);
                     refreshUiPreservingScroll();
                 });
@@ -4077,6 +4103,14 @@ public final class RamblerEnhancementsActivity extends Activity {
                     if (checked && !byokCfg.hasCredentials()) {
                         RamblerWritingToolsDialogs.showByokConfigDialog(
                                 this, this::refreshUiPreservingScroll);
+                        refreshUiPreservingScroll();
+                        return;
+                    }
+                    if (checked && !byokCfg.isReady()) {
+                        askToTurnOnAiService(byokCfg, () -> {
+                            RamblerEnhancementsSettings.writePostActionChipsEnabled(this, true);
+                            RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
+                        });
                         refreshUiPreservingScroll();
                         return;
                     }
@@ -5554,6 +5588,34 @@ public final class RamblerEnhancementsActivity extends Activity {
             return RamblerText.get(this, R.string.rambler_beh_spacebar_desc_toggle);
         }
         return RamblerText.get(this, R.string.rambler_beh_spacebar_desc_hybrid);
+    }
+
+    private boolean turnOnAiService() {
+        boolean saved = RamblerWritingToolsByokClient.writeEnabled(this, true);
+        if (!saved) {
+            showToast(RamblerText.get(this, R.string.rambler_wt_byok_toggle_err));
+        }
+        refreshUiPreservingScroll();
+        return saved;
+    }
+
+    /** A feature that needs the paused service would look on but do nothing, so ask first. */
+    private void askToTurnOnAiService(
+            RamblerWritingToolsByokClient.Config config, Runnable turnOnFeature) {
+        new AlertDialog.Builder(this)
+                .setTitle(RamblerText.get(this, R.string.rambler_ai_ask_title))
+                .setMessage(RamblerText.format(
+                        this, R.string.rambler_ai_ask_message, config.serviceName()))
+                .setPositiveButton(
+                        RamblerText.get(this, R.string.rambler_ai_turn_on),
+                        (ignored, which) -> {
+                            if (turnOnAiService()) {
+                                turnOnFeature.run();
+                                refreshUiPreservingScroll();
+                            }
+                        })
+                .setNegativeButton(RamblerText.get(this, R.string.rambler_common_cancel), null)
+                .show();
     }
 
     private void showConfirmDialog(String title, String message, Runnable onConfirm) {

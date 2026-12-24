@@ -56,7 +56,7 @@ Your **AI service** is only used for **"Describe your edit"** and your **saved p
 
 ### Long paragraphs, translations, or script conversions get cut off or hallucinate on Google's server
 Google's built-in Gboard Server model has a tight output limit (~256 tokens) and frequently struggles with long paragraphs, translations, or non-Latin scripts.
-- Open **Rambler Enhancements -> AI -> AI service**, choose a service, paste your key and turn on **Use my AI service for AI Rewrite**.
+- Open **Rambler Enhancements -> AI -> AI service**, choose a service, paste your key and turn on **Use my AI service**. The top of **AI Rewrite & saved prompts** shows who does your edits, for example **Edits use: Groq**.
 - **Groq (free tier, selected by default)** is usually the fastest (~250 to 600 ms). Gemini (free tier), OpenRouter (free tier) and OpenAI are also built in, with a link to get a key for each. For Ollama or another server, tap **Advanced (custom server or model)**.
 - Tap **Test connection** to check your key before saving.
 
@@ -69,13 +69,15 @@ Google's built-in Gboard Server model has a tight output limit (~256 tokens) and
 ### My AI service shows an error. What does it mean?
 | Message | What to do |
 |---|---|
-| **Can't reach the AI service** | Check your internet connection. |
-| **API key rejected** | Open **AI service** and paste the key again. Keys are not included in backups, so you need to add them again on a new phone. |
-| **Rate limit reached** | You have used up the free allowance for now. Wait a moment, or add a backup service. |
-| **Model or server not found** | Open **AI service -> Advanced** and check the model name and server address. |
-| **AI service problem (HTTP 5xx)** | The service itself is having trouble. Try again later. |
+| **Couldn't reach Groq** (or your service) | Your text didn't arrive there. Check your internet connection. |
+| **Couldn't send this to Groq** | Your text never left for your service. Please send a report from **Help**. |
+| **Google's AI is doing this edit** | You have no AI service yet, or it is paused. Turn it on at the top of **AI Rewrite & saved prompts**. |
+| **Rejected your API key** | Open **AI service** and paste the key again. Keys are not included in backups, so you need to add them again on a new phone. |
+| **Limit reached** | You have used up the free allowance for now. Wait a moment, or add a backup service. |
+| **Can't find the model** | Open **AI service -> Advanced** and check the model name and server address. |
+| **Has a problem right now (HTTP 5xx)** | The service itself is having trouble. Try again later. |
 
-To keep working when one service fails, choose a **Backup AI service** under **AI service -> Advanced**. For AI Rewrite, you can also keep **Use Gboard if my service fails** on.
+To keep working when one service fails, choose a **Backup AI service** under **AI service -> Advanced**. For AI Rewrite, you can also keep **Use Gboard if my service fails** on. Google's AI then does the edit, and a message says so.
 
 ### Does my AI service affect dictation speed or accuracy?
 Not on its own. Rambler turns your speech into text without it. It adds a short wait after you speak only if you turn on **Translate what I say** or **Use custom prompts** under **AI -> Translate & AI actions**.

@@ -562,7 +562,7 @@ public final class RamblerPostDictationByok {
         final RamblerWritingToolsByokClient.Config config =
                 RamblerWritingToolsByokClient.readConfig(appCtx);
         if (!config.isReady()) {
-            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_setup_byok));
+            toast.show(appCtx, RamblerAiServiceHint.notReadyMessage(appCtx, config));
             return false;
         }
         List<ActionChip> chips = resolveEffectiveActionChips(appCtx);
@@ -923,6 +923,14 @@ public final class RamblerPostDictationByok {
             logInfo("skip: BYOK not ready (enabled=" + config.enabled
                     + " hasCreds=" + config.hasCredentials()
                     + " provider=" + config.provider + ")");
+            String hint = RamblerAiServiceHint.takeSkippedHint(
+                    context, config, System.currentTimeMillis());
+            if (hint != null) {
+                ToastNotifier toast = toastOverrideForTesting != null
+                        ? toastOverrideForTesting
+                        : DEFAULT_TOAST;
+                toast.show(context, hint);
+            }
             return false;
         }
 
@@ -1155,6 +1163,7 @@ public final class RamblerPostDictationByok {
         final RamblerWritingToolsByokClient.Config config =
                 RamblerWritingToolsByokClient.readConfig(appCtx);
         if (!config.isReady()) {
+            toast.show(appCtx, RamblerAiServiceHint.notReadyMessage(appCtx, config));
             return false;
         }
         String chipSource = (session.chipBaseText != null && !session.chipBaseText.trim().isEmpty())
@@ -1216,7 +1225,7 @@ public final class RamblerPostDictationByok {
         final RamblerWritingToolsByokClient.Config config =
                 RamblerWritingToolsByokClient.readConfig(appCtx);
         if (!config.isReady()) {
-            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_setup_byok));
+            toast.show(appCtx, RamblerAiServiceHint.notReadyMessage(appCtx, config));
             return false;
         }
         session.promptInputActive = true;
@@ -1280,7 +1289,7 @@ public final class RamblerPostDictationByok {
         final RamblerWritingToolsByokClient.Config config =
                 RamblerWritingToolsByokClient.readConfig(appCtx);
         if (!config.isReady()) {
-            toast.show(appCtx, RamblerText.get(appCtx, R.string.rambler_pd_chips_toast_setup_byok));
+            toast.show(appCtx, RamblerAiServiceHint.notReadyMessage(appCtx, config));
             showSessionBar(appCtx, session);
             if (session.manualSticky && !runInlineForTesting) {
                 scheduleStickyEmptyCheck(appCtx, session, STICKY_EMPTY_POLL_MS);
@@ -1845,7 +1854,10 @@ public final class RamblerPostDictationByok {
     private static String failureMessage(
             Context context, RamblerWritingToolsByokClient.CallResult result) {
         return RamblerText.format(
-                context, R.string.rambler_err_kept, RamblerByokError.message(context, result));
+                context,
+                R.string.rambler_err_kept,
+                RamblerByokError.message(
+                        context, result, RamblerWritingToolsByokClient.readConfig(context)));
     }
 
     /** Shows a Retry pill for a failed translation or prompt that ran right after dictation. */
@@ -1889,7 +1901,7 @@ public final class RamblerPostDictationByok {
             ToastNotifier toast = toastOverrideForTesting != null
                     ? toastOverrideForTesting
                     : DEFAULT_TOAST;
-            toast.show(context, RamblerText.get(context, R.string.rambler_pd_chips_toast_setup_byok));
+            toast.show(context, RamblerAiServiceHint.notReadyMessage(context, config));
             clearActiveSession();
             return;
         }
