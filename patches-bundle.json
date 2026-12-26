@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T12:25:00",
-  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+. This test version fixes GboardSamsung's Cursor control overlay hijacking space bar hold-to-dictate, and removes the unstable Google fallback option in AI Rewrite. Please save a backup first.",
-  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.1-dev.3/patches-4.0.1-dev.3.mpp",
+  "created_at": "2026-12-26T19:13:00",
+  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+. This test version adds an opt-in experimental Live transcription preview above the keyboard under Dictating, with floating pill and docked bar styles, voice-reactive indicator, and fast vs multilingual preview modes. Please save a backup first.",
+  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.1-dev.4/patches-4.0.1-dev.4.mpp",
   "signature_download_url": "",
-  "version": "4.0.1-dev.3"
+  "version": "4.0.1-dev.4"
 }

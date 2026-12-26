@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.0.1-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.3...v4.0.1-dev.4) (2026-12-26)
+
+**This is a test version.** It has been tested on a real phone with Gboard 18.8.3 (including with GboardWu), but not yet on Gboard 18.5.4. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ Features
+
+* **Gboard - Live transcription preview (experimental):** Opt-in live caption overlay above the keyboard while speaking, available under **Dictating → Live transcription preview** (off by default). Shows a compact voice-reactive 3-bar coral indicator as soon as the mic opens, streams live words with two-tone committed/partial contrast, and smoothly hands off to Rambler's polished output without touching the app's text box
+* **Gboard - Live preview customization:** Choose between **Floating pill** or slim edge-to-edge **Docked bar**, **2 lines** or **Compact (1 line)** (auto-collapses to 1 line in landscape), **Fast (keyboard)** vs **Multilingual (slower)** preview language mode, and whether to show the indicator while waiting. Supports Material You dynamic surface tinting, RTL/LTR scripts, backup/restore, settings search, and Russian/Ukrainian translations
+
 ## [4.0.1-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.2...v4.0.1-dev.3) (2026-12-26)
 
 **This is a test version.** It has been tested on an emulator together with GboardSamsung, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
