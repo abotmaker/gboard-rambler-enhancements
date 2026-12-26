@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.0.1-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.2...v4.0.1-dev.3) (2026-12-26)
+
+**This is a test version.** It has been tested on an emulator together with GboardSamsung, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Holding the space bar with GboardSamsung:** Fix GboardSamsung's "Cursor control" overlay hijacking space bar hold-to-dictate even when **Samsung Spacebar Gestures** is unchecked (when **Cursor Magnifier** or **Shift Case Cycling** is selected). You can now keep those patches on while using space bar hold and slide-up hands-free (keep **Samsung Spacebar Gestures** unchecked)
+
+### ✨ Improvements
+
+* **Gboard - Cleaner AI service settings:** Remove the **Use Gboard if my service fails** fallback option in AI Rewrite. When your own AI service fails, your text stays untouched with a clear error message instead of falling back to Google's unstable server; use **Backup AI service** under **Advanced** if you want a backup
+
 ## [4.0.1-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.1...v4.0.1-dev.2) (2026-12-24)
 
 **This is a test version.** It has been tested on an emulator, including updating from 4.0.0 and 4.0.1-dev.1, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
