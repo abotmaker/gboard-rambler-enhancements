@@ -5315,6 +5315,35 @@ public final class RamblerEnhancementsActivity extends Activity {
                     }
                 });
         addGroupToParent(contentContainer, group);
+
+        addSectionHeader(contentContainer, RamblerText.get(this, R.string.rambler_defaults_sec_header));
+        LinearLayout defaultsGroup = RamblerUiKit.createCardGroup(this, false);
+        addGroupRow(
+                defaultsGroup,
+                "restore_defaults",
+                RamblerText.get(this, R.string.rambler_defaults_title),
+                RamblerText.get(this, R.string.rambler_defaults_summary),
+                RamblerText.get(this, R.string.rambler_common_reset),
+                true,
+                this::confirmRestoreDefaults);
+        addGroupToParent(contentContainer, defaultsGroup);
+    }
+
+    private void confirmRestoreDefaults() {
+        new AlertDialog.Builder(this)
+                .setTitle(RamblerText.get(this, R.string.rambler_defaults_dialog_title))
+                .setMessage(RamblerText.get(this, R.string.rambler_defaults_dialog_message))
+                .setPositiveButton(
+                        RamblerText.get(this, R.string.rambler_common_reset),
+                        (ignored, which) -> {
+                            boolean restored = RamblerDefaultSettings.restore(this);
+                            showToast(RamblerText.get(this, restored
+                                    ? R.string.rambler_defaults_toast_done
+                                    : R.string.rambler_defaults_toast_failed));
+                            refreshUiPreservingScroll();
+                        })
+                .setNegativeButton(RamblerText.get(this, R.string.rambler_common_cancel), null)
+                .show();
     }
 
     // =========================================================================

@@ -281,6 +281,17 @@ public class RamblerToolbarPlacementTest {
     }
 
     @Test
+    public void restoringDefaultsTakesTheButtonOffTheOpenToolbar() {
+        FakeController keyboard = openKeyboard(null);
+        turnQuickActions(true);
+        assertTrue(keyboard.visible().contains(QUICK));
+
+        RamblerDefaultSettings.restore(context);
+        idle();
+        assertFalse(keyboard.visible().contains(QUICK));
+    }
+
+    @Test
     public void gifMakesRoomSoTheClipboardStays() {
         defaults = Arrays.asList("sticker", "gif_search", "clipboard", "settings");
         FakeController keyboard = openKeyboard(null);

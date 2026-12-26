@@ -920,6 +920,13 @@
     <string name="rambler_backup_import_badge">Восстановить</string>
     <string name="rambler_backup_toast_exported">Резервная копия сохранена.</string>
     <string name="rambler_backup_toast_export_failed">Не удалось записать файл резервной копии.</string>
+    <string name="rambler_defaults_sec_header">Настройки по умолчанию</string>
+    <string name="rambler_defaults_title">Вернуть настройки по умолчанию</string>
+    <string name="rambler_defaults_summary">Возвращает все переключатели и параметры к исходным. Ваши слова, правила и запросы останутся.</string>
+    <string name="rambler_defaults_dialog_title">Вернуть настройки по умолчанию?</string>
+    <string name="rambler_defaults_dialog_message">Все переключатели и параметры, включая цвета и звуки, вернутся к исходным.\n\nОстанутся: ваши слова, стили письма, запросы, сокращения, сервис ИИ, история, статистика и язык интерфейса. Запись истории и статистики тоже останется включённой или выключенной, как сейчас.\n\nХотите иметь возможность вернуться? Сначала сохраните настройки в файл.</string>
+    <string name="rambler_defaults_toast_done">Настройки по умолчанию восстановлены.</string>
+    <string name="rambler_defaults_toast_failed">Не удалось восстановить некоторые настройки. Попробуйте ещё раз.</string>
     <string name="rambler_act_toast_loading_apps">Загрузка установленных приложений…</string>
     <string name="rambler_act_toast_no_file_picker">Не удалось открыть выбор файла.</string>
     <string name="rambler_act_toast_no_save_dialog">Не удалось открыть диалог сохранения.</string>

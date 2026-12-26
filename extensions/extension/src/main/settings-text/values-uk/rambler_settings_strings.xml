@@ -920,6 +920,13 @@
     <string name="rambler_backup_import_badge">Відновити</string>
     <string name="rambler_backup_toast_exported">Резервну копію збережено.</string>
     <string name="rambler_backup_toast_export_failed">Не вдалося записати файл резервної копії.</string>
+    <string name="rambler_defaults_sec_header">Типові налаштування</string>
+    <string name="rambler_defaults_title">Повернути типові налаштування</string>
+    <string name="rambler_defaults_summary">Повертає всі перемикачі та параметри до початкових. Ваші слова, правила та запити залишаться.</string>
+    <string name="rambler_defaults_dialog_title">Повернути типові налаштування?</string>
+    <string name="rambler_defaults_dialog_message">Усі перемикачі та параметри, зокрема кольори та звуки, повернуться до початкових.\n\nЗалишаться: ваші слова, стилі письма, запити, скорочення, сервіс ШІ, історія, статистика та мова інтерфейсу. Запис історії та статистики теж залишиться увімкненим або вимкненим, як зараз.\n\nХочете мати змогу повернутися? Спочатку збережіть налаштування у файл.</string>
+    <string name="rambler_defaults_toast_done">Типові налаштування відновлено.</string>
+    <string name="rambler_defaults_toast_failed">Не вдалося відновити деякі налаштування. Спробуйте ще раз.</string>
     <string name="rambler_act_toast_loading_apps">Завантаження встановлених додатків…</string>
     <string name="rambler_act_toast_no_file_picker">Не вдалося відкрити засіб вибору файлів.</string>
     <string name="rambler_act_toast_no_save_dialog">Не вдалося відкрити діалог збереження.</string>

@@ -876,6 +876,13 @@
     <string name="rambler_backup_import_badge">Restore</string>
     <string name="rambler_backup_toast_exported">Backup saved.</string>
     <string name="rambler_backup_toast_export_failed">Failed to write backup file.</string>
+    <string name="rambler_defaults_sec_header">Default settings</string>
+    <string name="rambler_defaults_title">Restore default settings</string>
+    <string name="rambler_defaults_summary">Puts all switches and options back to how they started. Your words, rules and prompts stay.</string>
+    <string name="rambler_defaults_dialog_title">Restore default settings?</string>
+    <string name="rambler_defaults_dialog_message">All switches and options go back to how they started, including colors and sounds.\n\nThese stay: your words, writing styles, prompts, shortcuts, AI service, history, stats and app language. History and stats also stay on or off as they are.\n\nWant to be able to go back? Save your settings to a file first.</string>
+    <string name="rambler_defaults_toast_done">Default settings restored.</string>
+    <string name="rambler_defaults_toast_failed">Some settings could not be restored. Please try again.</string>
     <string name="rambler_act_toast_loading_apps">Loading installed apps…</string>
     <string name="rambler_act_toast_no_file_picker">Could not open file picker.</string>
     <string name="rambler_act_toast_no_save_dialog">Could not open save dialog.</string>
