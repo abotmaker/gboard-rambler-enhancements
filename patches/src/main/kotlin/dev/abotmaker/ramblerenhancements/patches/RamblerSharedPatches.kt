@@ -112,6 +112,7 @@ internal class RamblerPatchRunState {
     var sessionBundleTargets: SessionBundleTargets? = null
     var minimizeKeyboardButtonHooked: Boolean = false
     var rotationGraceHooked: Boolean = false
+    var livePreviewHooked: Boolean = false
     var collapsedWidgetThemeTargets: CollapsedWidgetThemeTargets? = null
     var activateHookTargets: ActivateHookTargets? = null
     var commitPipelineTargets: CommitPipelineTargets? = null
@@ -261,6 +262,12 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             state.learnedFixesTargets = learnedTargets
             installLearnedFixesHooks(learnedTargets)
             state.rotationGraceHooked = installRamblerRotationHooks(this, agentic.extensionClass)
+            state.livePreviewHooked = runCatching {
+                installRamblerLivePreviewHooks(this, agentic.extensionClass, lifecycleTargets)
+            }.onFailure { err ->
+                System.err.println("[RamblerLivePreview] Hook failed: $err")
+                err.printStackTrace(System.err)
+            }.getOrElse { false }
             val minimizeTargets = RamblerDynamicResolver.resolveRamblerMinimizeButtonTargets(this)
             if (minimizeTargets != null) {
                 installRamblerMinimizeButtonHooks(minimizeTargets)
@@ -1135,6 +1142,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_PRODUCTIVITY_TOOLS", RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures)
     putBool("FEATURE_MINIMIZE_KEYBOARD_BUTTON", state.minimizeKeyboardButtonHooked)
     putBool("FEATURE_ROTATION_GRACE", state.rotationGraceHooked)
+    putBool("FEATURE_LIVE_PREVIEW", state.livePreviewHooked)
     putBool("FEATURE_WRITING_TOOLS", RamblerFeature.WRITING_TOOLS in state.selectedFeatures)
 
     // Named in the in-app problem report so "it does not show up" can be diagnosed.
