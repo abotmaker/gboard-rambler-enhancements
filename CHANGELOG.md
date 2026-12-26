@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## [4.0.1-dev.5](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.4...v4.0.1-dev.5) (2026-12-26)
+
+**This is a test version.** The new parts have been tested on an emulator, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ Improvements
+
+* **Gboard - Restore default settings:** Put all switches and options back to how they started, under **Backup & restore**. Your words, writing styles, prompts, shortcuts, AI service, history and stats stay
 
 ### 🐛 Bug Fixes
 
