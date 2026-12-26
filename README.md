@@ -61,6 +61,7 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 - **Hold and slide:** hold the space bar to talk. Slide up to go hands-free, or left to cancel.
 - **Pause and carry on** without losing what you said.
 - **Speak one language, send another** *(needs an AI service)*.
+- **Live preview:** see your words above the keyboard while you talk *(experimental)*.
 - **Quick actions:** polish, shorten or translate with one tap, or describe your own edit. Tap **Original** to go back *(needs an AI service)*.
 - **Saved prompts:** keep the edits you use most in AI Rewrite.
 - **Send by voice:** say "send it" and your message is sent.
@@ -69,7 +70,25 @@ It installs next to Google's Gboard, which stays as it is. Already using GboardW
 - **Waveforms, sounds and vibration:** five ready-made looks, or pick your own colors.
 - **Stats and history:** see the time you saved and find past dictations. Both stay on your phone.
 
-Some extras are off until you turn them on, such as Quick actions, translation, Send by voice, learning from your fixes and sounds.
+Some extras are off until you turn them on, such as Quick actions, translation, live preview, Send by voice, learning from your fixes and sounds.
+
+### See your words as you talk
+
+<p align="center">
+  <img src="assets/rambler-live-preview.webp" alt="While you talk, a small preview above the keyboard shows &quot;the draft looks good to me can we move the call to Wednesday no wait Thursday at 3&quot;. After you let go, the email gets &quot;The draft looks good to me. Can we move the call to Thursday at 3?&quot;" width="840" />
+</p>
+
+Turn it on under **Rambler Enhancements → Dictating → Live transcription preview**. It's experimental and works best when your keyboard is set to the language you speak. The preview only shows your words. Rambler still writes the final text.
+
+<details>
+  <summary>More pictures: styles and settings of the live preview</summary>
+  <p align="center">
+    <img src="assets/rambler-live-preview-styles.webp" alt="The live preview as a floating pill and as a docked bar" width="840" />
+  </p>
+  <p align="center">
+    <img src="assets/rambler-settings-live-preview.webp" alt="Live transcription preview in the settings list, its own page with style, height and language, and the preview above the keyboard in an email" width="840" />
+  </p>
+</details>
 
 ## Do I need an AI key?
 
