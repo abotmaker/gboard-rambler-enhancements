@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Bug Fixes
+
+* **Gboard - Live preview:** Fix the last word staying very faint if you let go of the space bar right as it appears
+
 ## [4.0.1-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.3...v4.0.1-dev.4) (2026-12-26)
 
 **This is a test version.** It has been tested on a real phone with Gboard 18.8.3 (including with GboardWu), but not yet on Gboard 18.5.4. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.

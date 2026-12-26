@@ -248,7 +248,7 @@ final class RamblerLivePreviewOverlay {
             return;
         }
         try {
-            stopTailFade();
+            finishTailFade();
             if (voiceBars != null) {
                 voiceBars.setProcessingMode(true);
                 animateWaveToColor(
@@ -538,6 +538,15 @@ final class RamblerLivePreviewOverlay {
                 anim.cancel();
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    /** Jumps to the end of the fade. No more words follow, so stopping halfway would leave the last one faint. */
+    private static void finishTailFade() {
+        ValueAnimator anim = tailFadeAnimator;
+        tailFadeAnimator = null;
+        if (anim != null) {
+            anim.end();
         }
     }
 
