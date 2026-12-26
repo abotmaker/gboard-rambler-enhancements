@@ -219,7 +219,6 @@
     <string name="rambler_wt_byok_show_key">Show API key</string>
     <string name="rambler_wt_byok_base_url_header">Server address</string>
     <string name="rambler_wt_byok_model_header">Model name</string>
-    <string name="rambler_wt_byok_fallback_check">Use Gboard if my service fails</string>
     <string name="rambler_wt_byok_test_btn">Test connection</string>
     <string name="rambler_wt_byok_testing">Testing %1$s (%2$s)…</string>
     <string name="rambler_wt_byok_connected">✓ Connected in %1$dms (%2$s)</string>
@@ -527,7 +526,6 @@
     <string name="rambler_hub_byok_title">AI service</string>
     <string name="rambler_hub_byok_badge_setup">Setup</string>
     <string name="rambler_hub_byok_summary_configured">%1$s · %2$s · Key %3$s</string>
-    <string name="rambler_hub_byok_part_fallback">Gboard as backup</string>
     <string name="rambler_hub_badge_empty">Empty</string>
     <plurals name="rambler_count_rule">
         <item quantity="one">%1$d rule</item>

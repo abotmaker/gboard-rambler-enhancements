@@ -241,7 +241,6 @@ public final class RamblerBackupManager {
             writingTools.put("byokProvider", byok.provider);
             writingTools.put("byokBaseUrl", byok.baseUrl);
             writingTools.put("byokModel", byok.model);
-            writingTools.put("byokFallbackToGboard", byok.fallbackToGboard);
             writingTools.put("byokBackup",
                     RamblerWritingToolsByokClient.readBackupPresetId(context));
             writingTools.put("byokBackupModel",
@@ -753,17 +752,14 @@ public final class RamblerBackupManager {
                 }
                 if (writingToolsObj.has("byokProvider")
                         || writingToolsObj.has("byokBaseUrl")
-                        || writingToolsObj.has("byokModel")
-                        || writingToolsObj.has("byokFallbackToGboard")) {
+                        || writingToolsObj.has("byokModel")) {
                     RamblerWritingToolsByokClient.Config existingByok =
                             RamblerWritingToolsByokClient.readConfig(context);
                     RamblerWritingToolsByokClient.writeRestoredConfig(
                             context,
                             writingToolsObj.optString("byokProvider", existingByok.provider),
                             writingToolsObj.optString("byokBaseUrl", existingByok.baseUrl),
-                            writingToolsObj.optString("byokModel", existingByok.model),
-                            writingToolsObj.optBoolean(
-                                    "byokFallbackToGboard", existingByok.fallbackToGboard));
+                            writingToolsObj.optString("byokModel", existingByok.model));
                 }
                 restoredSections++;
             }

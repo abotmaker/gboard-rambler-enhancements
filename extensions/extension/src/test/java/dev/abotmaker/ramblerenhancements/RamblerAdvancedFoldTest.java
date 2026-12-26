@@ -111,8 +111,7 @@ public class RamblerAdvancedFoldTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "key",
                 RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                "some-other-model",
-                true));
+                "some-other-model"));
 
         View window = openServiceWindow();
 
@@ -138,8 +137,7 @@ public class RamblerAdvancedFoldTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "key",
                 RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                true));
+                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
     }
 
     @Test

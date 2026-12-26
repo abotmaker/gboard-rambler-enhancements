@@ -227,7 +227,6 @@
     <string name="rambler_wt_byok_show_key">Показати ключ API</string>
     <string name="rambler_wt_byok_base_url_header">Адреса сервера</string>
     <string name="rambler_wt_byok_model_header">Назва моделі</string>
-    <string name="rambler_wt_byok_fallback_check">Використовувати Gboard, якщо сервіс не відповідає</string>
     <string name="rambler_wt_byok_test_btn">Перевірити підключення</string>
     <string name="rambler_wt_byok_testing">Перевірка %1$s (%2$s)…</string>
     <string name="rambler_wt_byok_connected">✓ Підключено за %1$d мс (%2$s)</string>
@@ -549,7 +548,6 @@
     <string name="rambler_hub_byok_title">Сервіс ШІ</string>
     <string name="rambler_hub_byok_badge_setup">Налаштувати</string>
     <string name="rambler_hub_byok_summary_configured">%1$s · %2$s · Ключ %3$s</string>
-    <string name="rambler_hub_byok_part_fallback">Gboard про запас</string>
     <string name="rambler_hub_badge_empty">Порожньо</string>
     <plurals name="rambler_count_rule">
         <item quantity="one">%1$d правило</item>

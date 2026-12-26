@@ -679,8 +679,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_GEMINI,
                 "AIza-test-key",
                 RamblerWritingToolsByokClient.DEFAULT_GEMINI_BASE_URL,
-                "gemini-2.5-flash",
-                true);
+                "gemini-2.5-flash");
         RamblerWritingToolsByokClient.CallResult geminiRes =
                 RamblerWritingToolsByokClient.executePrompt(geminiCfg, v10);
         assertTrue(geminiRes.success);
@@ -704,8 +703,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "sk-test-key",
                 RamblerWritingToolsByokClient.OPENROUTER_BASE_URL,
-                RamblerWritingToolsByokClient.OPENROUTER_DEFAULT_MODEL,
-                false);
+                RamblerWritingToolsByokClient.OPENROUTER_DEFAULT_MODEL);
         RamblerWritingToolsByokClient.CallResult openAiRes =
                 RamblerWritingToolsByokClient.executePrompt(openAiCfg, v10);
         assertTrue(openAiRes.success);
@@ -722,8 +720,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "sk-openai-secret",
                 RamblerWritingToolsByokClient.DEFAULT_OPENAI_BASE_URL,
-                RamblerWritingToolsByokClient.DEFAULT_OPENAI_MODEL,
-                true);
+                RamblerWritingToolsByokClient.DEFAULT_OPENAI_MODEL);
         RamblerWritingToolsByokClient.CallResult gpt6Res =
                 RamblerWritingToolsByokClient.executePrompt(gpt6Cfg, v10);
         assertTrue(gpt6Res.success);
@@ -747,8 +744,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "",
                 "http://127.0.0.1:11434/v1",
-                "qwen2.5:7b",
-                true);
+                "qwen2.5:7b");
         assertTrue(localCfg.isReady());
 
         assertTrue(RamblerWritingToolsByokClient.writeConfig(context, openAiCfg));
@@ -794,7 +790,7 @@ public final class RamblerWritingToolsTest {
 
     private static RamblerWritingToolsByokClient.Config ownServer(String url) {
         return new RamblerWritingToolsByokClient.Config(
-                true, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "sk-secret", url, "qwen2.5:7b", true);
+                true, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "sk-secret", url, "qwen2.5:7b");
     }
 
     @Test
@@ -835,8 +831,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "gsk_groq_secret_1234",
                 RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                true);
+                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL);
         assertTrue(RamblerWritingToolsByokClient.writeConfig(context, groq));
 
         RamblerWritingToolsByokClient.Config gemini = new RamblerWritingToolsByokClient.Config(
@@ -844,8 +839,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_GEMINI,
                 "AIza_gemini_secret_5678",
                 RamblerWritingToolsByokClient.DEFAULT_GEMINI_BASE_URL,
-                RamblerWritingToolsByokClient.DEFAULT_GEMINI_MODEL,
-                true);
+                RamblerWritingToolsByokClient.DEFAULT_GEMINI_MODEL);
         assertTrue(RamblerWritingToolsByokClient.writeConfig(context, gemini));
 
         assertEquals(
@@ -882,8 +876,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "gsk_live_super_secret_key_999",
                 RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                true);
+                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL);
         assertTrue(RamblerWritingToolsByokClient.writeConfig(context, groq));
 
         RamblerWritingToolsByokClient.Config openRouter = new RamblerWritingToolsByokClient.Config(
@@ -891,8 +884,7 @@ public final class RamblerWritingToolsTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "sk-or-v1-another-secret-888",
                 RamblerWritingToolsByokClient.OPENROUTER_BASE_URL,
-                RamblerWritingToolsByokClient.OPENROUTER_DEFAULT_MODEL,
-                true);
+                RamblerWritingToolsByokClient.OPENROUTER_DEFAULT_MODEL);
         assertTrue(RamblerWritingToolsByokClient.writeConfig(context, openRouter));
 
         // Raw SharedPreferences values must be AES-GCM ciphertext, never plaintext
@@ -1025,14 +1017,14 @@ public final class RamblerWritingToolsTest {
         // Disabled BYOK returns null so Gboard Server runs untouched
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(
                 new RamblerWritingToolsByokClient.Config(
-                        false, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "", true));
+                        false, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", ""));
         assertNull(RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
                 grpcClient, context, messages, null, null));
 
         // Enabled BYOK returns an async Future resolving to ImmutableList<FakeOvv>
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(
                 new RamblerWritingToolsByokClient.Config(
-                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "gemini-2.5-flash-lite", false));
+                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "gemini-2.5-flash-lite"));
         RamblerWritingToolsByokClient.setTransportForTesting((url, apiKey, provider, jsonBody) ->
                 new RamblerWritingToolsByokClient.HttpResponse(
                         200,
@@ -1081,7 +1073,7 @@ public final class RamblerWritingToolsTest {
         // No key: Google does it, said once and not on the next edit.
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(
                 new RamblerWritingToolsByokClient.Config(
-                        false, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "", "", "", true));
+                        false, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "", "", ""));
         assertNull(RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
                 client, context, messages, null, null));
         assertEquals("Google's AI is doing this edit. Add an AI service for better translations.",
@@ -1093,21 +1085,23 @@ public final class RamblerWritingToolsTest {
         // The service is on, but the text can't be handed over.
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(
                 new RamblerWritingToolsByokClient.Config(
-                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "", true));
+                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", ""));
         assertNull(RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
                 new UnknownGrpcClient(), context, messages, null, null));
         assertEquals("Couldn't send this to Gemini. Google's AI is used instead.", latestToast());
 
-        // The service can't be reached and Google is not allowed to step in.
+        // The service can't be reached: fail cleanly and never fall back to Google.
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(
                 new RamblerWritingToolsByokClient.Config(
-                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "", false));
+                        true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", ""));
         RamblerWritingToolsByokClient.setTransportForTesting((url, apiKey, provider, jsonBody) -> {
             throw new java.net.UnknownHostException("no internet");
         });
-        ((java.util.concurrent.Future<?>) RamblerWritingToolsRuntime.maybeExecuteCustomLlmPrompt(
-                client, context, messages, null, null)).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        Object failed = ((java.util.concurrent.Future<?>) RamblerWritingToolsRuntime
+                .maybeExecuteCustomLlmPrompt(client, context, messages, null, null))
+                .get(5, java.util.concurrent.TimeUnit.SECONDS);
         assertEquals("Couldn't reach Gemini. Check your internet. Text unchanged.", latestToast());
+        assertEquals(FakeOvwError.OTHER, ((FakeOvv) ((java.util.List<?>) failed).get(0)).h);
         client.e.shutdownNow();
     }
 

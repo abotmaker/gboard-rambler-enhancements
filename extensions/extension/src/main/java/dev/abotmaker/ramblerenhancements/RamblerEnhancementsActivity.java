@@ -2177,9 +2177,6 @@ public final class RamblerEnhancementsActivity extends Activity {
                     byokConfig.providerLabel(),
                     byokConfig.model,
                     byokConfig.maskedKey(this)));
-            if (byokConfig.fallbackToGboard) {
-                byokParts.add(RamblerText.get(this, R.string.rambler_hub_byok_part_fallback));
-            }
             if (!byokConfig.enabled) {
                 byokParts.add(RamblerText.get(this, R.string.rambler_stats_badge_paused));
             }

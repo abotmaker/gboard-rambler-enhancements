@@ -125,7 +125,6 @@ final class RamblerDebugReport {
                     + " model=" + token(config.model)
                     + " key=" + set(config.apiKey)
                     + " server=" + server(config.baseUrl)
-                    + " fallback=" + (config.fallbackToGboard ? "on" : "off")
                     + " backup=" + (config.backup == null
                             ? "none"
                             : server(config.backup.baseUrl) + "/" + token(config.backup.model));

@@ -47,8 +47,7 @@ public final class RamblerByokRetryTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, false);
         RamblerPostDictationByok.writeActionChips(context, Collections.singletonList(
@@ -143,7 +142,7 @@ public final class RamblerByokRetryTest {
         assertFalse(RamblerByokError.Kind.BAD_MODEL.canRetry);
         assertTrue(RamblerByokError.Kind.RATE_LIMIT.canRetry);
         RamblerWritingToolsByokClient.Config gemini = new RamblerWritingToolsByokClient.Config(
-                true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "m", true);
+                true, RamblerWritingToolsByokClient.PROVIDER_GEMINI, "k", "", "m");
         assertEquals("Gemini has a problem right now (HTTP 503).",
                 RamblerByokError.message(context, fail("HTTP 503: x", 503), gemini));
         assertEquals("Couldn't reach Gemini. Check your internet.",
@@ -172,7 +171,7 @@ public final class RamblerByokRetryTest {
     private static RamblerWritingToolsByokClient.Config groq(boolean enabled, String key) {
         return new RamblerWritingToolsByokClient.Config(
                 enabled, RamblerWritingToolsByokClient.PROVIDER_OPENAI, key,
-                RamblerWritingToolsByokClient.GROQ_BASE_URL, "m", true);
+                RamblerWritingToolsByokClient.GROQ_BASE_URL, "m");
     }
 
     @Test
@@ -213,7 +212,7 @@ public final class RamblerByokRetryTest {
 
     private static String backupUsing(Context context, String provider, String url) {
         RamblerWritingToolsByokClient.writeConfig(context,
-                new RamblerWritingToolsByokClient.Config(true, provider, "from-backup", url, "m", true));
+                new RamblerWritingToolsByokClient.Config(true, provider, "from-backup", url, "m"));
         return RamblerBackupManager.exportJson(context);
     }
 
@@ -297,7 +296,7 @@ public final class RamblerByokRetryTest {
 
     private static RamblerWritingToolsByokClient.Config service(String baseUrl) {
         return new RamblerWritingToolsByokClient.Config(
-                true, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "k", baseUrl, "m", false);
+                true, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "k", baseUrl, "m");
     }
 
     /** Runs one call where the main service answers with {@code mainStatus}. */
@@ -346,7 +345,7 @@ public final class RamblerByokRetryTest {
         RamblerWritingToolsByokClient.writeConfig(context,
                 new RamblerWritingToolsByokClient.Config(
                         true, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "main-key",
-                        RamblerWritingToolsByokClient.GROQ_BASE_URL, "m", true));
+                        RamblerWritingToolsByokClient.GROQ_BASE_URL, "m"));
         RamblerWritingToolsByokClient.writeBackup(
                 context, RamblerWritingToolsByokClient.PRESET_ID_OPENROUTER, "spare-model");
         assertTrue(RamblerWritingToolsByokClient.readConfig(context).backup == null);

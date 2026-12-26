@@ -280,18 +280,6 @@ public final class RamblerWritingToolsRuntime {
                             + " ms=" + result.elapsedMs);
                 }
 
-                if (config.fallbackToGboard) {
-                    final String fallbackToast = RamblerText.format(
-                            toastContext,
-                            R.string.rambler_err_fallback,
-                            RamblerByokError.message(toastContext, result, config));
-                    showToast(toastContext, fallbackToast);
-                    Object fallback = invokeOriginalGboardPromptRequest(
-                            grpcClient, context, messages, editorInfo, options);
-                    if (fallback != null) {
-                        return fallback;
-                    }
-                }
                 showToast(toastContext, RamblerText.format(
                         toastContext,
                         R.string.rambler_err_kept,
@@ -485,28 +473,6 @@ public final class RamblerWritingToolsRuntime {
             RamblerLog.w(TAG, "buildGboardPromptResponseList failed", err);
             return null;
         }
-    }
-
-    private static Object invokeOriginalGboardPromptRequest(
-            Object grpcClient,
-            Context context,
-            List<?> messages,
-            Object editorInfo,
-            Object options) {
-        try {
-            Method orig = findMethodByNameAndArity(
-                    grpcClient.getClass(), "rambler$origPromptRequest", 4);
-            if (orig == null) {
-                return null;
-            }
-            Object futureObj = orig.invoke(grpcClient, context, messages, editorInfo, options);
-            if (futureObj instanceof Future<?>) {
-                return ((Future<?>) futureObj).get(20, TimeUnit.SECONDS);
-            }
-        } catch (Throwable err) {
-            RamblerLog.w(TAG, "Fallback to Gboard Server failed", err);
-        }
-        return null;
     }
 
     // =========================================================================

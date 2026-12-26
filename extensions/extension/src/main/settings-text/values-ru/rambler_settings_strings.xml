@@ -227,7 +227,6 @@
     <string name="rambler_wt_byok_show_key">Показать API-ключ</string>
     <string name="rambler_wt_byok_base_url_header">Адрес сервера</string>
     <string name="rambler_wt_byok_model_header">Название модели</string>
-    <string name="rambler_wt_byok_fallback_check">Использовать Gboard, если сервис не отвечает</string>
     <string name="rambler_wt_byok_test_btn">Проверить подключение</string>
     <string name="rambler_wt_byok_testing">Проверка %1$s (%2$s)…</string>
     <string name="rambler_wt_byok_connected">✓ Подключено за %1$d мс (%2$s)</string>
@@ -549,7 +548,6 @@
     <string name="rambler_hub_byok_title">Сервис ИИ</string>
     <string name="rambler_hub_byok_badge_setup">Настроить</string>
     <string name="rambler_hub_byok_summary_configured">%1$s · %2$s · Ключ %3$s</string>
-    <string name="rambler_hub_byok_part_fallback">Gboard про запас</string>
     <string name="rambler_hub_badge_empty">Пусто</string>
     <plurals name="rambler_count_rule">
         <item quantity="one">%1$d правило</item>

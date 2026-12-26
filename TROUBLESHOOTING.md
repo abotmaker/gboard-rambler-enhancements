@@ -77,7 +77,7 @@ Google's built-in Gboard Server model has a tight output limit (~256 tokens) and
 | **Can't find the model** | Open **AI service -> Advanced** and check the model name and server address. |
 | **Has a problem right now (HTTP 5xx)** | The service itself is having trouble. Try again later. |
 
-To keep working when one service fails, choose a **Backup AI service** under **AI service -> Advanced**. For AI Rewrite, you can also keep **Use Gboard if my service fails** on. Google's AI then does the edit, and a message says so.
+To keep working when one service fails, choose a **Backup AI service** under **AI service -> Advanced**.
 
 ### Does my AI service affect dictation speed or accuracy?
 Not on its own. Rambler turns your speech into text without it. It adds a short wait after you speak only if you turn on **Translate what I say** or **Use custom prompts** under **AI -> Translate & AI actions**.

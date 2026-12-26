@@ -127,7 +127,7 @@ Still stuck? Open **Rambler Enhancements → Help → Something not working?** a
 
 | Patch | What it does |
 |---|---|
-| **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service an optional backup AI service, and Gboard's own AI as the last resort |
+| **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service and an optional backup AI service |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
 | **Productivity Tools** | Space bar and toolbar button, hands-free, pause, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |

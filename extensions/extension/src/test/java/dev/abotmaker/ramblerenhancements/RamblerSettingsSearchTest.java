@@ -225,8 +225,7 @@ public class RamblerSettingsSearchTest {
                         RamblerWritingToolsByokClient.PROVIDER_GEMINI,
                         "gskverysecretvalue",
                         RamblerWritingToolsByokClient.DEFAULT_GEMINI_BASE_URL,
-                        "gemini-2.5-flash",
-                        true)));
+                        "gemini-2.5-flash")));
         RamblerEnhancementsActivity hub = openPage(null);
         assertFalse(first(hub, "api key").entry.title.isEmpty());
         RamblerSettingsSearch.Result result = hub.searchForTesting("gskverysecretvalue");

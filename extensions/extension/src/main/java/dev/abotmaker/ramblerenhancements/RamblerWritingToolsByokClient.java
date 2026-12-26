@@ -78,7 +78,6 @@ public final class RamblerWritingToolsByokClient {
     public static final String PREF_KEY_BYOK_API_KEY_PREFIX = "pref_rambler_ai_write_byok_key_v1_";
     public static final String PREF_KEY_BYOK_BASE_URL = "pref_rambler_ai_write_byok_base_url_v1";
     public static final String PREF_KEY_BYOK_MODEL = "pref_rambler_ai_write_byok_model_v1";
-    public static final String PREF_KEY_BYOK_FALLBACK = "pref_rambler_ai_write_byok_fallback_v1";
 
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 18000;
@@ -189,7 +188,6 @@ public final class RamblerWritingToolsByokClient {
         public final String apiKey;
         public final String baseUrl;
         public final String model;
-        public final boolean fallbackToGboard;
         /** Second service to try when this one is unavailable; null when not set up. */
         public final Config backup;
 
@@ -198,9 +196,8 @@ public final class RamblerWritingToolsByokClient {
                 String provider,
                 String apiKey,
                 String baseUrl,
-                String model,
-                boolean fallbackToGboard) {
-            this(enabled, provider, apiKey, baseUrl, model, fallbackToGboard, null);
+                String model) {
+            this(enabled, provider, apiKey, baseUrl, model, null);
         }
 
         private Config(
@@ -209,7 +206,6 @@ public final class RamblerWritingToolsByokClient {
                 String apiKey,
                 String baseUrl,
                 String model,
-                boolean fallbackToGboard,
                 Config backup) {
             this.backup = backup;
             this.enabled = enabled;
@@ -217,11 +213,10 @@ public final class RamblerWritingToolsByokClient {
             this.apiKey = apiKey == null ? "" : apiKey.trim();
             this.baseUrl = normalizeBaseUrl(baseUrl, this.provider);
             this.model = normalizeModel(model, this.provider, this.baseUrl);
-            this.fallbackToGboard = fallbackToGboard;
         }
 
         Config withBackup(Config next) {
-            return new Config(enabled, provider, apiKey, baseUrl, model, fallbackToGboard, next);
+            return new Config(enabled, provider, apiKey, baseUrl, model, next);
         }
 
         public boolean hasCredentials() {
@@ -631,8 +626,7 @@ public final class RamblerWritingToolsByokClient {
         }
         SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
         if (prefs == null) {
-            return new Config(false, DEFAULT_PROVIDER, "", DEFAULT_BASE_URL,
-                    DEFAULT_MODEL, true);
+            return new Config(false, DEFAULT_PROVIDER, "", DEFAULT_BASE_URL, DEFAULT_MODEL);
         }
         try {
             boolean enabled = prefs.getBoolean(PREF_KEY_BYOK_ENABLED, false);
@@ -647,13 +641,11 @@ public final class RamblerWritingToolsByokClient {
                 apiKey = decryptApiKeyFromStorage(
                         prefs.getString(providerKeyPrefName(presetId), ""));
             }
-            boolean fallback = prefs.getBoolean(PREF_KEY_BYOK_FALLBACK, true);
-            Config config = new Config(enabled, provider, apiKey, baseUrl, model, fallback);
+            Config config = new Config(enabled, provider, apiKey, baseUrl, model);
             return config.withBackup(readBackupConfig(prefs, config.presetId()));
         } catch (Throwable err) {
             RamblerLog.w(TAG, "Failed to read AI Write BYOK config", err);
-            return new Config(false, DEFAULT_PROVIDER, "", DEFAULT_BASE_URL,
-                    DEFAULT_MODEL, true);
+            return new Config(false, DEFAULT_PROVIDER, "", DEFAULT_BASE_URL, DEFAULT_MODEL);
         }
     }
 
@@ -666,8 +658,7 @@ public final class RamblerWritingToolsByokClient {
                         preset.provider,
                         decryptApiKeyFromStorage(prefs.getString(providerKeyPrefName(id), "")),
                         preset.baseUrl,
-                        prefs.getString(PREF_KEY_BYOK_BACKUP_MODEL, preset.model),
-                        false);
+                        prefs.getString(PREF_KEY_BYOK_BACKUP_MODEL, preset.model));
                 return backup.hasCredentials() ? backup : null;
             }
         }
@@ -715,8 +706,7 @@ public final class RamblerWritingToolsByokClient {
                     .putString(PREF_KEY_BYOK_PROVIDER, config.provider)
                     .putString(PREF_KEY_BYOK_API_KEY, encryptedKey)
                     .putString(PREF_KEY_BYOK_BASE_URL, config.baseUrl)
-                    .putString(PREF_KEY_BYOK_MODEL, config.model)
-                    .putBoolean(PREF_KEY_BYOK_FALLBACK, config.fallbackToGboard);
+                    .putString(PREF_KEY_BYOK_MODEL, config.model);
             editor.putString(providerKeyPrefName(config.presetId()), encryptedKey);
             return editor.commit();
         } catch (Throwable err) {
@@ -731,9 +721,9 @@ public final class RamblerWritingToolsByokClient {
      * restored service is used, if there is one.
      */
     static boolean writeRestoredConfig(
-            Context context, String provider, String baseUrl, String model, boolean fallback) {
+            Context context, String provider, String baseUrl, String model) {
         Config current = readConfig(context);
-        Config restored = new Config(current.enabled, provider, "", baseUrl, model, fallback);
+        Config restored = new Config(current.enabled, provider, "", baseUrl, model);
         String preset = restored.presetId();
         String key;
         if (!preset.equals(current.presetId())) {
@@ -744,7 +734,7 @@ public final class RamblerWritingToolsByokClient {
             key = current.apiKey;
         }
         return writeConfig(
-                context, new Config(current.enabled, provider, key, baseUrl, model, fallback));
+                context, new Config(current.enabled, provider, key, baseUrl, model));
     }
 
     public static boolean writeEnabled(Context context, boolean enabled) {
@@ -754,8 +744,7 @@ public final class RamblerWritingToolsByokClient {
                 current.provider,
                 current.apiKey,
                 current.baseUrl,
-                current.model,
-                current.fallbackToGboard));
+                current.model));
     }
 
     public static boolean isEnabledAndReady(Context context) {

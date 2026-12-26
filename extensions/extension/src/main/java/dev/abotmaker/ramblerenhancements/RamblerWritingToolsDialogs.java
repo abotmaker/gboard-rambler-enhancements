@@ -491,17 +491,6 @@ final class RamblerWritingToolsDialogs {
         modelInput.setText(current.model);
         advancedBox.addView(modelInput);
 
-
-        // Fallback toggle
-        android.widget.CheckBox fallbackCheck = new android.widget.CheckBox(activity);
-        fallbackCheck.setText(RamblerText.get(activity, R.string.rambler_wt_byok_fallback_check));
-        fallbackCheck.setTextColor(pal.primary);
-        fallbackCheck.setChecked(current.fallbackToGboard);
-        LinearLayout.LayoutParams fbLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fbLp.topMargin = dp * 8;
-        container.addView(fallbackCheck, fbLp);
-
         TextView advancedToggle = RamblerUiKit.createPillButton(activity, "", false, pal, null);
         advancedToggle.setTag("byok_advanced_toggle");
         LinearLayout.LayoutParams advToggleLp = new LinearLayout.LayoutParams(
@@ -622,7 +611,7 @@ final class RamblerWritingToolsDialogs {
             String model = modelInput.getText() == null ? "" : modelInput.getText().toString().trim();
             final RamblerWritingToolsByokClient.Config probe =
                     new RamblerWritingToolsByokClient.Config(
-                            true, selectedProvider[0], key, url, model, fallbackCheck.isChecked());
+                            true, selectedProvider[0], key, url, model);
             testResult.setText(RamblerText.format(
                     activity, R.string.rambler_wt_byok_testing, probe.providerLabel(activity), probe.model));
             testResult.setTextColor(pal.secondary);
@@ -690,8 +679,7 @@ final class RamblerWritingToolsDialogs {
                                     selectedProvider[0],
                                     key,
                                     url,
-                                    model,
-                                    fallbackCheck.isChecked());
+                                    model);
                     keysByPreset.put(updated.presetId(), updated.apiKey);
                     if (!backupId[0].isEmpty()) {
                         String backupKey = backupKeyInput.getText().toString().trim();

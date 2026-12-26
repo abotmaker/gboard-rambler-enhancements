@@ -242,8 +242,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
         RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "English");
 
@@ -489,8 +488,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writePostActionChipsMode(
                 context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO);
@@ -657,8 +655,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         assertFalse(RamblerEnhancementsSettings.isPostActionChipsAutoAfterDictation(context));
 
@@ -724,8 +721,7 @@ public class RamblerPostDictationAndGesturesTest {
                 RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                 "sk-test-secret",
                 RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                true);
+                RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL);
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writePostActionChipsMode(
                 context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
@@ -829,7 +825,7 @@ public class RamblerPostDictationAndGesturesTest {
         // 1. Guards: unconfigured BYOK, password field, empty box, too long.
         RamblerWritingToolsByokClient.setConfigOverrideForTesting(
                 new RamblerWritingToolsByokClient.Config(
-                        false, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "", "", "", false));
+                        false, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "", "", ""));
         assertFalse(RamblerPostDictationByok.toggleFromToolbar(context));
         assertEquals("Set up an AI service in Rambler settings first.", lastToast.get());
 
@@ -901,8 +897,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writePostActionChipsMode(
                 context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
@@ -1217,8 +1212,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
 
         EditorInfo editor = new EditorInfo();
@@ -1287,8 +1281,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writePostActionChipsMode(
                 context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
@@ -1423,8 +1416,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writePostActionChipsMode(
                 context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
@@ -1819,8 +1811,7 @@ public class RamblerPostDictationAndGesturesTest {
                             RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                             "sk-test-secret",
                             RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                            RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                            true));
+                            RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
             RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
             RamblerEnhancementsSettings.writePostActionChipsMode(
                     context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_TOOLBAR);
@@ -2555,8 +2546,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
         RamblerEnhancementsSettings.writePostActionChipsEnabled(context, true);
         RamblerEnhancementsSettings.writePostActionChipsMode(
                 context, RamblerEnhancementsSettings.POST_ACTION_CHIPS_MODE_AUTO);
@@ -2698,8 +2688,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-secret-do-not-export",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
 
         String backup = RamblerBackupManager.exportJson(context);
         assertFalse(backup.contains("sk-secret-do-not-export"));
@@ -2742,8 +2731,7 @@ public class RamblerPostDictationAndGesturesTest {
                         RamblerWritingToolsByokClient.PROVIDER_OPENAI,
                         "sk-test-secret",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL,
-                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL,
-                        true));
+                        RamblerWritingToolsByokClient.GROQ_DEFAULT_MODEL));
 
         EditorInfo editor = new EditorInfo();
         editor.packageName = "com.whatsapp";
