@@ -33,6 +33,12 @@ public class RamblerLivePreviewRuntimeTest {
         final List<String> updates = new ArrayList<String>();
         int processingCalls = 0;
         int hideCalls = 0;
+        int pausedCalls = 0;
+
+        @Override
+        public void markPaused() {
+            pausedCalls++;
+        }
 
         @Override
         public void showListening() {
@@ -116,6 +122,7 @@ public class RamblerLivePreviewRuntimeTest {
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
         RamblerLivePreviewRuntime.resetForTesting();
+        RamblerPauseResumeRuntime.resetForTesting();
         overlay = new FakeOverlay();
         RamblerLivePreviewRuntime.setOverlaySinkForTesting(overlay);
         RamblerLivePreviewRuntime.setMainThreadRunnerForTesting(
@@ -135,6 +142,7 @@ public class RamblerLivePreviewRuntimeTest {
 
     @After
     public void tearDown() {
+        RamblerPauseResumeRuntime.resetForTesting();
         RamblerLivePreviewRuntime.resetForTesting();
     }
 
@@ -273,6 +281,103 @@ public class RamblerLivePreviewRuntimeTest {
 
         RamblerLivePreviewRuntime.onExtensionSessionEnd();
         assertEquals(1, overlay.hideCalls);
+    }
+
+    private void startRecording() {
+        RamblerLivePreviewRuntime.onS3RememberKpp(s3Host, new Object());
+        RamblerLivePreviewRuntime.onS3AudioStreamStart(s3Host, 1);
+        RamblerPauseResumeRuntime.onListeningStarted();
+        RamblerLivePreviewRuntime.onExtensionSessionStart();
+    }
+
+    private void pause(final RamblerRotationRuntime.Host host, String capturedText) {
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        assertTrue(RamblerPauseResumeRuntime.onVoiceText(host, capturedText, null, null));
+        RamblerLivePreviewRuntime.onFinalResultDelivered();
+        RamblerLivePreviewRuntime.onExtensionSessionEnd();
+    }
+
+    private static RamblerRotationRuntime.Host pausableHost() {
+        return (RamblerRotationRuntime.Host) java.lang.reflect.Proxy.newProxyInstance(
+                RamblerRotationRuntime.Host.class.getClassLoader(),
+                new Class<?>[]{RamblerRotationRuntime.Host.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "ramblerRotationStop":
+                            RamblerLivePreviewRuntime.onListeningStopped();
+                            return Boolean.TRUE;
+                        case "ramblerRotationText":
+                            return args[0].toString();
+                        default:
+                            Class<?> type = method.getReturnType();
+                            return type == boolean.class ? Boolean.FALSE
+                                    : type == int.class ? Integer.valueOf(0) : null;
+                    }
+                });
+    }
+
+    @Test
+    public void wordsStayWhilePausedAndNewOnesAreAddedAfterResuming() {
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        startRecording();
+        s3Host.capturedCallback.onPartial("move the call");
+        int listeningCalls = overlay.listeningCalls;
+        RamblerRotationRuntime.Host host = pausableHost();
+
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        // The last word is still on its way.
+        s3Host.capturedCallback.onFinalSegment("move the call to");
+        assertEquals("move the call to|", overlay.updates.get(overlay.updates.size() - 1));
+        assertTrue(RamblerPauseResumeRuntime.onVoiceText(host, "Move the call to.", null, null));
+        RamblerLivePreviewRuntime.onFinalResultDelivered();
+        RamblerLivePreviewRuntime.onExtensionSessionEnd();
+        assertEquals("stays up", 0, overlay.hideCalls);
+        assertEquals(0, overlay.processingCalls);
+        assertTrue(overlay.pausedCalls > 0);
+
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        // The first recording can report its end after you carry on.
+        RamblerLivePreviewRuntime.onExtensionSessionEnd();
+        assertEquals(0, overlay.hideCalls);
+        startRecording();
+        assertEquals("move the call to|", overlay.updates.get(overlay.updates.size() - 1));
+        assertEquals("no empty indicator", listeningCalls, overlay.listeningCalls);
+        s3Host.capturedCallback.onPartial("Thursday");
+        assertEquals("move the call to|Thursday", overlay.updates.get(overlay.updates.size() - 1));
+
+        pause(host, "Thursday.");
+        RamblerPauseResumeRuntime.prepareResumeForExternalTrigger();
+        startRecording();
+        s3Host.capturedCallback.onPartial("at 3");
+        assertEquals("move the call to Thursday|at 3",
+                overlay.updates.get(overlay.updates.size() - 1));
+        assertEquals(0, overlay.hideCalls);
+
+        RamblerLivePreviewRuntime.onListeningStopped();
+        assertEquals(1, overlay.processingCalls);
+        RamblerPauseResumeRuntime.consumeAndJoinWithFinal("At 3.", null);
+        RamblerLivePreviewRuntime.onFinalResultDelivered();
+        assertEquals(1, overlay.hideCalls);
+
+        startRecording();
+        s3Host.capturedCallback.onPartial("hello");
+        assertEquals("next one starts empty", "|hello",
+                overlay.updates.get(overlay.updates.size() - 1));
+    }
+
+    @Test
+    public void cancellingAPausedDictationClearsTheWords() {
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        startRecording();
+        s3Host.capturedCallback.onPartial("never mind");
+        pause(pausableHost(), "Never mind.");
+        assertEquals(0, overlay.hideCalls);
+
+        RamblerPauseResumeRuntime.cancelAndDiscard();
+        assertEquals(1, overlay.hideCalls);
+        startRecording();
+        s3Host.capturedCallback.onPartial("hello");
+        assertEquals("|hello", overlay.updates.get(overlay.updates.size() - 1));
     }
 
     @Test

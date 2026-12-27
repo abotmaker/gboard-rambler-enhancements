@@ -280,6 +280,7 @@ final class RamblerPauseResumeRuntime {
             return false;
         }
 
+        RamblerLivePreviewRuntime.holdForPause();
         RamblerDictationHaptics.playPauseCue(context);
         State afterStop;
         long currentElapsed;
@@ -466,6 +467,7 @@ final class RamblerPauseResumeRuntime {
             }
             logInfo("resumed segment failed/empty; returning to PAUSED with buffered segments");
             RamblerPauseButton.reshowPausedBar(elapsed);
+            RamblerLivePreviewRuntime.holdForPause();
             notifyListener(State.PAUSED, elapsed, false);
             return true;
         }
@@ -538,6 +540,7 @@ final class RamblerPauseResumeRuntime {
             }
             logInfo("resume failed: triggerActiveAgentic returned false");
             RamblerPauseButton.reshowPausedBar(elapsed);
+            RamblerLivePreviewRuntime.holdForPause();
             notifyListener(State.PAUSED, elapsed, false);
             return false;
         }
@@ -603,6 +606,7 @@ final class RamblerPauseResumeRuntime {
             elapsed = accumulatedMs;
         }
         logInfo("external resume failed; returning to PAUSED");
+        RamblerLivePreviewRuntime.holdForPause();
         RamblerPauseButton.reshowPausedBar(elapsed);
         notifyListener(State.PAUSED, elapsed, false);
     }
@@ -664,6 +668,7 @@ final class RamblerPauseResumeRuntime {
         }
         logInfo("cancelled and discarded paused segments");
         RamblerPauseButton.dismissPausedBar();
+        RamblerLivePreviewRuntime.releaseAfterPause();
         notifyListener(State.IDLE, 0L, false);
     }
 
@@ -836,6 +841,7 @@ final class RamblerPauseResumeRuntime {
             if (TEXT_SEGMENTS.isEmpty() || lastHost == null || lastResult == null) {
                 resetStateLocked();
                 RamblerPauseButton.dismissPausedBar();
+                RamblerLivePreviewRuntime.releaseAfterPause();
                 notifyListener(State.IDLE, 0L, false);
                 return;
             }
@@ -865,6 +871,7 @@ final class RamblerPauseResumeRuntime {
 
         cancelTimers();
         RamblerPauseButton.dismissPausedBar();
+        RamblerLivePreviewRuntime.releaseAfterPause();
         notifyListener(State.IDLE, 0L, false);
 
         Runnable deliverTask = () -> {

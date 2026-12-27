@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.0.1-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.5...v4.0.1-dev.6) (2026-12-27)
+
+**This is a test version.** It has been tested on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Live preview:** Fix the preview floating in the middle of the screen when the keyboard is minimized. It now sits right above the small voice bar and follows it when you open the keyboard again
+* **Gboard - Live preview:** Stop the preview from covering your text and the buttons when Gboard shows the small voice bar next to the cursor
+* **Gboard - Live preview:** Stop the **Docked bar** from covering the text box. Apps now move up to make room for it
+* **Gboard - Live preview:** Keep your words on screen when you pause. When you carry on, new words are added after them
+* **Gboard - Small voice bar:** Match the bar to dark and black themes even when **Minimize keyboard button** is off. It could stay white with icons you couldn't see
+
 ## [4.0.1-dev.5](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.4...v4.0.1-dev.5) (2026-12-26)
 
 **This is a test version.** The new parts have been tested on an emulator, but not on a real phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.

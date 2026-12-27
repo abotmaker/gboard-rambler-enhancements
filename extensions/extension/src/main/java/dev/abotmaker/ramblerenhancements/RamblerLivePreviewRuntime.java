@@ -63,6 +63,8 @@ public final class RamblerLivePreviewRuntime {
 
         void markProcessing();
 
+        void markPaused();
+
         void hide();
     }
 
@@ -86,6 +88,11 @@ public final class RamblerLivePreviewRuntime {
         @Override
         public void markProcessing() {
             RamblerLivePreviewOverlay.markProcessing();
+        }
+
+        @Override
+        public void markPaused() {
+            RamblerLivePreviewOverlay.markPaused();
         }
 
         @Override
@@ -142,6 +149,8 @@ public final class RamblerLivePreviewRuntime {
     private static boolean firstPartialLogged = false;
     private static boolean listeningActive = false;
     private static boolean overlayVisible = false;
+    /** The user paused: the words stay on screen, and the next recording adds to them. */
+    private static boolean heldForPause = false;
     private static final StringBuilder COMMITTED_SEGMENTS = new StringBuilder();
     private static String currentPartial = "";
     private static String lastRenderedKey = "";
@@ -158,6 +167,7 @@ public final class RamblerLivePreviewRuntime {
             firstPartialLogged = false;
             listeningActive = false;
             overlayVisible = false;
+            heldForPause = false;
             COMMITTED_SEGMENTS.setLength(0);
             currentPartial = "";
             lastRenderedKey = "";
@@ -234,12 +244,17 @@ public final class RamblerLivePreviewRuntime {
     public static void onExtensionSessionStart() {
         boolean shouldHideOld = false;
         synchronized (LOCK) {
+            if (heldForPause && continuesPausedDictation()) {
+                continueAfterPauseLocked();
+                return;
+            }
             // NetworkSpeechRecognizer.startListening / startSendingS3Requests fires ~50-100ms
             // BEFORE AgenticDictationExtension.onVoiceStart. Keep the already-opened sessionId
             // instead of invalidating the parallel preview stream that just started.
             if (!listeningActive) {
                 shouldHideOld = overlayVisible;
                 overlayVisible = false;
+                heldForPause = false;
                 activeSessionId++;
                 listeningActive = true;
                 COMMITTED_SEGMENTS.setLength(0);
@@ -257,6 +272,10 @@ public final class RamblerLivePreviewRuntime {
      * and gently dims the floating preview while Rambler finishes processing.
      */
     public static void onListeningStopped() {
+        if (RamblerPauseResumeRuntime.isPausedOrPausing()) {
+            holdForPause();
+            return;
+        }
         boolean wasVisible;
         synchronized (LOCK) {
             listeningActive = false;
@@ -270,6 +289,76 @@ public final class RamblerLivePreviewRuntime {
                 }
             });
         }
+    }
+
+    /** Keeps the words on screen while the dictation is paused. Safe to call more than once. */
+    static void holdForPause() {
+        final String committed;
+        final String partial;
+        final boolean show;
+        synchronized (LOCK) {
+            boolean hasWords = COMMITTED_SEGMENTS.length() > 0 || !currentPartial.isEmpty();
+            if (!overlayVisible && !hasWords) {
+                return;
+            }
+            listeningActive = false;
+            heldForPause = true;
+            // A failed resume may have hidden the words already.
+            show = !overlayVisible;
+            overlayVisible = true;
+            committed = COMMITTED_SEGMENTS.toString();
+            partial = currentPartial;
+        }
+        runOnMain(() -> {
+            synchronized (LOCK) {
+                if (!heldForPause) {
+                    return;
+                }
+            }
+            if (show) {
+                overlaySink.update(committed, partial);
+            }
+            overlaySink.markPaused();
+        });
+    }
+
+    /** The paused dictation was sent or thrown away. */
+    static void releaseAfterPause() {
+        boolean wasHeld;
+        synchronized (LOCK) {
+            wasHeld = heldForPause;
+            heldForPause = false;
+        }
+        if (wasHeld) {
+            dismissOverlay();
+        }
+    }
+
+    private static boolean continuesPausedDictation() {
+        return RamblerPauseResumeRuntime.isSessionActive();
+    }
+
+    private static void continueAfterPauseLocked() {
+        heldForPause = false;
+        activeSessionId++;
+        listeningActive = true;
+        appendWithSpace(COMMITTED_SEGMENTS, currentPartial);
+        currentPartial = "";
+        lastRenderedKey = "";
+        final long resumedSessionId = activeSessionId;
+        final String words = COMMITTED_SEGMENTS.toString();
+        runOnMain(() -> {
+            synchronized (LOCK) {
+                if (resumedSessionId != activeSessionId || !listeningActive || !overlayVisible) {
+                    return;
+                }
+            }
+            if (words.isEmpty()) {
+                overlaySink.showListening();
+            } else {
+                overlaySink.update(words, "");
+            }
+        });
     }
 
     /** Called on {@code onVoiceText} right as Rambler delivers the final result. */
@@ -303,6 +392,12 @@ public final class RamblerLivePreviewRuntime {
             }
             boolean shouldHideOld;
             synchronized (LOCK) {
+                if (heldForPause && continuesPausedDictation()) {
+                    continueAfterPauseLocked();
+                    PENDING_KPP.put(host, kpp);
+                    return;
+                }
+                heldForPause = false;
                 shouldHideOld = overlayVisible;
                 overlayVisible = false;
                 activeSessionId++;
@@ -357,7 +452,12 @@ public final class RamblerLivePreviewRuntime {
                 ACTIVE_STREAMS.put(host, new PreviewStreamState(sessionId, host, stream));
             }
             RamblerLog.i(TAG, "Parallel live preview S3 stream opened (session=" + sessionId + ")");
-            if (shouldShowWhileWaiting(host.ramblerLivePreviewS3Context())) {
+            boolean showingEarlierWords;
+            synchronized (LOCK) {
+                showingEarlierWords = overlayVisible && COMMITTED_SEGMENTS.length() > 0;
+            }
+            if (!showingEarlierWords
+                    && shouldShowWhileWaiting(host.ramblerLivePreviewS3Context())) {
                 final long openedSessionId = sessionId;
                 runOnMain(new Runnable() {
                     @Override
@@ -542,7 +642,8 @@ public final class RamblerLivePreviewRuntime {
         final String partialSnapshot;
         long firstPartialElapsedMs = -1L;
         synchronized (LOCK) {
-            if (sessionId != activeSessionId || !listeningActive) {
+            // The last word can still arrive right after pausing.
+            if (sessionId != activeSessionId || !(listeningActive || heldForPause)) {
                 return;
             }
             if (!firstPartialLogged && streamOpenedAtNs > 0L) {
@@ -572,20 +673,33 @@ public final class RamblerLivePreviewRuntime {
         runOnMain(new Runnable() {
             @Override
             public void run() {
+                boolean paused;
                 synchronized (LOCK) {
-                    if (sessionId != activeSessionId || !listeningActive) {
+                    if (sessionId != activeSessionId || !(listeningActive || heldForPause)) {
                         return;
                     }
                     overlayVisible = true;
+                    paused = heldForPause;
                 }
                 overlaySink.update(committedSnapshot, partialSnapshot);
+                if (paused) {
+                    overlaySink.markPaused();
+                }
             }
         });
     }
 
     private static void dismissOverlay() {
+        if (RamblerPauseResumeRuntime.isPausedOrPausing()) {
+            holdForPause();
+            return;
+        }
         boolean wasVisible;
         synchronized (LOCK) {
+            if (heldForPause && continuesPausedDictation()) {
+                // Late news from the recording before the pause. The next one hasn't started yet.
+                return;
+            }
             listeningActive = false;
             wasVisible = overlayVisible;
             overlayVisible = false;
@@ -674,7 +788,7 @@ public final class RamblerLivePreviewRuntime {
                 if (state != null) {
                     state.closed = true;
                 }
-                if (sessionId == activeSessionId && overlayVisible) {
+                if (sessionId == activeSessionId && overlayVisible && !heldForPause) {
                     overlayVisible = false;
                     shouldHide = true;
                 }

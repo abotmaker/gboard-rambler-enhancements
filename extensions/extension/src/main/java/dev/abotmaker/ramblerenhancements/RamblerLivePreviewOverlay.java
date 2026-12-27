@@ -22,6 +22,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.LinearInterpolator;
@@ -30,6 +31,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
 
 /**
  * Fluid, non-touchable live transcription preview anchored right above the keyboard.
@@ -63,6 +66,8 @@ final class RamblerLivePreviewOverlay {
     private static final long TAIL_FADE_DURATION_MS = 140L;
     private static final long PROCESSING_BREATHE_MS = 750L;
     private static final long ANCHOR_RETRY_DELAY_MS = 80L;
+    private static final float PAUSED_ALPHA = 0.8f;
+    private static final float MIN_ROOM_BELOW_BAR_DP = 180f;
 
     private static final Interpolator EMPHASIZED_DECEL = new PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
     private static final Interpolator EMPHASIZED_ACCEL = new PathInterpolator(0.3f, 0.0f, 0.8f, 0.15f);
@@ -87,7 +92,12 @@ final class RamblerLivePreviewOverlay {
     private static volatile int latestSpeechLevel = 0;
     private static volatile long latestSpeechLevelMs = 0L;
 
+    static final String DOCKED_TAG = "rambler_live_preview_docked";
+
+    /** Set while the preview floats in its own window. */
     private static PopupWindow popup;
+    /** Set while the docked bar is part of the keyboard, so apps move up instead of being covered. */
+    private static ViewGroup dockedIn;
     private static FrameLayout hostContainer;
     private static LinearLayout pillCard;
     private static VoiceBarsView voiceBars;
@@ -101,12 +111,170 @@ final class RamblerLivePreviewOverlay {
     private static int currentMaxLines = 2;
     private static boolean dismissing;
     private static boolean showingWaitingOnly;
+    /** On top of the open keyboard, or next to the small bar shown while it is minimized. */
+    private enum Spot { KEYBOARD, ABOVE_BAR, BELOW_BAR }
+
+    private static Spot currentSpot = Spot.KEYBOARD;
+    private static boolean processing;
+    private static boolean paused;
+    private static String lastCommitted;
+    private static String lastPartial;
+    private static WeakReference<View> minimizedBarRef;
+    private static View followedRoot;
+    private static final ViewTreeObserver.OnPreDrawListener FOLLOW_ANCHOR = () -> {
+        followAnchor();
+        return true;
+    };
     private static int dismissGeneration;
     private static int listeningGeneration;
     private static String previousDisplayedText = "";
+    private static int shownX;
+    private static int shownY;
     private static final Runnable SAFETY_HIDE = RamblerLivePreviewOverlay::hide;
+    private static final Runnable REBUILD = RamblerLivePreviewOverlay::rebuildForAnchor;
 
     private RamblerLivePreviewOverlay() {
+    }
+
+    /** Remembers the small bar Gboard shows instead of the keyboard while it is minimized. */
+    static void rememberMinimizedBar(View bar) {
+        if (minimizedBarRef == null || minimizedBarRef.get() != bar) {
+            minimizedBarRef = new WeakReference<View>(bar);
+        }
+    }
+
+    /**
+     * Keeps the preview right above the keyboard, or next to the small bar once the keyboard is
+     * minimized. Runs before each frame of the keyboard window while the preview is showing.
+     */
+    static void followAnchor() {
+        PopupWindow win = popup;
+        if (hostContainer == null || dismissing) {
+            return;
+        }
+        if (!isShowing()) {
+            // Gboard rebuilt its views and dropped the docked bar with them.
+            if (dockedIn != null) {
+                MAIN.removeCallbacks(REBUILD);
+                MAIN.post(REBUILD);
+            }
+            return;
+        }
+        try {
+            View anchor = resolveAnchor();
+            if (anchor == null || anchor.getWidth() <= 0 || !anchor.isAttachedToWindow()) {
+                return;
+            }
+            if (spotFor(anchor) != currentSpot) {
+                // Windows can't be swapped while the keyboard is drawing.
+                MAIN.removeCallbacks(REBUILD);
+                MAIN.post(REBUILD);
+                return;
+            }
+            if (win == null) {
+                return;
+            }
+            int x = previewX(anchor);
+            int y = previewY(anchor, currentSpot, win.getHeight());
+            if (x != shownX || y != shownY) {
+                shownX = x;
+                shownY = y;
+                win.update(x, y, -1, -1);
+            }
+        } catch (Throwable t) {
+            RamblerLog.w(TAG, "Failed to move live preview", t);
+        }
+    }
+
+    private static void rebuildForAnchor() {
+        View anchor = resolveAnchor();
+        if (anchor == null || anchor.getWidth() <= 0 || hostContainer == null || dismissing
+                || (isShowing() && spotFor(anchor) == currentSpot)) {
+            return;
+        }
+        boolean wasProcessing = processing;
+        boolean wasPaused = paused;
+        renderState(anchor, anchor.getContext(), lastCommitted, lastPartial);
+        if (wasPaused) {
+            markPaused();
+        } else if (wasProcessing) {
+            markProcessing();
+        }
+    }
+
+    private static boolean isShowing() {
+        if (popup != null) {
+            return popup.isShowing();
+        }
+        return dockedIn != null && hostContainer != null
+                && hostContainer.getParent() == dockedIn && dockedIn.isAttachedToWindow();
+    }
+
+    /** Quick actions open in the same place, so a closing preview leaves at once. */
+    static void makeWayForQuickActions() {
+        if (dockedIn != null && dismissing) {
+            dismissImmediate();
+        }
+    }
+
+    private static boolean isMinimizedBar(View view) {
+        return view != null && minimizedBarRef != null && minimizedBarRef.get() == view;
+    }
+
+    /** Gboard can put the small bar at the bottom of the screen, or narrow and next to the cursor. */
+    private static boolean isBarAtCursor(View anchor) {
+        return isMinimizedBar(anchor)
+                && anchor.getWidth() < anchor.getRootView().getWidth() * 3 / 4;
+    }
+
+    private static Spot spotFor(View anchor) {
+        if (!isMinimizedBar(anchor)) {
+            return Spot.KEYBOARD;
+        }
+        if (!isBarAtCursor(anchor)) {
+            return Spot.ABOVE_BAR;
+        }
+        // The bar sits under the line you are writing, so go below it if there is room.
+        int[] loc = new int[2];
+        anchor.getLocationInWindow(loc);
+        int room = anchor.getRootView().getHeight() - loc[1] - anchor.getHeight();
+        float density = anchor.getResources().getDisplayMetrics().density;
+        return room >= Math.round(MIN_ROOM_BELOW_BAR_DP * density) ? Spot.BELOW_BAR : Spot.ABOVE_BAR;
+    }
+
+    private static int previewWidth(View anchor) {
+        return isBarAtCursor(anchor) ? anchor.getRootView().getWidth() : anchor.getWidth();
+    }
+
+    private static int previewX(View anchor) {
+        if (isBarAtCursor(anchor)) {
+            return 0;
+        }
+        int[] loc = new int[2];
+        anchor.getLocationInWindow(loc);
+        return loc[0];
+    }
+
+    private static int previewY(View anchor, Spot spot, int previewHeight) {
+        int[] loc = new int[2];
+        anchor.getLocationInWindow(loc);
+        return spot == Spot.BELOW_BAR
+                ? loc[1] + anchor.getHeight()
+                : Math.max(0, loc[1] - previewHeight);
+    }
+
+    private static void startFollowing(View anchor) {
+        stopFollowing();
+        followedRoot = anchor.getRootView();
+        followedRoot.getViewTreeObserver().addOnPreDrawListener(FOLLOW_ANCHOR);
+    }
+
+    private static void stopFollowing() {
+        MAIN.removeCallbacks(REBUILD);
+        if (followedRoot != null) {
+            followedRoot.getViewTreeObserver().removeOnPreDrawListener(FOLLOW_ANCHOR);
+            followedRoot = null;
+        }
     }
 
     /** Called from {@link RamblerWaveformRuntime#onSpeechLevel} with live 0..100 mic amplitude. */
@@ -170,11 +338,17 @@ final class RamblerLivePreviewOverlay {
             String partial) {
         try {
             boolean dark = isDarkTheme(context);
-            boolean docked = RamblerEnhancementsSettings.LIVE_PREVIEW_STYLE_DOCKED.equals(
-                    RamblerEnhancementsSettings.readLivePreviewStyle(context));
+            Spot spot = spotFor(anchor);
+            // There is no keyboard edge to dock to next to the small bar, so it floats there.
+            boolean docked = spot == Spot.KEYBOARD && RamblerEnhancementsSettings.LIVE_PREVIEW_STYLE_DOCKED
+                    .equals(RamblerEnhancementsSettings.readLivePreviewStyle(context));
+            processing = false;
+            paused = false;
+            lastCommitted = committed;
+            lastPartial = partial;
             int maxLines = resolveEffectiveMaxLines(context);
             float density = context.getResources().getDisplayMetrics().density;
-            int hostWidth = anchor.getWidth();
+            int hostWidth = previewWidth(anchor);
             int hostHeight = Math.round((maxLines == 1 ? 74f : 112f) * density);
             int sideMargin = docked ? 0 : Math.round(12f * density);
             int maxTextWidth = Math.max(
@@ -182,18 +356,20 @@ final class RamblerLivePreviewOverlay {
                     hostWidth - (sideMargin * 2) - Math.round(56f * density));
 
             boolean hasText = !showingWaitingOnly;
-            boolean needsFreshWindow = popup == null
-                    || hostContainer == null
+            boolean needsFreshWindow = hostContainer == null
                     || pillCard == null
                     || voiceBars == null
                     || textView == null
-                    || !popup.isShowing()
+                    || !isShowing()
                     || currentDarkTheme != dark
                     || currentDockedStyle != docked
+                    || currentSpot != spot
                     || currentMaxLines != maxLines;
 
             if (needsFreshWindow) {
                 dismissImmediate();
+                showingWaitingOnly = !hasText;
+                currentSpot = spot;
                 createAndShowWindow(
                         anchor,
                         context,
@@ -210,6 +386,7 @@ final class RamblerLivePreviewOverlay {
             } else {
                 stopProcessingBreathe();
                 voiceBars.setProcessingMode(false);
+                voiceBars.setPausedMode(false);
                 setWaveColorImmediate(dark ? DARK_LIVE_WAVE : LIGHT_LIVE_WAVE);
 
                 boolean wasDismissing = dismissing;
@@ -244,9 +421,11 @@ final class RamblerLivePreviewOverlay {
     static void markProcessing() {
         listeningGeneration++;
         LinearLayout card = pillCard;
-        if (card == null || popup == null || !popup.isShowing() || dismissing) {
+        if (card == null || !isShowing() || dismissing) {
             return;
         }
+        processing = true;
+        paused = false;
         try {
             finishTailFade();
             if (voiceBars != null) {
@@ -270,12 +449,42 @@ final class RamblerLivePreviewOverlay {
         MAIN.postDelayed(SAFETY_HIDE, PROCESSING_SAFETY_TIMEOUT_MS);
     }
 
+    /** Keeps the words up, slightly dimmed, with a still pause sign instead of the moving bars. */
+    static void markPaused() {
+        listeningGeneration++;
+        MAIN.removeCallbacks(SAFETY_HIDE);
+        LinearLayout card = pillCard;
+        if (card == null || !isShowing() || dismissing) {
+            return;
+        }
+        processing = false;
+        paused = true;
+        try {
+            finishTailFade();
+            stopProcessingBreathe();
+            if (voiceBars != null) {
+                voiceBars.stop();
+                voiceBars.setPausedMode(true);
+                setWaveColorImmediate(currentDarkTheme ? DARK_PROCESSING_WAVE : LIGHT_PROCESSING_WAVE);
+            }
+            card.animate().cancel();
+            card.animate()
+                    .alpha(PAUSED_ALPHA)
+                    .translationY(0f)
+                    .scaleX(1.0f)
+                    .scaleY(1.0f)
+                    .setDuration(120L)
+                    .setInterpolator(STANDARD_DECEL)
+                    .start();
+        } catch (Throwable ignored) {
+        }
+    }
+
     static void hide() {
         MAIN.removeCallbacks(SAFETY_HIDE);
         listeningGeneration++;
-        final PopupWindow win = popup;
         final LinearLayout card = pillCard;
-        if (win == null || card == null || !win.isShowing()) {
+        if (card == null || !isShowing()) {
             dismissImmediate();
             return;
         }
@@ -329,12 +538,14 @@ final class RamblerLivePreviewOverlay {
             boolean hasText,
             String committed,
             String partial) {
+        RamblerPostDictationUndoChip.StackedHost stack =
+                docked ? RamblerPostDictationUndoChip.resolveStackedHost() : null;
         FrameLayout host = new FrameLayout(context);
         host.setClipChildren(false);
         host.setClipToPadding(false);
         int bottomGap = docked ? 0 : Math.round(10f * density);
         int sideMargin = docked ? 0 : Math.round(12f * density);
-        host.setPadding(sideMargin, Math.round(8f * density), sideMargin, bottomGap);
+        host.setPadding(sideMargin, stack != null ? 0 : Math.round(8f * density), sideMargin, bottomGap);
 
         LayoutTransition transition = new LayoutTransition();
         transition.enableTransitionType(LayoutTransition.CHANGING);
@@ -342,7 +553,7 @@ final class RamblerLivePreviewOverlay {
         transition.setInterpolator(LayoutTransition.CHANGING, STANDARD_DECEL);
         transition.setAnimator(LayoutTransition.APPEARING, null);
         transition.setAnimator(LayoutTransition.DISAPPEARING, null);
-        host.setLayoutTransition(transition);
+        host.setLayoutTransition(stack != null ? null : transition);
 
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -367,8 +578,7 @@ final class RamblerLivePreviewOverlay {
         cardTransition.enableTransitionType(LayoutTransition.CHANGING);
         cardTransition.setDuration(LayoutTransition.CHANGING, LAYOUT_CHANGE_MS);
         cardTransition.setInterpolator(LayoutTransition.CHANGING, STANDARD_DECEL);
-        card.setLayoutTransition(cardTransition);
-
+        card.setLayoutTransition(stack != null ? null : cardTransition);
         VoiceBarsView bars = new VoiceBarsView(context, density, dark ? DARK_LIVE_WAVE : LIGHT_LIVE_WAVE);
         LinearLayout.LayoutParams barsLp = new LinearLayout.LayoutParams(
                 Math.round(15f * density), Math.round(16f * density));
@@ -395,27 +605,49 @@ final class RamblerLivePreviewOverlay {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 docked ? 1.0f : 0.0f);
         card.addView(tv, tvLp);
+        if (stack != null) {
+            // Apps move with the bar's height, so it can grow a line but never shrinks back.
+            tv.setText("Ag");
+            tv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            card.setMinimumHeight(tv.getMeasuredHeight() + 2 * padV);
+            tv.setText("");
+            card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int height = b - t;
+                if (height > v.getMinimumHeight()) {
+                    v.post(() -> v.setMinimumHeight(height));
+                }
+            });
+        }
 
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                 docked ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | (docked ? Gravity.FILL_HORIZONTAL : Gravity.CENTER_HORIZONTAL));
+                (currentSpot == Spot.BELOW_BAR ? Gravity.TOP : Gravity.BOTTOM) | (docked ? Gravity.FILL_HORIZONTAL : Gravity.CENTER_HORIZONTAL));
         host.addView(card, cardLp);
 
-        int[] loc = new int[2];
-        anchor.getLocationInWindow(loc);
-        int x = loc[0];
-        int y = Math.max(0, loc[1] - hostHeight);
+        if (stack != null) {
+            host.setTag(DOCKED_TAG);
+            stack.holder.addView(
+                    host,
+                    Math.max(0, Math.min(stack.insertIndex, stack.holder.getChildCount())),
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            dockedIn = stack.holder;
+        } else {
+            int x = previewX(anchor);
+            int y = previewY(anchor, currentSpot, hostHeight);
+            PopupWindow win = new PopupWindow(host, hostWidth, hostHeight, false);
+            win.setTouchable(false);
+            win.setFocusable(false);
+            win.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+            win.setClippingEnabled(false);
+            win.setAnimationStyle(0);
+            win.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
+            shownX = x;
+            shownY = y;
+            popup = win;
+        }
 
-        PopupWindow win = new PopupWindow(host, hostWidth, hostHeight, false);
-        win.setTouchable(false);
-        win.setFocusable(false);
-        win.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
-        win.setClippingEnabled(false);
-        win.setAnimationStyle(0);
-        win.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
-
-        popup = win;
         hostContainer = host;
         pillCard = card;
         voiceBars = bars;
@@ -423,6 +655,7 @@ final class RamblerLivePreviewOverlay {
         currentDarkTheme = dark;
         currentDockedStyle = docked;
         currentMaxLines = maxLines;
+        startFollowing(anchor);
         dismissing = false;
         dismissGeneration++;
 
@@ -601,6 +834,7 @@ final class RamblerLivePreviewOverlay {
 
     private static void dismissImmediate() {
         MAIN.removeCallbacks(SAFETY_HIDE);
+        stopFollowing();
         stopProcessingBreathe();
         stopTailFade();
         if (voiceBars != null) {
@@ -610,11 +844,17 @@ final class RamblerLivePreviewOverlay {
         showingWaitingOnly = false;
         previousDisplayedText = "";
         PopupWindow win = popup;
+        ViewGroup holder = dockedIn;
+        View host = hostContainer;
         popup = null;
+        dockedIn = null;
         hostContainer = null;
         pillCard = null;
         voiceBars = null;
         textView = null;
+        if (holder != null && host != null) {
+            holder.removeView(host);
+        }
         if (win != null) {
             try {
                 win.dismiss();
@@ -811,6 +1051,10 @@ final class RamblerLivePreviewOverlay {
     }
 
     private static View resolveAnchor() {
+        View bar = minimizedBarRef == null ? null : minimizedBarRef.get();
+        if (bar != null && bar.isAttachedToWindow() && bar.isShown() && bar.getWidth() > 0) {
+            return bar;
+        }
         View top = RamblerPostDictationUndoChip.resolveKeyboardTopView();
         if (top != null && top.getWidth() > 0 && top.isAttachedToWindow()) {
             return top;
@@ -843,6 +1087,7 @@ final class RamblerLivePreviewOverlay {
         private float phase = 0f;
         private float smoothedEnergy = 0f;
         private boolean processingMode = false;
+        private boolean pausedMode = false;
 
         VoiceBarsView(Context context, float density, int initialColor) {
             super(context);
@@ -858,6 +1103,11 @@ final class RamblerLivePreviewOverlay {
 
         void setProcessingMode(boolean processing) {
             this.processingMode = processing;
+            invalidate();
+        }
+
+        void setPausedMode(boolean paused) {
+            this.pausedMode = paused;
             invalidate();
         }
 
@@ -933,6 +1183,16 @@ final class RamblerLivePreviewOverlay {
             float minH = barW;
             float radius = barW * 0.5f;
 
+            if (pausedMode) {
+                float pauseH = maxH * 0.72f;
+                float pauseTop = (h - pauseH) * 0.5f;
+                for (int side = -1; side <= 1; side += 2) {
+                    float center = w * 0.5f + side * barW;
+                    barRect.set(center - barW * 0.5f, pauseTop, center + barW * 0.5f, pauseTop + pauseH);
+                    canvas.drawRoundRect(barRect, radius, radius, paint);
+                }
+                return;
+            }
             for (int i = 0; i < 3; i++) {
                 float bh = Math.max(minH, maxH * currentHeights[i]);
                 float top = (h - bh) * 0.5f;
