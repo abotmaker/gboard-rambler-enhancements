@@ -579,20 +579,20 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals(1, runnerCalls.get());
         assertEquals("Hi, hello everyone", userMessages.get(0));
         assertEquals("Bonjour tout le monde", buffer.get());
-        assertEquals("Applied French", lastToast.get());
+        assertNull("The new text speaks for itself", lastToast.get());
         assertTrue(RamblerPostDictationByok.hasPendingUndo());
 
         // 5. Revert to Original -> 0 calls, restores exact original including trailing space.
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
         assertEquals(1, runnerCalls.get());
         assertEquals("Hi, hello everyone ", buffer.get());
-        assertEquals("Restored original", lastToast.get());
+        assertNull("The new text speaks for itself", lastToast.get());
 
         // 6. Re-trigger French -> 0 calls (cache hit).
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
         assertEquals(1, runnerCalls.get());
         assertEquals("Bonjour tout le monde", buffer.get());
-        assertEquals("Applied French", lastToast.get());
+        assertNull("The new text speaks for itself", lastToast.get());
 
         // 7. Trigger Shorten -> transforms original whole box (NOT French).
         assertTrue(RamblerPostDictationByok.triggerActionChip(
@@ -600,23 +600,24 @@ public class RamblerPostDictationAndGesturesTest {
         assertEquals(2, runnerCalls.get());
         assertEquals("Hi, hello everyone", userMessages.get(1));
         assertEquals("Hi all", buffer.get());
-        assertEquals("Applied Shorten", lastToast.get());
+        assertNull("The new text speaks for itself", lastToast.get());
 
         // 8. Revert restores exact original again.
         assertTrue(RamblerPostDictationByok.triggerActionChip(context, null));
         assertEquals("Hi, hello everyone ", buffer.get());
-        assertEquals("Restored original", lastToast.get());
+        assertNull("The new text speaks for itself", lastToast.get());
 
         // 9. Re-apply Shorten, then manual edit -> refuses overwrite and clears session.
         assertTrue(RamblerPostDictationByok.triggerActionChip(
                 context, RamblerPostDictationByok.CHIP_BUILTIN_SHORTEN));
         assertEquals(2, runnerCalls.get());
         assertEquals("Hi all", buffer.get());
-        assertEquals("Applied Shorten", lastToast.get());
+        assertNull("The new text speaks for itself", lastToast.get());
         buffer.set("Hi all folks");
         assertFalse(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
         assertEquals("Hi all folks", buffer.get());
         assertFalse(RamblerPostDictationByok.hasActiveActionBar());
+        assertEquals("Not changed, because you edited the text or moved the cursor.", lastToast.get());
 
         // 10. Unchanged output shows "No changes needed".
         buffer.set("hello everyone");

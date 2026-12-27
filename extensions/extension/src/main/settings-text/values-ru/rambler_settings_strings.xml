@@ -1049,7 +1049,8 @@
     <string name="rambler_pd_toast_tpl_starters_added">Примеры добавлены.</string>
     <string name="rambler_pd_byok_toast_translating">Перевод на %1$s…</string>
     <string name="rambler_pd_byok_toast_filling_template">Заполнение «%1$s»…</string>
-    <string name="rambler_pd_byok_toast_skipped_moved">ИИ-правка пропущена: курсор сдвинулся.</string>
+    <string name="rambler_pd_toast_text_changed">Не изменено: текст или курсор уже изменился.</string>
+    <string name="rambler_pd_toast_not_replaced">Приложение не дало заменить текст.</string>
     <string name="rambler_pd_undo_chip_original">Оригинал</string>
     <string name="rambler_pd_undo_chip_ai">ИИ-текст</string>
     <string name="rambler_pd_undo_chip_dismiss">Скрыть</string>
@@ -1124,7 +1125,6 @@
     <string name="rambler_cat_chips_summary">Кнопки для перевода и правки текста в одно касание.</string>
     <string name="rambler_pd_chips_toast_applied">Применено: %1$s</string>
     <string name="rambler_pd_chips_toast_unchanged">Изменения не требуются</string>
-    <string name="rambler_pd_chips_toast_restored">Восстановлен оригинал</string>
     <string name="rambler_pd_cp_badge_manual">Вручную</string>
     <string name="rambler_pd_chips_mode_title">Когда показывать</string>
     <string name="rambler_pd_chips_mode_toolbar">Только кнопка на панели</string>

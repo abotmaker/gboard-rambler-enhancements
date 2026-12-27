@@ -1049,7 +1049,8 @@
     <string name="rambler_pd_toast_tpl_starters_added">Приклади додано.</string>
     <string name="rambler_pd_byok_toast_translating">Переклад на %1$s…</string>
     <string name="rambler_pd_byok_toast_filling_template">Заповнення «%1$s»…</string>
-    <string name="rambler_pd_byok_toast_skipped_moved">ШІ-правку пропущено: курсор змістився.</string>
+    <string name="rambler_pd_toast_text_changed">Не змінено: текст або курсор уже змінився.</string>
+    <string name="rambler_pd_toast_not_replaced">Застосунок не дав замінити текст.</string>
     <string name="rambler_pd_undo_chip_original">Оригінал</string>
     <string name="rambler_pd_undo_chip_ai">ШІ-текст</string>
     <string name="rambler_pd_undo_chip_dismiss">Сховати</string>
@@ -1124,7 +1125,6 @@
     <string name="rambler_cat_chips_summary">Кнопки для перекладу й редагування тексту одним дотиком.</string>
     <string name="rambler_pd_chips_toast_applied">Застосовано: %1$s</string>
     <string name="rambler_pd_chips_toast_unchanged">Зміни не потрібні</string>
-    <string name="rambler_pd_chips_toast_restored">Відновлено оригінал</string>
     <string name="rambler_pd_cp_badge_manual">Вручну</string>
     <string name="rambler_pd_chips_mode_title">Коли показувати</string>
     <string name="rambler_pd_chips_mode_toolbar">Лише кнопка на панелі</string>

@@ -375,4 +375,69 @@ public final class RamblerByokRetryTest {
         assertTrue(retry(context));
         assertEquals("Salut", box);
     }
+
+    private void dictateThenEdit(String boxAfterwards, int imeAction) {
+        RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+        RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");
+        toasts.clear();
+        box = boxAfterwards;
+        assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                context, pcn, editor, "com.whatsapp", "Hello team", imeAction));
+        assertEquals("The user's text is never touched", boxAfterwards, box);
+    }
+
+    @Test
+    public void automaticStepStaysQuietOnceTheUserMovedOn() {
+        for (String after : new String[] {"Hello team and more", ""}) {
+            failure = null;
+            dictateThenEdit(after, 0);
+            assertTrue(toasts.toString(), toasts.isEmpty());
+
+            failure = fail("SocketTimeoutException: Read timed out", 0);
+            dictateThenEdit(after, 0);
+            assertTrue(toasts.toString(), toasts.isEmpty());
+            assertFalse("Retry could no longer work", retry(context));
+        }
+    }
+
+    @Test
+    public void automaticStepStillSpeaksUpWhenItMatters() {
+        failure = fail("HTTP 401: Invalid API Key", 401);
+        dictateThenEdit("Hello team and more", 0);
+        assertEquals("A bad key needs fixing", 1, toasts.size());
+
+        failure = null;
+        dictateThenEdit("Hello team and more", EditorInfo.IME_ACTION_SEND);
+        assertEquals("The message was not sent", Collections.singletonList(
+                "Not changed, because you edited the text or moved the cursor."), toasts);
+
+        dictateThenEdit(null, 0);
+        assertEquals("Unreadable text is the app's doing", Collections.singletonList(
+                "This app didn't let the text be replaced."), toasts);
+    }
+
+    @Test
+    public void tappedRetrySaysWhenTheTextChanged() {
+        failure = fail("HTTP 429: slow down", 429);
+        dictateThenEdit("Hello team", 0);
+        assertEquals(1, toasts.size());
+        failure = null;
+        box = "Hello team and more";
+        assertTrue(retry(context));
+        assertEquals("Hello team and more", box);
+        assertEquals("Not changed, because you edited the text or moved the cursor.",
+                toasts.get(toasts.size() - 1));
+    }
+
+    @Test
+    public void originalSaysWhenTheTextChanged() {
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+        assertEquals("Salut", box);
+        assertTrue("The new text speaks for itself", toasts.isEmpty());
+        box = "Salut Bob";
+        assertFalse(RamblerPostDictationByok.triggerActionChip(context, null));
+        assertEquals("Salut Bob", box);
+        assertEquals(1, toasts.size());
+    }
 }
