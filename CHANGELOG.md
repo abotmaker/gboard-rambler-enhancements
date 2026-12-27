@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [4.0.1-dev.8](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.7...v4.0.1-dev.8) (2026-12-27)
+
+**This is a test version.** The new animation was tried on a real phone with Gboard 18.8.3 and GboardWu, and the GboardWu fixes were tested on an emulator. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
 
 ### ✨ Improvements
 
@@ -12,6 +14,7 @@
 * **Gboard - Using it with GboardWu:** Pick only the GboardWu patches you want, for example just the clipboard one. Before, the app wouldn't install unless **Package Rename** was on too
 * **Gboard - Using it with GboardWu:** Rambler and AI Rewrite keep working when you add a few GboardWu patches later. Your settings stay too
 * **Gboard - Using it with GboardWu:** The keyboard also starts when GboardWu's **Add Gboard Signature Bypass** is off
+* **Gboard - Live preview:** Close the preview's connection as soon as you cancel. It could stay open in the background for a while
 
 If **Package Rename** is on, nothing changes for you. If you turned it off on purpose to keep Google's app ID (root, or a phone that skips signature checks), turn off **App Name & ID** or type Google's ID there before you update.
 
