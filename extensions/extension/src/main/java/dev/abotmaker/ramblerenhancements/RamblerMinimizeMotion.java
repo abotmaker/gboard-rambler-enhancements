@@ -14,8 +14,9 @@ import android.view.animation.PathInterpolator;
  *
  * <p>Gboard slides the keyboard away first, then pops the small bar in at half size and lets it
  * spring into place. The other way round it shrinks the bar for 0.3 s before the keyboard starts
- * to move. Here the two overlap when minimizing, and the bar makes way quickly when expanding.
- * Gboard still decides when to switch and does all of its own work in its own listeners.</p>
+ * to move. Here {@link RamblerRowMorph} turns the dictation row into the bar and back. If there is
+ * no row to work with, the two simply overlap. Gboard still decides when to switch and does all of
+ * its own work in its own listeners.</p>
  */
 public final class RamblerMinimizeMotion {
     private static final String TAG = "RamblerMinimizeMotion";
@@ -41,6 +42,10 @@ public final class RamblerMinimizeMotion {
             if (!isBottomBar(bar, sideways)) {
                 return null;
             }
+            Animator down = tryDown(bar);
+            if (down != null) {
+                return down;
+            }
             float shift = ENTER_SHIFT_DP * bar.getResources().getDisplayMetrics().density;
             // Gboard springs the bar to zero afterwards, so ending there leaves nothing to bounce.
             return animate(bar, 0f, 1f, ENTER_SCALE, 1f, shift, 0f, ENTER_MS,
@@ -56,6 +61,10 @@ public final class RamblerMinimizeMotion {
         try {
             if (!isBottomBar(bar, sideways)) {
                 return null;
+            }
+            Animator up = tryUp(bar);
+            if (up != null) {
+                return up;
             }
             float from = bar.getTranslationY();
             float shift = EXIT_SHIFT_DP * bar.getResources().getDisplayMetrics().density;
@@ -74,13 +83,34 @@ public final class RamblerMinimizeMotion {
         }
     }
 
+    private static Animator tryDown(View bar) {
+        try {
+            return RamblerRowMorph.down(bar);
+        } catch (Throwable t) {
+            RamblerLog.w(TAG, "The row can't turn into the bar", t);
+            return null;
+        }
+    }
+
+    private static Animator tryUp(View bar) {
+        try {
+            return RamblerRowMorph.up(bar, EXIT_MS);
+        } catch (Throwable t) {
+            RamblerLog.w(TAG, "The bar can't turn into the row", t);
+            return null;
+        }
+    }
+
     /**
      * Replaces {@code AnimatorSet.playSequentially} where Gboard plays the keyboard's way out and
      * then the bar's way in.
      */
     public static void playMinimize(AnimatorSet set, Animator[] parts) {
-        if (parts == null || parts.length != 2 || parts[0] == null || parts[1] == null
-                || !isOurs(parts[1])) {
+        boolean pair = parts != null && parts.length == 2 && parts[0] != null && parts[1] != null;
+        if (pair && RamblerRowMorph.playDown(set, parts[0], parts[1])) {
+            return;
+        }
+        if (!pair || !isOurs(parts[1])) {
             set.playSequentially(parts);
             return;
         }

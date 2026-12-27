@@ -110,6 +110,7 @@ final class RamblerLivePreviewOverlay {
     private static boolean currentDockedStyle;
     private static int currentMaxLines = 2;
     private static final long PREVIEW_RETURN_DELAY_MS = 500L;
+    private static final long PREVIEW_LEAVE_MS = 90L;
     private static boolean dismissing;
     private static boolean showingWaitingOnly;
     /** On top of the open keyboard, or next to the small bar shown while it is minimized. */
@@ -150,7 +151,7 @@ final class RamblerLivePreviewOverlay {
      */
     static void followAnchor() {
         PopupWindow win = popup;
-        if (hostContainer == null || dismissing) {
+        if (hostContainer == null || dismissing || RamblerRowMorph.isMoving()) {
             return;
         }
         if (!isShowing()) {
@@ -190,6 +191,7 @@ final class RamblerLivePreviewOverlay {
     private static void rebuildForAnchor() {
         View anchor = resolveAnchor();
         if (anchor == null || anchor.getWidth() <= 0 || hostContainer == null || dismissing
+                || RamblerRowMorph.isMoving()
                 || (isShowing() && spotFor(anchor) == currentSpot)) {
             return;
         }
@@ -223,20 +225,35 @@ final class RamblerLivePreviewOverlay {
      * on top of the keyboard, so it never hangs over the keys while they slide up.
      */
     static void onMinimizedBarLeaving(View bar, long durationMs) {
+        if (currentSpot != Spot.KEYBOARD && isMinimizedBar(bar)) {
+            fadeUntilMoved(durationMs, durationMs);
+        }
+    }
+
+    /**
+     * The keyboard slides away and the small bar takes over. A docked preview leaves with the
+     * keyboard. A floating one has nothing below it anymore, so it fades and comes back at the bar.
+     */
+    static void onKeyboardLeaving(long moveMs) {
+        if (currentSpot == Spot.KEYBOARD && popup != null) {
+            fadeUntilMoved(PREVIEW_LEAVE_MS, moveMs);
+        }
+    }
+
+    private static void fadeUntilMoved(long fadeMs, long moveMs) {
         final LinearLayout card = pillCard;
-        if (card == null || dismissing || currentSpot == Spot.KEYBOARD
-                || !isMinimizedBar(bar) || !isShowing()) {
+        if (card == null || dismissing || !isShowing()) {
             return;
         }
         stopProcessingBreathe();
         card.animate().cancel();
-        card.animate().alpha(0f).setDuration(durationMs).setInterpolator(EMPHASIZED_ACCEL).start();
+        card.animate().alpha(0f).setDuration(fadeMs).setInterpolator(EMPHASIZED_ACCEL).start();
         MAIN.postDelayed(() -> {
-            // The keyboard didn't open after all, so the same preview is still here.
+            // It didn't have to move after all, so the same preview is still here.
             if (card == pillCard && !dismissing && isShowing() && card.getAlpha() < 1f) {
                 card.animate().alpha(1f).setDuration(120L).start();
             }
-        }, durationMs + PREVIEW_RETURN_DELAY_MS);
+        }, moveMs + PREVIEW_RETURN_DELAY_MS);
     }
 
     private static boolean isMinimizedBar(View view) {
@@ -361,6 +378,14 @@ final class RamblerLivePreviewOverlay {
         try {
             boolean dark = isDarkTheme(context);
             Spot spot = spotFor(anchor);
+            if (hostContainer != null && spot != currentSpot && RamblerRowMorph.isMoving()) {
+                // The new words show up with the preview once the small bar has arrived.
+                processing = false;
+                paused = false;
+                lastCommitted = committed;
+                lastPartial = partial;
+                return;
+            }
             // There is no keyboard edge to dock to next to the small bar, so it floats there.
             boolean docked = spot == Spot.KEYBOARD && RamblerEnhancementsSettings.LIVE_PREVIEW_STYLE_DOCKED
                     .equals(RamblerEnhancementsSettings.readLivePreviewStyle(context));
