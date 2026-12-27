@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [4.0.1-dev.7](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.6...v4.0.1-dev.7) (2026-12-27)
+
+**This is a test version.** The pause fixes were tested on an emulator, and the build was tried on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
 
 ### ✨ Improvements
 
