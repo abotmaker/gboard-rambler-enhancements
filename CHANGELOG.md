@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### ✨ Improvements
+
+* **Gboard - Problem report:** When voice typing stops with an error, the report now says why, for example no connection, a microphone problem or Google's usage limit. This makes it easier to help you
+
 ## [4.0.1-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.5...v4.0.1-dev.6) (2026-12-27)
 
 **This is a test version.** It has been tested on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.

@@ -416,10 +416,17 @@ internal fun installVoiceLifecycleStatsHooks(targets: VoiceLifecycleTargets) {
         if (returnIndices.isNotEmpty()) {
             data class ErrorEdit(val index: Int, val replaceReturn: Boolean, val smali: String)
             val edits = mutableListOf<ErrorEdit>()
+            // The only parameter is Gboard's reason for the error (an enum), used in problem reports.
+            val hasReason = !AccessFlags.STATIC.isSet(onVoiceError.accessFlags) &&
+                onVoiceError.parameterTypes.singleOrNull()?.startsWith("L") == true
             edits += ErrorEdit(
                 0,
                 false,
-                "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorBegin()V",
+                if (hasReason) {
+                    "invoke-static/range {p1 .. p1}, $DICTATION_STATS_TYPE->onVoiceErrorBegin(Ljava/lang/Object;)V"
+                } else {
+                    "invoke-static {}, $DICTATION_STATS_TYPE->onVoiceErrorBegin()V"
+                },
             )
             val inactiveIdx = targets.onVoiceErrorInactiveStringIndex
             if (inactiveIdx != null && inactiveIdx + 1 <= onVoiceErrorInsns.size) {
