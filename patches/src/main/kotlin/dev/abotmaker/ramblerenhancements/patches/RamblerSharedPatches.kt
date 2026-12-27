@@ -1393,6 +1393,10 @@ internal fun MutableClass.addHelperMethodIfMissing(
     methods.add(method)
 }
 
+/**
+ * Older patchers drop the `.catch` lines of added code, so they are added here. Patcher 2.10 and
+ * newer adds them itself, and then this only checks that they are the expected ones.
+ */
 private fun MutableMethod.retainHelperExceptionMetadata(body: String) {
     val lines = body.lineSequence().map { it.substringBefore('#').trim() }.toList()
     val catchLines = lines.filter { it.startsWith(".catch") }
@@ -1422,7 +1426,10 @@ private fun MutableMethod.retainHelperExceptionMetadata(body: String) {
     check(instructionCount == code.instructions.size) {
         "Helper catch label/instruction layout drift: $definingClass->$name"
     }
-    check(code.tryBlocks.isEmpty()) { "Helper assembler already supplied exception metadata" }
+    val supplied = code.tryBlocks.toList()
+    check(supplied.isEmpty() || supplied.size == catches.size) {
+        "Unexpected helper exception metadata: $definingClass->$name"
+    }
     catches.forEach { match ->
         fun index(group: Int): Int = checkNotNull(labels[match.groupValues[group]]) {
             "Undefined helper catch label: ${match.groupValues[group]}"
@@ -1434,12 +1441,22 @@ private fun MutableMethod.retainHelperExceptionMetadata(body: String) {
             "Invalid helper exception range: $definingClass->$name"
         }
         val exceptionType = match.groupValues[2].takeIf(String::isNotEmpty)
-        code.addCatch(
-            exceptionType,
-            code.newLabelForIndex(start),
-            code.newLabelForIndex(end),
-            code.newLabelForIndex(handler),
-        )
+        val startLabel = code.newLabelForIndex(start)
+        val endLabel = code.newLabelForIndex(end)
+        val handlerLabel = code.newLabelForIndex(handler)
+        if (supplied.isEmpty()) {
+            code.addCatch(exceptionType, startLabel, endLabel, handlerLabel)
+        } else {
+            check(
+                supplied.any { block ->
+                    val catch = block.exceptionHandlers.single()
+                    block.startCodeAddress == startLabel.codeAddress &&
+                        block.startCodeAddress + block.codeUnitCount == endLabel.codeAddress &&
+                        catch.exceptionType == exceptionType &&
+                        catch.handlerCodeAddress == handlerLabel.codeAddress
+                },
+            ) { "Unexpected helper exception metadata: $definingClass->$name" }
+        }
     }
 }
 
