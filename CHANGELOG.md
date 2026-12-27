@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### ✨ Improvements
+
+* **Gboard - Minimize keyboard:** Shrinking and opening the keyboard while you talk is smoother and faster. The small bar glides in while the keyboard leaves, and the keyboard comes back almost right away
+* **Gboard - Live preview:** The preview no longer hangs over the keys for a moment when you open the keyboard again
+
 ### 🐛 Bug Fixes
 
 * **Gboard - Using it with GboardWu:** Pick only the GboardWu patches you want, for example just the clipboard one. Before, the app wouldn't install unless **Package Rename** was on too

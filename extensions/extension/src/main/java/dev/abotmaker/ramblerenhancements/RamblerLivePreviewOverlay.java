@@ -109,6 +109,7 @@ final class RamblerLivePreviewOverlay {
     private static boolean currentDarkTheme;
     private static boolean currentDockedStyle;
     private static int currentMaxLines = 2;
+    private static final long PREVIEW_RETURN_DELAY_MS = 500L;
     private static boolean dismissing;
     private static boolean showingWaitingOnly;
     /** On top of the open keyboard, or next to the small bar shown while it is minimized. */
@@ -215,6 +216,27 @@ final class RamblerLivePreviewOverlay {
         if (dockedIn != null && dismissing) {
             dismissImmediate();
         }
+    }
+
+    /**
+     * The small bar is about to make way for the keyboard. The preview goes with it and comes back
+     * on top of the keyboard, so it never hangs over the keys while they slide up.
+     */
+    static void onMinimizedBarLeaving(View bar, long durationMs) {
+        final LinearLayout card = pillCard;
+        if (card == null || dismissing || currentSpot == Spot.KEYBOARD
+                || !isMinimizedBar(bar) || !isShowing()) {
+            return;
+        }
+        stopProcessingBreathe();
+        card.animate().cancel();
+        card.animate().alpha(0f).setDuration(durationMs).setInterpolator(EMPHASIZED_ACCEL).start();
+        MAIN.postDelayed(() -> {
+            // The keyboard didn't open after all, so the same preview is still here.
+            if (card == pillCard && !dismissing && isShowing() && card.getAlpha() < 1f) {
+                card.animate().alpha(1f).setDuration(120L).start();
+            }
+        }, durationMs + PREVIEW_RETURN_DELAY_MS);
     }
 
     private static boolean isMinimizedBar(View view) {

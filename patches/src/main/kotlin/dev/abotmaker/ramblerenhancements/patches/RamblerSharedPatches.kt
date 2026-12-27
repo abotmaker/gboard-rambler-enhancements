@@ -111,6 +111,7 @@ internal class RamblerPatchRunState {
     var prefLaunchTargets: PreferenceLaunchTargets? = null
     var sessionBundleTargets: SessionBundleTargets? = null
     var minimizeKeyboardButtonHooked: Boolean = false
+    var minimizeMotionHooked: Boolean = false
     var rotationGraceHooked: Boolean = false
     var livePreviewHooked: Boolean = false
     var collapsedWidgetThemeTargets: CollapsedWidgetThemeTargets? = null
@@ -281,6 +282,11 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                     state.collapsedWidgetThemeTargets = collapsedThemeTargets
                     installCollapsedWidgetThemeHook(collapsedThemeTargets)
                 }
+                state.minimizeMotionHooked = runCatching {
+                    installMinimizeMotionHooks(this)
+                }.onFailure { err ->
+                    System.err.println("[RamblerMinimizeMotion] Hook failed: $err")
+                }.getOrElse { false }
             }
         }
 
@@ -1151,6 +1157,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_APP_CONTEXT", RamblerFeature.APP_CONTEXT in state.selectedFeatures)
     putBool("FEATURE_PRODUCTIVITY_TOOLS", RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures)
     putBool("FEATURE_MINIMIZE_KEYBOARD_BUTTON", state.minimizeKeyboardButtonHooked)
+    putBool("FEATURE_MINIMIZE_MOTION", state.minimizeMotionHooked)
     putBool("FEATURE_ROTATION_GRACE", state.rotationGraceHooked)
     putBool("FEATURE_LIVE_PREVIEW", state.livePreviewHooked)
     putBool("FEATURE_WRITING_TOOLS", RamblerFeature.WRITING_TOOLS in state.selectedFeatures)

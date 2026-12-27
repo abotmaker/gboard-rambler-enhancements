@@ -61,6 +61,8 @@ final class RamblerDebugReport {
         line(out, "live preview hook", () -> found(RamblerDynamicConfig.FEATURE_LIVE_PREVIEW));
         line(out, "minimize button hook",
                 () -> found(RamblerDynamicConfig.FEATURE_MINIMIZE_KEYBOARD_BUTTON));
+        line(out, "minimize animation hook",
+                () -> found(RamblerDynamicConfig.FEATURE_MINIMIZE_MOTION));
         line(out, "custom prompt keyboard hook", () -> found(
                 !RamblerDynamicConfig.IME_SET_INPUT_CONNECTION_PROVIDER_METHOD.isEmpty()));
     }
