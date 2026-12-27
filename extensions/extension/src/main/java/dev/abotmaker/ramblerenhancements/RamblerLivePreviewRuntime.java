@@ -7,7 +7,9 @@ import android.os.Looper;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -369,12 +371,15 @@ public final class RamblerLivePreviewRuntime {
     /** Called on {@code onVoiceStop}, {@code onVoiceError}, {@code abortVoiceSession}, {@code onDeactivate}. */
     public static void onExtensionSessionEnd() {
         dismissOverlay();
+        List<PreviewStreamState> open;
         synchronized (LOCK) {
-            for (PreviewStreamState state : ACTIVE_STREAMS.values()) {
-                state.closed = true;
-            }
+            open = new ArrayList<PreviewStreamState>(ACTIVE_STREAMS.values());
             ACTIVE_STREAMS.clear();
             PENDING_KPP.clear();
+        }
+        // A cancelled dictation never sends its end of data, so nothing else closes these.
+        for (PreviewStreamState state : open) {
+            closeStream(state);
         }
     }
 
@@ -510,10 +515,7 @@ public final class RamblerLivePreviewRuntime {
             PENDING_KPP.remove(host);
             state = ACTIVE_STREAMS.remove(host);
         }
-        if (state != null && !state.closed) {
-            state.closed = true;
-            finishStreamSafely(host, state.stream);
-        }
+        closeStream(state);
     }
 
     /** Called from {@code NetworkSpeechRecognizer.closeNetworkIfNeeded}. */
@@ -526,9 +528,7 @@ public final class RamblerLivePreviewRuntime {
             PENDING_KPP.remove(host);
             state = ACTIVE_STREAMS.remove(host);
         }
-        if (state != null) {
-            state.closed = true;
-        }
+        closeStream(state);
     }
 
     /**
@@ -725,6 +725,19 @@ public final class RamblerLivePreviewRuntime {
         } else {
             runner.post(runnable);
         }
+    }
+
+    private static void closeStream(PreviewStreamState state) {
+        if (state == null) {
+            return;
+        }
+        synchronized (LOCK) {
+            if (state.closed) {
+                return;
+            }
+            state.closed = true;
+        }
+        finishStreamSafely(state.host, state.stream);
     }
 
     private static void finishStreamSafely(S3Host host, Object stream) {

@@ -283,6 +283,20 @@ public class RamblerLivePreviewRuntimeTest {
         assertEquals(1, overlay.hideCalls);
     }
 
+    @Test
+    public void cancellingClosesTheConnectionOnce() {
+        RamblerLivePreviewRuntime.setEnabledOverrideForTesting(Boolean.TRUE);
+        RamblerLivePreviewRuntime.onS3RememberKpp(s3Host, new Object());
+        RamblerLivePreviewRuntime.onS3AudioStreamStart(s3Host, 1);
+
+        RamblerLivePreviewRuntime.onExtensionSessionEnd();
+        assertEquals(1, s3Host.finishCalls);
+        RamblerLivePreviewRuntime.onS3SessionClose(s3Host);
+        RamblerLivePreviewRuntime.onS3AudioStreamEnd(s3Host);
+        RamblerLivePreviewRuntime.onExtensionSessionEnd();
+        assertEquals(1, s3Host.finishCalls);
+    }
+
     private void startRecording() {
         RamblerLivePreviewRuntime.onS3RememberKpp(s3Host, new Object());
         RamblerLivePreviewRuntime.onS3AudioStreamStart(s3Host, 1);
@@ -415,7 +429,7 @@ public class RamblerLivePreviewRuntimeTest {
         assertEquals(1, overlay.hideCalls);
 
         RamblerLivePreviewRuntime.onS3AudioStreamEnd(s3Host);
-        assertEquals(0, s3Host.finishCalls); // session end already cleared active streams
+        assertEquals(1, s3Host.finishCalls); // the session end already closed it
     }
 
     @Test
