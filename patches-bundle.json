@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-27T19:29:03",
-  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+. This test version makes shrinking and opening the keyboard smoother, and lets you pick only the GboardWu patches you want. Please save a backup first.",
-  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.1-dev.8/patches-4.0.1-dev.8.mpp",
+  "created_at": "2026-12-27T23:09:46",
+  "description": "Unlock Gboard's Rambler AI voice typing on more Android phones, with more control and extra features. Works on its own, without GboardWu (Gboard 18.8.3), or together with GboardWu v5.0.0+. This test version works with the newest Morphe Manager pre-release and shows fewer, clearer messages on the keyboard. Please save a backup first.",
+  "download_url": "https://github.com/abotmaker/gboard-rambler-enhancements/releases/download/v4.0.1-dev.9/patches-4.0.1-dev.9.mpp",
   "signature_download_url": "",
-  "version": "4.0.1-dev.8"
+  "version": "4.0.1-dev.9"
 }

@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.0.1-dev.9](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.8...v4.0.1-dev.9) (2026-12-27)
+
+**This is a test version.** Patching was tested with the new and older Morphe patchers on Gboard 18.8.3, but the new messages haven't been tried on a phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Patching:** Works with the newest Morphe Manager pre-release (2.14.0-dev.1) again. Patching stopped with an error at **Rambler Cursor-Aware Editing**
+* **Gboard - Quick actions:** Tell you why when a tap can't change the text. Before, the buttons could just disappear
+
+### ✨ Improvements
+
+* **Gboard - Fewer messages:** If you keep typing or send your message while the AI is still working on it, the change is skipped quietly. Timeouts and similar errors stay quiet then too
+* **Gboard - Quick actions:** No more "Applied" or "Restored original" message after every tap, because you can already see the text change
+* **Gboard - Clearer messages:** They now say what really happened, instead of always blaming the cursor
+
 ## [4.0.1-dev.8](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.7...v4.0.1-dev.8) (2026-12-27)
 
 **This is a test version.** The new animation was tried on a real phone with Gboard 18.8.3 and GboardWu, and the GboardWu fixes were tested on an emulator. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
