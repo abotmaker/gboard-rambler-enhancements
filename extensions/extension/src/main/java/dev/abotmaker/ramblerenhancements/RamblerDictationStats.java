@@ -406,10 +406,16 @@ public final class RamblerDictationStats {
      */
     public static void onVoiceErrorFinished() {
         boolean shouldPlayErrorCue = false;
+        String reason;
+        boolean inactive;
+        boolean autoRetry;
+        synchronized (STATS_LOCK) {
+            reason = voiceErrorReason;
+            inactive = voiceErrorInactive;
+            autoRetry = pendingAutoRetry;
+        }
         try {
-            String reason;
             synchronized (STATS_LOCK) {
-                reason = voiceErrorReason;
                 if (!voiceErrorInactive
                         && !pendingAutoRetry
                         && sessionActive
@@ -431,7 +437,7 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onVoiceErrorFinished hook failed", throwable);
         }
-        if (RamblerPauseResumeRuntime.onVoiceError()) {
+        if (!inactive && RamblerPauseResumeRuntime.onVoiceError(reason, autoRetry)) {
             shouldPlayErrorCue = false;
         }
         if (shouldPlayErrorCue) {

@@ -4,14 +4,12 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.inputmethod.EditorInfo;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -31,6 +29,7 @@ final class RamblerPauseResumeRuntime {
     static final long PAUSE_CAPTURE_TIMEOUT_MS = 3500L;
     static final long VOICE_STOP_GRACE_MS = 80L;
     static final long RESUME_SETTLE_DELAY_MS = 150L;
+    static final long RETURN_TO_PAUSED_DELAY_MS = 400L;
 
     private static final Pattern DOTTED_ABBREVIATION = Pattern.compile(
             "(?i)(?:^|[\\s(\\[\"'])(?:(?:[a-z]\\.){2,}|(?:mr|mrs|ms|dr|prof|jr|sr|st|vs|etc|fig|no)\\.)$");
@@ -50,6 +49,9 @@ final class RamblerPauseResumeRuntime {
             "et", "ou", "mais", "donc", "parce", "que",
             "de", "du", "des", "le", "la", "les", "un", "une",
             "pour", "avec", "dans", "sur", "au", "aux"));
+
+    /** Gboard's error when it heard no words. There is nothing to retry. */
+    private static final String NOTHING_SAID = "EMPTY_RESULT";
 
     enum State {
         IDLE,
@@ -87,9 +89,11 @@ final class RamblerPauseResumeRuntime {
     private static boolean voiceStopReceived;
     private static boolean resumeWaitingForVoiceStop;
     private static Context savedAppContext;
-    private static String sessionPackageName;
-    private static int sessionFieldId;
-    private static int sessionInputType;
+    /** We stopped waiting for a paused part, but its text may still come. */
+    private static boolean lateTextPossible;
+    private static boolean resumedIsLive;
+    private static volatile boolean leavingField;
+    private static final Runnable RETURN_TO_PAUSED = RamblerPauseResumeRuntime::returnToPausedNow;
     private static Runnable captureTimeoutRunnable;
     private static Runnable voiceStopGraceRunnable;
     private static Runnable resumeDelayRunnable;
@@ -119,9 +123,9 @@ final class RamblerPauseResumeRuntime {
             voiceStopReceived = false;
             resumeWaitingForVoiceStop = false;
             savedAppContext = null;
-            sessionPackageName = null;
-            sessionFieldId = 0;
-            sessionInputType = 0;
+            lateTextPossible = false;
+            resumedIsLive = false;
+            leavingField = false;
             listener = null;
         }
     }
@@ -188,7 +192,9 @@ final class RamblerPauseResumeRuntime {
     /** Called at entry of {@code AgenticDictationExtension.onVoiceStart}. */
     static void onListeningStarted() {
         long now = clock.elapsedRealtime();
+        leavingField = false;
         synchronized (LOCK) {
+            resumedIsLive = state == State.RESUMED_LISTENING;
             if (state == State.IDLE) {
                 TEXT_SEGMENTS.clear();
                 pendingOverrideSegments = null;
@@ -235,7 +241,6 @@ final class RamblerPauseResumeRuntime {
         Context app = context != null && context.getApplicationContext() != null
                 ? context.getApplicationContext()
                 : context;
-        EditorInfo editor = RamblerTextPipeline.getActiveEditorInfo();
         cancelTimers();
         long elapsed;
         synchronized (LOCK) {
@@ -250,11 +255,8 @@ final class RamblerPauseResumeRuntime {
             resumeAfterCapture = false;
             voiceStopReceived = false;
             resumeWaitingForVoiceStop = false;
-            if (editor != null) {
-                sessionPackageName = editor.packageName;
-                sessionFieldId = editor.fieldId;
-                sessionInputType = editor.inputType;
-            }
+            lateTextPossible = false;
+            resumedIsLive = false;
             state = State.PAUSING_SEGMENT;
         }
 
@@ -305,7 +307,8 @@ final class RamblerPauseResumeRuntime {
      */
     static boolean onVoiceText(
             RamblerRotationRuntime.Host host, Object result, Object mode, String extra) {
-        if (state != State.PAUSING_SEGMENT) {
+        boolean late = state == State.PAUSED && lateTextPossible;
+        if (state != State.PAUSING_SEGMENT && !late) {
             return false;
         }
         cancelTimers();
@@ -322,9 +325,10 @@ final class RamblerPauseResumeRuntime {
         long elapsed;
         int segCount;
         synchronized (LOCK) {
-            if (state != State.PAUSING_SEGMENT) {
+            if (state != (late ? State.PAUSED : State.PAUSING_SEGMENT)) {
                 return false;
             }
+            lateTextPossible = false;
             lastHost = host;
             if (text != null) {
                 String trimmed = text.trim();
@@ -366,6 +370,15 @@ final class RamblerPauseResumeRuntime {
      * immediately to {@link State#PAUSED} and returns {@code true} so stray Cancel haptics are suppressed.
      */
     static boolean onVoiceAbort() {
+        if (state == State.RESUMED_LISTENING && resumedIsLive) {
+            if (leavingField) {
+                returnToPausedIfStopped();
+                return true;
+            }
+            // Gboard's own cancel button. Earlier words must not turn up in the next dictation.
+            cancelAndDiscard();
+            return false;
+        }
         if (state != State.PAUSING_SEGMENT) {
             return false;
         }
@@ -401,6 +414,7 @@ final class RamblerPauseResumeRuntime {
 
     /** Called at entry of {@code AgenticDictationExtension.onVoiceStop}. */
     static void onVoiceStop() {
+        returnToPausedIfStopped();
         Runnable prevGrace = null;
         Runnable grace = null;
         Context resumeCtx = null;
@@ -442,35 +456,60 @@ final class RamblerPauseResumeRuntime {
     /**
      * Called from {@link RamblerDictationStats#onVoiceErrorFinished()}.
      *
+     * @param reason Gboard's name for the error
+     * @param autoRetry Gboard tries again by itself, so the text can still come
      * @return {@code true} if the error was absorbed by Pause &amp; Resume and the error haptic
      *         should be suppressed.
      */
-    static boolean onVoiceError() {
+    static boolean onVoiceError(String reason, boolean autoRetry) {
         State current = state;
-        if (current == State.PAUSING_SEGMENT) {
-            settlePausedSegmentIfStillWaiting("voiceError");
+        if (current == State.IDLE || (current == State.PAUSED && !lateTextPossible)) {
+            return false;
+        }
+        if (autoRetry) {
             return true;
         }
-        if (current == State.RESUMED_LISTENING) {
-            long elapsed;
-            synchronized (LOCK) {
-                if (TEXT_SEGMENTS.isEmpty()) {
-                    resetStateLocked();
-                    return false;
+        if (NOTHING_SAID.equals(reason)) {
+            if (current == State.PAUSING_SEGMENT) {
+                settlePausedSegmentIfStillWaiting("voiceError");
+            } else if (current == State.RESUMED_LISTENING) {
+                long elapsed;
+                synchronized (LOCK) {
+                    if (TEXT_SEGMENTS.isEmpty()) {
+                        resetStateLocked();
+                        return false;
+                    }
+                    elapsed = backToPausedLocked();
                 }
+                logInfo("nothing said after resuming; returning to PAUSED");
+                showPausedAgain(elapsed);
+            }
+            return true;
+        }
+        // Gboard says what went wrong and usually kept the audio for its retry button. Don't cover
+        // that with the paused bar. The words from the retry are joined to the earlier ones.
+        cancelTimers();
+        boolean earlierWords;
+        synchronized (LOCK) {
+            earlierWords = !TEXT_SEGMENTS.isEmpty();
+            if (earlierWords) {
                 if (segmentStartElapsedMs > 0L) {
                     accumulatedMs += Math.max(0L, clock.elapsedRealtime() - segmentStartElapsedMs);
                     segmentStartElapsedMs = 0L;
                 }
-                elapsed = accumulatedMs;
-                state = State.PAUSED;
+                finishAfterCapture = false;
+                resumeAfterCapture = false;
+                resumeWaitingForVoiceStop = false;
+                lateTextPossible = false;
+                resumedIsLive = false;
+                state = State.RESUMED_LISTENING;
+            } else {
+                resetStateLocked();
             }
-            logInfo("resumed segment failed/empty; returning to PAUSED with buffered segments");
-            RamblerPauseButton.reshowPausedBar(elapsed);
-            RamblerLivePreviewRuntime.holdForPause();
-            notifyListener(State.PAUSED, elapsed, false);
-            return true;
         }
+        logInfo("error, leaving it to Gboard's retry: earlierWords=" + earlierWords);
+        RamblerPauseButton.dismissPausedBar();
+        RamblerLivePreviewRuntime.releaseAfterPause();
         return false;
     }
 
@@ -509,6 +548,8 @@ final class RamblerPauseResumeRuntime {
                 resumeAfterCapture = false;
                 resumeWaitingForVoiceStop = false;
                 voiceStopReceived = false;
+                lateTextPossible = false;
+                resumedIsLive = false;
             }
         }
         if (wasPausing) {
@@ -588,6 +629,7 @@ final class RamblerPauseResumeRuntime {
             segmentStartElapsedMs = clock.elapsedRealtime();
             finishAfterCapture = false;
             resumeAfterCapture = false;
+            lateTextPossible = false;
         }
         RamblerPauseButton.dismissPausedBar();
         logInfo("resuming paused session via external/spacebar trigger");
@@ -672,24 +714,76 @@ final class RamblerPauseResumeRuntime {
         notifyListener(State.IDLE, 0L, false);
     }
 
-    /** Discards any paused session if the user switched to a different text field. */
-    static void onFieldChanged(EditorInfo info) {
-        if (!isSessionActive() || info == null) {
+    /**
+     * Voice typing attached to a text field, maybe another one. A paused dictation is kept: its bar
+     * stays visible, and the words only go where the user taps the check mark.
+     */
+    static void onFieldChanged() {
+        leavingField = false;
+        returnToPausedIfStopped();
+    }
+
+    /** Voice typing left its text field, so a stop that follows isn't the user cancelling. */
+    static void onFieldLeft() {
+        leavingField = true;
+    }
+
+    /**
+     * After resuming, Gboard can stop without giving us text: nothing was said, the user left the
+     * field, or closed an error. Goes back to the paused bar then, so earlier words stay in reach.
+     */
+    static void returnToPausedIfStopped() {
+        if (state != State.RESUMED_LISTENING) {
             return;
         }
-        boolean mismatch;
+        MAIN.removeCallbacks(RETURN_TO_PAUSED);
+        MAIN.postDelayed(RETURN_TO_PAUSED, RETURN_TO_PAUSED_DELAY_MS);
+    }
+
+    private static void returnToPausedNow() {
+        if (state != State.RESUMED_LISTENING) {
+            return;
+        }
+        String gboard = RamblerSpacebarTrigger.activeStateNameOrNull();
+        if ("PROCESSING".equals(gboard) || "RETRYING".equals(gboard)) {
+            MAIN.postDelayed(RETURN_TO_PAUSED, RETURN_TO_PAUSED_DELAY_MS);
+            return;
+        }
+        if ("WAITING".equals(gboard) || "LISTENING".equals(gboard)
+                || "ERROR".equals(gboard) || "POST_SESSION_NOTICE".equals(gboard)) {
+            // Still going, or Gboard is showing a message. Its next change brings us back here.
+            return;
+        }
+        long elapsed;
         synchronized (LOCK) {
-            if (sessionPackageName == null) {
+            if (state != State.RESUMED_LISTENING) {
                 return;
             }
-            mismatch = !Objects.equals(sessionPackageName, info.packageName)
-                    || sessionFieldId != info.fieldId
-                    || sessionInputType != info.inputType;
+            if (TEXT_SEGMENTS.isEmpty()) {
+                resetStateLocked();
+                return;
+            }
+            elapsed = backToPausedLocked();
+            lateTextPossible = true;
         }
-        if (mismatch) {
-            logInfo("editor changed during paused session; discarding draft");
-            cancelAndDiscard();
+        logInfo("stopped without text after resuming; returning to PAUSED");
+        showPausedAgain(elapsed);
+    }
+
+    private static long backToPausedLocked() {
+        if (segmentStartElapsedMs > 0L) {
+            accumulatedMs += Math.max(0L, clock.elapsedRealtime() - segmentStartElapsedMs);
+            segmentStartElapsedMs = 0L;
         }
+        voiceStopReceived = true;
+        state = State.PAUSED;
+        return accumulatedMs;
+    }
+
+    private static void showPausedAgain(long elapsed) {
+        RamblerPauseButton.reshowPausedBar(elapsed);
+        RamblerLivePreviewRuntime.holdForPause();
+        notifyListener(State.PAUSED, elapsed, false);
     }
 
     /**
@@ -837,7 +931,9 @@ final class RamblerPauseResumeRuntime {
         final Object deliverMode;
         final String deliverExtra;
         final List<String> snapshot;
+        final long elapsed;
         synchronized (LOCK) {
+            elapsed = accumulatedMs;
             if (TEXT_SEGMENTS.isEmpty() || lastHost == null || lastResult == null) {
                 resetStateLocked();
                 RamblerPauseButton.dismissPausedBar();
@@ -864,9 +960,8 @@ final class RamblerPauseResumeRuntime {
             voiceStopReceived = false;
             resumeWaitingForVoiceStop = false;
             savedAppContext = null;
-            sessionPackageName = null;
-            sessionFieldId = 0;
-            sessionInputType = 0;
+            lateTextPossible = false;
+            resumedIsLive = false;
         }
 
         cancelTimers();
@@ -879,10 +974,27 @@ final class RamblerPauseResumeRuntime {
                 deliverHost.ramblerRotationDeliver(deliverResult, deliverMode, deliverExtra);
             } catch (Throwable err) {
                 logInfo("ramblerRotationDeliver failed: " + err.getClass().getSimpleName());
-                synchronized (LOCK) {
-                    pendingOverrideSegments = null;
-                }
             }
+            synchronized (LOCK) {
+                if (pendingOverrideSegments != snapshot) {
+                    return;
+                }
+                pendingOverrideSegments = null;
+                if (state != State.IDLE) {
+                    return;
+                }
+                TEXT_SEGMENTS.clear();
+                TEXT_SEGMENTS.addAll(snapshot);
+                accumulatedMs = elapsed;
+                lastHost = deliverHost;
+                lastResult = deliverResult;
+                lastMode = deliverMode;
+                lastExtra = deliverExtra;
+                voiceStopReceived = true;
+                state = State.PAUSED;
+            }
+            logInfo("Gboard didn't insert the words; keeping them paused");
+            showPausedAgain(elapsed);
         };
         if (postIfNeeded || Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(deliverTask);
@@ -906,6 +1018,7 @@ final class RamblerPauseResumeRuntime {
             ctx = savedAppContext;
             finishAfterCapture = false;
             resumeAfterCapture = false;
+            lateTextPossible = !"voiceError".equals(reason);
             state = State.PAUSED;
         }
         cancelTimers();
@@ -1000,9 +1113,8 @@ final class RamblerPauseResumeRuntime {
         voiceStopReceived = false;
         resumeWaitingForVoiceStop = false;
         savedAppContext = null;
-        sessionPackageName = null;
-        sessionFieldId = 0;
-        sessionInputType = 0;
+        lateTextPossible = false;
+        resumedIsLive = false;
     }
 
     private static void notifyListener(State s, long elapsedMs, boolean finishing) {

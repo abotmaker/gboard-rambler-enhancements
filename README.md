@@ -61,7 +61,7 @@ Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.goo
 | **Hold and slide** | Hold the space bar to talk. Slide up to go hands-free, or left to cancel | |
 | **Pause** | Stop for a moment and carry on without losing what you said | |
 | **Live preview** | Shows your words above the keyboard while you talk. [See it](#see-your-words-as-you-talk) | Experimental, off at first |
-| **Send by voice** | Say "send it" and your message is sent | Off at first |
+| **Send by voice** | Say "send it" and your message is sent | Needs a Send key on the keyboard, off at first |
 
 ### ✏️ Edit and translate
 

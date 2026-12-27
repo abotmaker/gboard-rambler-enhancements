@@ -754,14 +754,14 @@
     <!-- Productivity section -->
     <string name="rambler_prod_sec_actions">Завершение голосом</string>
     <string name="rambler_prod_voice_send_title">Отправка голосом</string>
-    <string name="rambler_prod_voice_send_summary">Скажите фразу отправки в конце, чтобы отправить сообщение.</string>
+    <string name="rambler_prod_voice_send_summary">Скажите фразу отправки в конце, чтобы отправить сообщение. Работает только там, где на клавиатуре есть кнопка отправки вместо Enter.</string>
     <string name="rambler_prod_send_triggers_title">Фразы для отправки</string>
     <string name="rambler_prod_triggers_empty">Фраз пока нет. Нажмите, чтобы добавить.</string>
     <string name="rambler_prod_send_triggers_dialog">Фразы для отправки</string>
     <string name="rambler_prod_send_triggers_hint">Через запятую (напр. отправить, отослать)</string>
     <string name="rambler_prod_toast_send_triggers_saved">Фразы для отправки сохранены.</string>
     <string name="rambler_prod_voice_search_title">Поиск голосом</string>
-    <string name="rambler_prod_voice_search_summary">Скажите фразу поиска в конце, чтобы выполнить поиск.</string>
+    <string name="rambler_prod_voice_search_summary">Скажите фразу поиска в конце, чтобы выполнить поиск. Если ничего не происходит, включите автоматический поиск ниже.</string>
     <string name="rambler_prod_search_triggers_title">Фразы для поиска</string>
     <string name="rambler_prod_search_triggers_dialog">Фразы для поиска</string>
     <string name="rambler_prod_search_triggers_hint">Через запятую (напр. найти, искать)</string>

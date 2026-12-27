@@ -106,6 +106,11 @@ If Rambler suddenly feels much slower than stock GboardWu or sticks to English w
 5. **Dictation -> Add new words only, never rewrite:** In very long notes or chats, sending the surrounding text takes extra time. Turning this **ON** stops that.
 6. **Waveform animation (Hex) -> Listening animation:** On slower phones, choose **Gboard Default** to check whether the animation is causing the lag.
 
+### "Send it" or "search it" does nothing
+- Turn on **Send by voice** or **Search by voice** first, and say the phrase at the very end.
+- **"Send it" needs a Send key.** It only works in apps where the keyboard shows a Send key instead of `↵` (new line). In WhatsApp, turn on **Settings -> Chats -> Enter is send**.
+- **The phrase isn't in your text either?** Rambler sometimes takes it as a command and leaves it out, so there is nothing left to react to. For searching, turn on **Search automatically** and pick your apps. The search then starts as soon as you finish speaking.
+
 ### Rambler keeps getting the same word or name wrong
 - **Save the right spelling:** open **Voice dictionary & contacts**, tap **+ Add words** and add it. Check that **Use dictionary words** is on.
 - **Or let Rambler learn it:** turn on **Voice actions and replacements -> Auto-learn from my fixes**. Then correct the word in the text box within 60 seconds of dictating it. After you make the same fix twice, Rambler does it for you.

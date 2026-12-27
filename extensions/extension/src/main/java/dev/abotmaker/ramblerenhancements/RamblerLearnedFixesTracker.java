@@ -578,6 +578,7 @@ public final class RamblerLearnedFixesTracker {
      * hides or leaves the field.
      */
     public static void onExtensionDeactivate() {
+        RamblerPauseResumeRuntime.onFieldLeft();
         if (!RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             return;
         }

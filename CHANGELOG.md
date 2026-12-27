@@ -5,6 +5,13 @@
 ### ✨ Improvements
 
 * **Gboard - Problem report:** When voice typing stops with an error, the report now says why, for example no connection, a microphone problem or Google's usage limit. This makes it easier to help you
+* **Gboard - Send and search by voice:** The settings now explain when **Send by voice** works, and what to try if **Search by voice** does nothing
+
+### 🐛 Bug Fixes
+
+* **Gboard - Pause:** Keep your words when you pause and go to another app or text box. Sometimes they were deleted without telling you
+* **Gboard - Pause:** If your connection drops while you pause, you now see Gboard's retry button. Before, it looked paused as normal but that part was missing from your text
+* **Gboard - Pause:** If you carry on after a pause but say nothing, or leave the app, the paused bar comes back with your earlier words. Before, they could turn up in your next dictation
 
 ## [4.0.1-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.5...v4.0.1-dev.6) (2026-12-27)
 

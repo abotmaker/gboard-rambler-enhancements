@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -2970,6 +2971,114 @@ public class RamblerPostDictationAndGesturesTest {
         assertFalse(RamblerPauseResumeRuntime.hasPendingJoinSegments());
     }
 
+    private enum VoiceError {
+        RECOGNITION_NETWORK_ERROR,
+        EMPTY_RESULT
+    }
+
+    private static void voiceError(VoiceError reason) {
+        RamblerDictationStats.onVoiceErrorBegin(reason);
+        RamblerDictationStats.onVoiceErrorFinished();
+    }
+
+    private FakeHostAgentic pausedAfter(String words) {
+        RamblerPauseResumeRuntime.resetForTesting();
+        RamblerDictationStats.clearForTesting();
+        FakeHostAgentic host = new FakeHostAgentic();
+        RamblerDictationStats.onVoiceStart();
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        if (words != null) {
+            assertTrue(RamblerRotationRuntime.onVoiceText(host, words, null, null));
+        }
+        return host;
+    }
+
+    private static void runDelayed() {
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(
+                2 * RamblerPauseResumeRuntime.RETURN_TO_PAUSED_DELAY_MS, TimeUnit.MILLISECONDS);
+    }
+
+    @Test
+    public void pausedWordsSurviveAnotherTextField() {
+        pausedAfter("First part.");
+        RamblerPauseResumeRuntime.onFieldLeft();
+        RamblerPauseResumeRuntime.onFieldChanged();
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+        // Resumed there, then left again before saying anything that could be used.
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        RamblerDictationStats.onVoiceStart();
+        RamblerPauseResumeRuntime.onFieldLeft();
+        RamblerDictationStats.onVoiceAbort();
+        runDelayed();
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+        // Gboard's own cancel button drops everything, so nothing turns up in the next dictation.
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        RamblerPauseResumeRuntime.onListeningStarted();
+        RamblerDictationStats.onVoiceAbort();
+        runDelayed();
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+        assertFalse(RamblerPauseResumeRuntime.hasPendingJoinSegments());
+    }
+
+    @Test
+    public void failedPauseLeavesTheRetryToGboardAndJoinsItsWords() {
+        // Nothing earlier: Gboard's retry inserts the words like any other dictation.
+        pausedAfter(null);
+        voiceError(VoiceError.RECOGNITION_NETWORK_ERROR);
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+
+        FakeHostAgentic host = pausedAfter("First part.");
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        RamblerDictationStats.onVoiceStart();
+        assertTrue(RamblerPauseResumeRuntime.pauseFromHost(context, host));
+        voiceError(VoiceError.RECOGNITION_NETWORK_ERROR);
+        assertFalse(RamblerPauseResumeRuntime.isPausedOrPausing());
+        assertEquals("First part. Second part.",
+                RamblerPauseResumeRuntime.consumeAndJoinWithFinal("Second part.", null));
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+    }
+
+    @Test
+    public void sayingNothingAfterResumingGoesBackToPaused() {
+        pausedAfter("First part.");
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        RamblerDictationStats.onVoiceStart();
+        voiceError(VoiceError.EMPTY_RESULT);
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+
+        assertTrue(RamblerPauseResumeRuntime.prepareResumeForExternalTrigger());
+        RamblerDictationStats.onVoiceStart();
+        RamblerDictationStats.onVoiceStop();
+        runDelayed();
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+    }
+
+    @Test
+    public void slowPausedPartIsStillAdded() {
+        FakeHostAgentic host = pausedAfter(null);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(
+                RamblerPauseResumeRuntime.PAUSE_CAPTURE_TIMEOUT_MS + 1, TimeUnit.MILLISECONDS);
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+        assertTrue(RamblerRotationRuntime.onVoiceText(host, "Slow part.", null, null));
+        assertFalse(RamblerRotationRuntime.onVoiceText(host, "Something else.", null, null));
+        RamblerPauseResumeRuntime.finishAndCommit(context);
+        assertEquals("Slow part.", host.deliveredJoined);
+    }
+
+    @Test
+    public void wordsGboardDidNotInsertStayPaused() {
+        FakeHostAgentic host = pausedAfter("First part.");
+        host.refuseDelivery = true;
+        RamblerPauseResumeRuntime.finishAndCommit(context);
+        assertEquals(RamblerPauseResumeRuntime.State.PAUSED, RamblerPauseResumeRuntime.getState());
+        host.refuseDelivery = false;
+        RamblerPauseResumeRuntime.finishAndCommit(context);
+        assertEquals("First part.", host.deliveredJoined);
+        assertEquals(RamblerPauseResumeRuntime.State.IDLE, RamblerPauseResumeRuntime.getState());
+    }
+
     @Test
     public void spacebarResumeAfterPausePreservesBufferedSegment() {
         RamblerPauseResumeRuntime.resetForTesting();
@@ -3270,6 +3379,7 @@ public class RamblerPostDictationAndGesturesTest {
     }
 
     private static final class FakeHostAgentic implements RamblerRotationRuntime.Host {
+        boolean refuseDelivery;
         String deliveredJoined;
 
         @Override
@@ -3293,6 +3403,9 @@ public class RamblerPostDictationAndGesturesTest {
 
         @Override
         public void ramblerRotationDeliver(Object result, Object mode, String extra) {
+            if (refuseDelivery) {
+                return;
+            }
             deliveredJoined = RamblerPauseResumeRuntime.consumeAndJoinWithFinal(
                     result == null ? null : result.toString(), null);
         }

@@ -722,14 +722,14 @@
     <!-- Productivity section -->
     <string name="rambler_prod_sec_actions">Finish by voice</string>
     <string name="rambler_prod_voice_send_title">Send by voice</string>
-    <string name="rambler_prod_voice_send_summary">Say your send phrase at the end to send the message.</string>
+    <string name="rambler_prod_voice_send_summary">Say your send phrase at the end to send the message. Only works in apps where the keyboard shows a Send key instead of Enter.</string>
     <string name="rambler_prod_send_triggers_title">Send phrases</string>
     <string name="rambler_prod_triggers_empty">No phrases yet. Tap to add.</string>
     <string name="rambler_prod_send_triggers_dialog">Send phrases</string>
     <string name="rambler_prod_send_triggers_hint">Separate with commas (e.g. hit send, send it)</string>
     <string name="rambler_prod_toast_send_triggers_saved">Send phrases saved.</string>
     <string name="rambler_prod_voice_search_title">Search by voice</string>
-    <string name="rambler_prod_voice_search_summary">Say your search phrase at the end to search.</string>
+    <string name="rambler_prod_voice_search_summary">Say your search phrase at the end to search. If nothing happens, try Search automatically below.</string>
     <string name="rambler_prod_search_triggers_title">Search phrases</string>
     <string name="rambler_prod_search_triggers_dialog">Search phrases</string>
     <string name="rambler_prod_search_triggers_hint">Separate with commas (e.g. hit search, search it)</string>
