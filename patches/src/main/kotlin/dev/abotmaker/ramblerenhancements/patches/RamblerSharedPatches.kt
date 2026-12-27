@@ -154,11 +154,14 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
         val state = RamblerPatchStateStore.take(this) ?: return@finalize
         if (state.selectedFeatures.isEmpty()) return@finalize
 
-        // With GboardWu everything below stays exactly as it was. Without it, turning Rambler on
-        // needs the flag and preference hooks no matter which patches were picked.
+        // Without GboardWu, turning Rambler on needs the flag and preference hooks no matter which
+        // patches were picked. With it, the extension only uses them when these patches also set
+        // the app name and ID, see RamblerBaseFeatures.
         val basePack = ramblerBasePack(this)
         state.basePack = basePack
-        val standalone = basePack == RamblerBasePack.STANDALONE
+        val standalone = basePack == RamblerBasePack.STANDALONE ||
+            basePack == RamblerBasePack.GBOARDWU &&
+            RamblerStandaloneState.of(packageMetadata).appNameAndIdSelected
 
         val needsFlags = standalone || state.selectedFeatures.any {
             it == RamblerFeature.CUSTOM_INSTRUCTIONS ||

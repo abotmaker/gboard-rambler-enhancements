@@ -46,6 +46,9 @@ final class RamblerDebugReport {
             return context.getPackageName() + " " + info.versionName;
         });
         line(out, "patched together with", () -> RamblerDynamicConfig.BASE_PACK);
+        line(out, "fills in for GboardWu", () -> !RamblerBaseFeatures.hasGboardWu() ? "no"
+                : "Rambler " + yesNo(RamblerBaseFeatures.leadsVoice(context))
+                        + ", AI Rewrite " + yesNo(RamblerBaseFeatures.leadsRewrite(context)));
         line(out, "Rambler", () -> {
             Boolean on = RamblerBaseFeatures.isRamblerOn(context);
             return on == null ? "unknown" : on ? "on" : "off";
@@ -225,6 +228,10 @@ final class RamblerDebugReport {
 
     private static String set(String value) {
         return value == null || value.isEmpty() ? "not set" : "set";
+    }
+
+    private static String yesNo(boolean value) {
+        return value ? "yes" : "no";
     }
 
     private static String found(boolean hooked) {

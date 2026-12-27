@@ -153,7 +153,7 @@ Turn it on under **Rambler Enhancements → Dictating → Live transcription pre
 
 1. Add [GboardWu](https://morphe.software/add-source?github=jasonwu1994/Gboard-patches&name=GboardWu&app=com.google.android.inputmethod.latin&appName=Gboard) to Morphe as a second source.
 2. Turn on **Expert mode** in Morphe's settings. Without it, Morphe uses only one source at a time.
-3. Patch Gboard with both sources turned on. The keyboard keeps GboardWu's name and all your settings.
+3. Patch Gboard with both sources turned on. The keyboard keeps GboardWu's name and all your settings. Only want one or two GboardWu patches? Pick just those. This pack takes care of the rest.
 4. If you see **Rambler is off** at the top of the Rambler Enhancements settings, tap **Turn on**.
 
 The settings are then at the top of GboardWu's **Patches** page. Please don't also turn on Rambler patches from another pack.
@@ -183,7 +183,7 @@ Ideas are welcome in the issues too, and a ⭐ helps others find this.
 | **Personal Dictionary** | Names and words Rambler should spell correctly, with `.txt` import and export |
 | **Contact Names** | Up to 1,000 contact names in the dictionary *(needs Personal Dictionary)* |
 | **Cursor-Aware Editing** | Edit selected text by voice, keep the cursor in the right place, keep the full transcript when you undo, or only ever add new words |
-| **App Name & ID** | Lets the pack work without GboardWu, and lets you choose the keyboard's name. Does nothing when GboardWu is there |
+| **App Name & ID** | Lets the pack work without GboardWu, and lets you choose the keyboard's name. Does nothing when GboardWu's **Package Rename** is on |
 | **App Context** | Tells Rambler which app and type of text box you're in |
 
 </details>
