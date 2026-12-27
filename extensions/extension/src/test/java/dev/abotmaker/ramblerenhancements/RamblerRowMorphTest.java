@@ -79,6 +79,21 @@ public final class RamblerRowMorphTest {
     }
 
     @Test
+    public void theKeyboardStartsAtTheBarAndRisesGently() {
+        assertEquals(0.15f, RamblerRowMorph.riseProgress(0f, 0.15f), 0.001f);
+        assertEquals(1f, RamblerRowMorph.riseProgress(1f, 0.15f), 0.001f);
+        // One 60 Hz frame in, it has barely left.
+        assertTrue(RamblerRowMorph.riseProgress(16f / RamblerRowMorph.RISE_MS, 0.15f) < 0.2f);
+    }
+
+    @Test
+    public void gboardsOwnSlideKeepsItsSpeed() {
+        Animator slide = ValueAnimator.ofFloat(900f, 0f).setDuration(250L);
+        RamblerRowMorph.softenRise(ValueAnimator.ofFloat(0f, 1f), slide);
+        assertEquals(250L, slide.getDuration());
+    }
+
+    @Test
     public void theBarWaitsForTheRowAndArrivesWithIt() {
         // The row ends at 1000 and the bar starts at 2200.
         assertEquals(0f, RamblerRowMorph.rideProgress(2200f, 2600f, 1600f), 0f);

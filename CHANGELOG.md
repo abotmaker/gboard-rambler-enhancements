@@ -4,7 +4,7 @@
 
 ### ✨ Improvements
 
-* **Gboard - Minimize keyboard:** Shrinking and opening the keyboard while you talk is smoother and faster. The dictation row now slides down and becomes the small bar, and rides back up with the keyboard when you open it again
+* **Gboard - Minimize keyboard:** Shrinking and opening the keyboard while you talk is smoother and faster. The dictation row now slides down and becomes the small bar, and rides gently back up with the keyboard when you open it again
 * **Gboard - Live preview:** The preview no longer hangs over the keys for a moment when you open the keyboard again
 
 ### 🐛 Bug Fixes

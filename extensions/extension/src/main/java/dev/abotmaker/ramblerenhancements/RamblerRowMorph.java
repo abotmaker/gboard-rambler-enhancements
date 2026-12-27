@@ -41,11 +41,17 @@ final class RamblerRowMorph {
     private static final float MIN_ROW_SCALE = 0.5f;
     private static final float MAX_ROW_SCALE = 1.15f;
 
-    /** Upper limit for the way up. It normally ends together with Gboard's 250 ms slide. */
+    static final long RISE_MS = 320L;
+    /** Leaves gently, but doesn't hesitate, because it answers a tap. */
+    private static final Interpolator RISE = new PathInterpolator(0.2f, 0.1f, 0.1f, 1f);
+
+    /** Upper limit for the way up. It normally ends together with the keyboard's slide. */
     private static final long RIDE_LIMIT_MS = 900L;
     private static final long NO_KEYBOARD_AFTER_MS = 150L;
     private static final long NO_KEYBOARD_FADE_MS = 90L;
     private static final long SLIDE_BEGINS_WITHIN_MS = 60L;
+    /** The row is fully there before the bar on top of it starts to fade, so neither looks faint. */
+    private static final float ROW_READY = 0.15f;
     private static final float SWAP_START = 0.15f;
     private static final float SWAP_END = 0.6f;
     /** Higher than the picture of the keyboard, which Gboard adds on top of the bar. */
@@ -269,7 +275,9 @@ final class RamblerRowMorph {
         Bitmap picture = Bitmap.createBitmap(bar.getWidth(), bar.getHeight(), Bitmap.Config.ARGB_8888);
         bar.draw(new Canvas(picture));
         Ride ride = new Ride(bar.getRootView(), picture, boundsInWindow(bar));
-        ValueAnimator handOver = ValueAnimator.ofFloat(0f, 1f).setDuration(1L);
+        Up handOver = new Up(ride);
+        handOver.setFloatValues(0f, 1f);
+        handOver.setDuration(1L);
         handOver.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
@@ -280,6 +288,28 @@ final class RamblerRowMorph {
             }
         });
         return handOver;
+    }
+
+    /** Only used so {@link #softenRise} knows the animation is ours. */
+    static final class Up extends ValueAnimator {
+        private final Ride ride;
+
+        private Up(Ride ride) {
+            this.ride = ride;
+        }
+    }
+
+    /** Gboard's own slide covers most of the way in its first frames. */
+    static void softenRise(Animator bar, Animator keyboard) {
+        if (bar instanceof Up up) {
+            keyboard.setDuration(RISE_MS);
+            keyboard.setInterpolator(t -> riseProgress(t, up.ride.headStart));
+        }
+    }
+
+    /** Starts where the row meets the bar. Below that point there is nothing to see but a pause. */
+    static float riseProgress(float t, float headStart) {
+        return headStart + (1f - headStart) * RISE.getInterpolation(t);
     }
 
     static void finishRide() {
@@ -300,6 +330,8 @@ final class RamblerRowMorph {
         private float rowAlpha = 1f;
         private boolean running;
         private boolean slides;
+        /** The part of the keyboard's way that lies below the bar. */
+        private float headStart = 0.15f;
 
         Ride(View root, Bitmap bitmap, Rect from) {
             this.root = root;
@@ -353,10 +385,18 @@ final class RamblerRowMorph {
                 return false;
             }
             float below = 0f;
+            int whole = 0;
             for (View v = row; v != null; v = parentOf(v)) {
-                below += v.getTranslationY();
+                if (v.getTranslationY() > 0f) {
+                    below += v.getTranslationY();
+                    whole += v.getHeight();
+                }
             }
-            slides |= below > 0f;
+            if (!slides && below > 0f) {
+                slides = true;
+                float end = boundsInWindow(row).exactCenterY() - below;
+                headStart = Math.min(0.5f, clamp(1f - (from.exactCenterY() - end) / whole));
+            }
             if (!slides && clock.getCurrentPlayTime() < SLIDE_BEGINS_WITHIN_MS) {
                 row.setAlpha(0f);
                 return true;
@@ -368,7 +408,7 @@ final class RamblerRowMorph {
             picture.at.set(between(now, from, 1f - progress));
             float swap = smooth(clamp((progress - SWAP_START) / (SWAP_END - SWAP_START)));
             picture.show(1f - swap);
-            row.setAlpha(rowAlpha * swap);
+            row.setAlpha(rowAlpha * smooth(clamp(progress / ROW_READY)));
             return progress < 0.995f;
         }
 

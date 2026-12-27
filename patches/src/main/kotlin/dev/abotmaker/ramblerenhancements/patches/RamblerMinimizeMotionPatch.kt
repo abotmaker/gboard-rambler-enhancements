@@ -66,8 +66,8 @@ internal fun findBarAnimationFactories(cls: ClassDef): BarAnimationFactories? {
 }
 
 /**
- * Swaps in [MINIMIZE_MOTION_TYPE]'s animations, and lets the bar come in while the keyboard is
- * still leaving. Returns false and changes nothing when Gboard's code looks different.
+ * Swaps in [MINIMIZE_MOTION_TYPE]'s animations, lets the bar come in while the keyboard is still
+ * leaving, and gives the keyboard's way back a softer start. Returns false and changes nothing when Gboard's code looks different.
  */
 internal fun installMinimizeMotionHooks(context: BytecodePatchContext): Boolean {
     var found: BarAnimationFactories? = null
@@ -99,7 +99,23 @@ internal fun installMinimizeMotionHooks(context: BytecodePatchContext): Boolean 
     controllerType?.let { type ->
         context.mutableClassDefBy(type).methods
             .filter { it.calls(factories.type, factories.enter) && sequentialCallIndex(it) >= 0 }
-            .forEach { installOverlapHook(it) }
+            .forEach { installOverlapHook(it, "playMinimize") }
+    }
+
+    // The way back plays [bar out, keyboard in] in another class.
+    val expandTypes = mutableListOf<String>()
+    context.classDefForEach { cls ->
+        if (cls.type != factories.type && cls.type != controllerType && cls.methods.any {
+                it.calls(factories.type, factories.exit) && sequentialCallIndex(it) >= 0
+            }
+        ) {
+            expandTypes += cls.type
+        }
+    }
+    expandTypes.forEach { type ->
+        context.mutableClassDefBy(type).methods
+            .filter { it.calls(factories.type, factories.exit) && sequentialCallIndex(it) >= 0 }
+            .forEach { installOverlapHook(it, "playExpand") }
     }
     return true
 }
@@ -127,12 +143,12 @@ private fun sequentialCallIndex(method: Method): Int {
     return calls.singleOrNull()?.index ?: -1
 }
 
-internal fun installOverlapHook(method: MutableMethod) {
+internal fun installOverlapHook(method: MutableMethod, helper: String) {
     val index = sequentialCallIndex(method)
     val call = method.instructionList()[index] as FiveRegisterInstruction
     method.replaceInstruction(
         index,
         "invoke-static {v${call.registerC}, v${call.registerD}}, " +
-            "$MINIMIZE_MOTION_TYPE->playMinimize(Landroid/animation/AnimatorSet;[$ANIMATOR_TYPE)V",
+            "$MINIMIZE_MOTION_TYPE->$helper(Landroid/animation/AnimatorSet;[$ANIMATOR_TYPE)V",
     )
 }

@@ -118,6 +118,14 @@ public final class RamblerMinimizeMotion {
         set.playTogether(parts);
     }
 
+    /** Replaces {@code playSequentially} where Gboard plays the bar's way out and the keyboard's way in. */
+    public static void playExpand(AnimatorSet set, Animator[] parts) {
+        if (parts != null && parts.length == 2) {
+            RamblerRowMorph.softenRise(parts[0], parts[1]);
+        }
+        set.playSequentially(parts);
+    }
+
     private static boolean isOurs(Animator animator) {
         return animator instanceof ObjectAnimator && animator.getDuration() == ENTER_MS;
     }
