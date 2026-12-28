@@ -176,7 +176,7 @@ Ideas are welcome in the issues too, and a ⭐ helps others find this.
 
 | Patch | What it does |
 |---|---|
-| **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service and an optional backup AI service |
+| **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service, more than one key, backup services in your order, and a different service for each prompt |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
 | **Productivity Tools** | Space bar and toolbar button, hands-free, pause, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |

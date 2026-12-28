@@ -2317,7 +2317,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             card.setOnClickListener(v -> editPrompt.run());
 
             TextView titleView = new TextView(this);
-            titleView.setText("\u2605 " + prompt.displayLabel());
+            titleView.setText("\u2605 " + prompt.displayLabel() + (prompt.service.isEmpty()
+                    ? ""
+                    : " \u00b7 " + RamblerWritingToolsByokClient.serviceName(prompt.service)));
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
             titleView.setTypeface(Typeface.DEFAULT_BOLD);
             titleView.setTextColor(pal.primary);
@@ -4264,7 +4266,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                         cpGroup,
                         null,
                         cp.name,
-                        triggerPart + " · " + scope,
+                        triggerPart + " · " + scope + (cp.service.isEmpty()
+                                ? ""
+                                : " · " + RamblerWritingToolsByokClient.serviceName(cp.service)),
                         RamblerText.get(this, cpBadgeRes),
                         true,
                         () -> withInstalledApps((apps, map) ->

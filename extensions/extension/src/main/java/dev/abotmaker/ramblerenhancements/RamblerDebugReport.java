@@ -136,10 +136,22 @@ final class RamblerDebugReport {
                     + " model=" + token(config.model)
                     + " key=" + set(config.apiKey)
                     + " server=" + server(config.baseUrl)
-                    + " backup=" + (config.backup == null
-                            ? "none"
-                            : server(config.backup.baseUrl) + "/" + token(config.backup.model));
+                    + " extraKeys=" + config.extraKeys.size()
+                    + " backup=" + backups(config);
         });
+    }
+
+    private static String backups(RamblerWritingToolsByokClient.Config config) {
+        if (config.backup == null) {
+            return "none";
+        }
+        StringBuilder all = new StringBuilder();
+        for (RamblerWritingToolsByokClient.Config next = config.backup;
+                next != null; next = next.backup) {
+            all.append(all.length() == 0 ? "" : ",")
+                    .append(server(next.baseUrl)).append('/').append(token(next.model));
+        }
+        return all.toString();
     }
 
     private static void content(Context c, StringBuilder out) {

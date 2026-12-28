@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -20,6 +21,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -32,7 +34,9 @@ public final class RamblerByokRetryTest {
     private final Object pcn = new Object();
     private final List<String> toasts = new ArrayList<>();
     private final List<String> prompts = new ArrayList<>();
+    private final List<String> services = new ArrayList<>();
     private String box;
+    private boolean realCalls;
     /** Null means the next call succeeds. */
     private RamblerWritingToolsByokClient.CallResult failure;
 
@@ -64,6 +68,11 @@ public final class RamblerByokRetryTest {
         RamblerPostDictationByok.setOverridesForTesting(
                 (cfg, task) -> {
                     prompts.add(task.systemPrompt);
+                    services.add(cfg.serviceName());
+                    if (realCalls) {
+                        return RamblerWritingToolsByokClient.callCustom(
+                                cfg, task.systemPrompt, task.userMessage);
+                    }
                     return failure != null
                             ? failure
                             : RamblerWritingToolsByokClient.CallResult.ok("Salut", 200, 30);
@@ -346,8 +355,7 @@ public final class RamblerByokRetryTest {
                 new RamblerWritingToolsByokClient.Config(
                         true, RamblerWritingToolsByokClient.PROVIDER_OPENAI, "main-key",
                         RamblerWritingToolsByokClient.GROQ_BASE_URL, "m"));
-        RamblerWritingToolsByokClient.writeBackup(
-                context, RamblerWritingToolsByokClient.PRESET_ID_OPENROUTER, "spare-model");
+        saveBackups("openrouter", "spare-model");
         assertTrue(RamblerWritingToolsByokClient.readConfig(context).backup == null);
 
         RamblerWritingToolsByokClient.writeProviderApiKeys(context, Collections.singletonMap(
@@ -355,10 +363,208 @@ public final class RamblerByokRetryTest {
         assertEquals("spare-model",
                 RamblerWritingToolsByokClient.readConfig(context).backup.model);
 
-        RamblerWritingToolsByokClient.writeBackup(
-                context, RamblerWritingToolsByokClient.PRESET_ID_GROQ, "");
+        saveBackups("groq", "");
         assertTrue(RamblerWritingToolsByokClient.readConfig(context).backup == null);
-        RamblerWritingToolsByokClient.writeBackup(context, "", "");
+        saveBackups();
+    }
+
+    /** Pairs of service id and model, in order. */
+    private void saveBackups(String... idsAndModels) {
+        List<RamblerWritingToolsByokClient.BackupChoice> choices = new ArrayList<>();
+        for (int i = 0; i < idsAndModels.length; i += 2) {
+            choices.add(new RamblerWritingToolsByokClient.BackupChoice(
+                    idsAndModels[i], idsAndModels[i + 1]));
+        }
+        RamblerWritingToolsByokClient.writeBackups(context, choices);
+    }
+
+    private void saveKey(String id, String key) {
+        RamblerWritingToolsByokClient.writeProviderApiKeys(
+                context, Collections.singletonMap(id, key));
+    }
+
+    /** Groq as the main service, with Gemini and then OpenRouter as backups. */
+    private void saveThreeServices() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
+        RamblerWritingToolsByokClient.writeConfig(context, groq(true, "groq-1"));
+        saveKey("gemini", "gemini-1");
+        saveKey("openrouter", "router-1");
+        saveBackups("gemini", "gemini-model", "openrouter", "");
+    }
+
+    /** Answers 200 only for {@code goodKey} and every other key with {@code status}. */
+    private List<String> keysTried(
+            RamblerWritingToolsByokClient.Config config, String goodKey, int status,
+            RamblerWritingToolsByokClient.CallResult[] out) {
+        List<String> keys = new ArrayList<>();
+        RamblerWritingToolsByokClient.setTransportForTesting((url, key, provider, body) -> {
+            keys.add(key);
+            return new RamblerWritingToolsByokClient.HttpResponse(
+                    key.equals(goodKey) ? 200 : status,
+                    !key.equals(goodKey) ? "{}" : "gemini".equals(provider)
+                            ? "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}"
+                            : "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}");
+        });
+        try {
+            out[0] = RamblerWritingToolsByokClient.callCustom(config, "system", "text");
+            return keys;
+        } finally {
+            RamblerWritingToolsByokClient.setTransportForTesting(null);
+        }
+    }
+
+    @Test
+    public void nextKeyAndThenEachBackupIsTriedInOrder() {
+        saveThreeServices();
+        RamblerWritingToolsByokClient.writeExtraKeys(
+                context, "groq", Arrays.asList("groq-2", " ", "groq-1", "groq-3"));
+        RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(context);
+        RamblerWritingToolsByokClient.CallResult[] out =
+                new RamblerWritingToolsByokClient.CallResult[1];
+
+        assertEquals(Arrays.asList("groq-1", "groq-2"), keysTried(config, "groq-2", 429, out));
+        assertFalse("Another key is still the main service", out[0].viaBackup);
+
+        assertEquals(Arrays.asList("groq-1", "groq-2", "groq-3", "gemini-1", "router-1"),
+                keysTried(config, "router-1", 429, out));
+        assertTrue(out[0].viaBackup);
+        assertEquals("OpenRouter", out[0].service.serviceName());
+
+        assertEquals("Another key can't help when the service is down",
+                Arrays.asList("groq-1", "gemini-1"), keysTried(config, "gemini-1", 503, out));
+        assertEquals("A bad key stays visible",
+                Collections.singletonList("groq-1"), keysTried(config, "groq-2", 401, out));
+
+        keysTried(config, "none", 429, out);
+        assertEquals(429, out[0].httpCode);
+        assertEquals("Groq", out[0].service.serviceName());
+    }
+
+    @Test
+    public void settingsFromBeforeKeepWorkingUnchanged() {
+        RamblerWritingToolsByokClient.setConfigOverrideForTesting(null);
+        RamblerWritingToolsByokClient.writeConfig(context, groq(true, "groq-1"));
+        saveKey("gemini", "gemini-1");
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit()
+                .putString("pref_rambler_ai_write_byok_backup_v1", "gemini")
+                .putString("pref_rambler_ai_write_byok_backup_model_v1", "old-model")
+                .commit();
+        RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(context);
+        assertEquals("groq-1", config.apiKey);
+        assertTrue(config.extraKeys.isEmpty());
+        assertEquals("old-model", config.backup.model);
+        assertNull(config.backup.backup);
+        assertEquals("", RamblerWritingToolsPrompts.parsePromptsJson(
+                "[{\"id\":\"a\",\"label\":\"L\",\"instruction\":\"I\"}]").get(0).service);
+        assertEquals("", RamblerPostDictationByok.parseCustomPromptsJson(
+                "[{\"id\":\"a\",\"name\":\"N\",\"prompt\":\"P\"}]").get(0).service);
+    }
+
+    @Test
+    public void promptUsesItsOwnServiceWithTheUsualOneBehindIt() {
+        saveThreeServices();
+        RamblerWritingToolsByokClient.Config usual =
+                RamblerWritingToolsByokClient.readConfig(context);
+        RamblerWritingToolsByokClient.CallResult[] out =
+                new RamblerWritingToolsByokClient.CallResult[1];
+
+        RamblerWritingToolsByokClient.Config chosen =
+                RamblerWritingToolsByokClient.forService(context, usual, "gemini");
+        assertEquals("gemini-model", chosen.model);
+        assertEquals(Arrays.asList("gemini-1", "groq-1", "router-1"),
+                keysTried(chosen, "none", 429, out));
+
+        assertSame(usual, RamblerWritingToolsByokClient.forService(context, usual, ""));
+        assertSame(usual, RamblerWritingToolsByokClient.forService(context, usual, "groq"));
+        assertSame("No key saved for it",
+                usual, RamblerWritingToolsByokClient.forService(context, usual, "openai"));
+        assertSame(usual, RamblerWritingToolsByokClient.forService(context, usual, "unknown"));
+
+        RamblerWritingToolsPrompts.upsertPrompt(context, null, "Long", "Make it long", true, "gemini");
+        assertEquals("gemini",
+                RamblerWritingToolsPrompts.serviceForInstruction(context, "Make it long "));
+        assertEquals("", RamblerWritingToolsPrompts.serviceForInstruction(context, "Shorter"));
+        String id = RamblerWritingToolsPrompts.readPrompts(context).get(0).id;
+        RamblerWritingToolsPrompts.setPromptInMainPanel(context, id, false);
+        assertEquals("Hiding it from the bar keeps the service", "gemini",
+                RamblerWritingToolsPrompts.readPrompts(context).get(0).service);
+    }
+
+    @Test
+    public void quickActionRunsOnThePromptsOwnService() {
+        saveThreeServices();
+        RamblerPostDictationByok.upsertCustomPrompt(context,
+                new RamblerPostDictationByok.CustomPrompt("cp", "Polish", "Polish it", "",
+                        Collections.<String>emptyList(), true, "openrouter"));
+        RamblerPostDictationByok.writeActionChips(context, Collections.singletonList(
+                new RamblerPostDictationByok.ActionChip(
+                        "chip", RamblerPostDictationByok.ActionChip.KIND_CUSTOM_PROMPT,
+                        "Polish", "cp")));
+        assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+        assertTrue(RamblerPostDictationByok.triggerActionChip(context, "chip"));
+        assertEquals(Collections.singletonList("OpenRouter"), services);
+    }
+
+    /** Groq always hits its limit here, so Gemini answers. */
+    private void useRealCallsWhereGroqIsLimited() {
+        failure = null;
+        realCalls = true;
+        RamblerWritingToolsByokClient.setTransportForTesting((url, key, provider, body) ->
+                new RamblerWritingToolsByokClient.HttpResponse(
+                        "gemini".equals(provider) ? 200 : 429,
+                        "gemini".equals(provider)
+                                ? "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Salut\"}]}}]}"
+                                : "{}"));
+    }
+
+    @Test
+    public void everyWayOfRunningSaysWhenABackupTookOver() {
+        saveThreeServices();
+        useRealCallsWhereGroqIsLimited();
+        List<String> notice = Collections.singletonList("Groq wasn't available, used Gemini.");
+        try {
+            assertTrue(RamblerPostDictationByok.toggleFromToolbar(context));
+            assertTrue(RamblerPostDictationByok.triggerActionChip(context, "tr_french"));
+            assertEquals("Salut", box);
+            assertEquals(notice, toasts);
+
+            toasts.clear();
+            box = "Hello team";
+            RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);
+            RamblerEnhancementsSettings.writeVoiceTranslateDefaultLang(context, "French");
+            assertTrue(RamblerPostDictationByok.maybeRunAsync(
+                    context, pcn, editor, "com.whatsapp", "Hello team", 0));
+            assertEquals("Salut", box);
+            assertEquals(notice, toasts);
+        } finally {
+            RamblerWritingToolsByokClient.setTransportForTesting(null);
+        }
+    }
+
+    @Test
+    public void backupFileKeepsServicesAndPromptChoicesButNoKeys() {
+        saveThreeServices();
+        RamblerWritingToolsByokClient.writeExtraKeys(
+                context, "groq", Collections.singletonList("groq-2"));
+        RamblerWritingToolsPrompts.upsertPrompt(context, null, "Long", "Make it long", true, "gemini");
+        String file = RamblerBackupManager.exportJson(context);
+        for (String key : new String[] {"groq-1", "groq-2", "gemini-1", "router-1"}) {
+            assertFalse(key, file.contains(key));
+        }
+
+        saveBackups();
+        RamblerWritingToolsPrompts.writePrompts(
+                context, Collections.<RamblerWritingToolsPrompts.SavedPrompt>emptyList());
+        RamblerBackupManager.importJson(context, file);
+        RamblerWritingToolsByokClient.Config config =
+                RamblerWritingToolsByokClient.readConfig(context);
+        assertEquals("Gemini", config.backup.serviceName());
+        assertEquals("OpenRouter", config.backup.backup.serviceName());
+        assertEquals(Collections.singletonList("groq-2"), config.extraKeys);
+        assertEquals("gemini",
+                RamblerWritingToolsPrompts.serviceForInstruction(context, "Make it long"));
     }
 
     @Test

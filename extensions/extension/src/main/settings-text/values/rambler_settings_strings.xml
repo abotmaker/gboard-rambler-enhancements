@@ -1079,7 +1079,6 @@
     <string name="rambler_pd_chips_builtin_casual">Casual</string>
     <string name="rambler_pd_chips_builtin_grammar">Fix grammar</string>
     <string name="rambler_cat_chips_summary">Buttons to translate or polish your text with one tap.</string>
-    <string name="rambler_pd_chips_toast_applied">Applied %1$s</string>
     <string name="rambler_pd_chips_toast_unchanged">No changes needed</string>
     <string name="rambler_pd_cp_badge_manual">Manual</string>
     <string name="rambler_pd_chips_mode_title">When to show</string>
@@ -1143,12 +1142,18 @@
     <string name="rambler_pd_chips_toast_on_toolbar">Quick actions are now on your toolbar. You can drag the button to move it.</string>
     <string name="rambler_pd_chips_toast_add_failed">Couldn\'t add it. Open the four-dots menu and drag Quick Actions up.</string>
     <string name="rambler_err_retry">Retry</string>
-    <string name="rambler_byok_via_backup">%1$s (backup service)</string>
-    <string name="rambler_byok_backup_header">Backup AI service (optional)</string>
-    <string name="rambler_byok_backup_hint">Used when the main service is rate limited, down, too slow or unreachable. Your text is then sent to this service.</string>
+    <string name="rambler_err_used_backup">%1$s wasn\'t available, used %2$s.</string>
+    <string name="rambler_byok_backup_header">Backup services: %1$s</string>
+    <string name="rambler_byok_backup_hint">Tried in this order when the main service is rate limited, down, too slow or unreachable. Your text is then sent to that service.</string>
     <string name="rambler_byok_backup_off">Off</string>
-    <string name="rambler_byok_backup_same">Choose a different service as the backup.</string>
-    <string name="rambler_byok_backup_no_key">Add an API key for the backup service.</string>
+    <string name="rambler_byok_main_is_no_backup">%1$s is your main service. To use a second %1$s key, tap \"+ Add another key\" above.</string>
+    <string name="rambler_byok_add_key">+ Add another key</string>
+    <string name="rambler_byok_extra_keys_note">If one key hits its limit, the next one is used. Keys from the same account often share one limit.</string>
+    <string name="rambler_byok_key_number">Key %1$d:</string>
+    <string name="rambler_byok_key_missing">Add an API key for %1$s.</string>
+    <string name="rambler_prompt_service_header">AI service for this prompt</string>
+    <string name="rambler_prompt_service_usual">Usual (%1$s)</string>
+    <string name="rambler_prompt_service_note">If it isn\'t available, your usual service is used.</string>
 
     <!-- Advanced sections and "when does this run" notes -->
     <string name="rambler_adv_title">Advanced</string>

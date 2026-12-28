@@ -251,10 +251,12 @@ public final class RamblerBackupManager {
             writingTools.put("byokProvider", byok.provider);
             writingTools.put("byokBaseUrl", byok.baseUrl);
             writingTools.put("byokModel", byok.model);
-            writingTools.put("byokBackup",
-                    RamblerWritingToolsByokClient.readBackupPresetId(context));
-            writingTools.put("byokBackupModel",
-                    RamblerWritingToolsByokClient.readBackupModel(context));
+            List<RamblerWritingToolsByokClient.BackupChoice> services =
+                    RamblerWritingToolsByokClient.readBackups(context);
+            writingTools.put("byokBackup", services.isEmpty() ? "" : services.get(0).presetId);
+            writingTools.put("byokBackupModel", services.isEmpty() ? "" : services.get(0).model);
+            writingTools.put("byokMoreBackups",
+                    RamblerWritingToolsByokClient.moreBackupsJson(services));
             root.put("writingTools", writingTools);
 
             // 6. Voice dictionary (MUSE_STATS) words if store is ready
@@ -780,10 +782,14 @@ public final class RamblerBackupManager {
                                     RamblerWritingToolsPrompts.PLACEMENT_AFTER_FIRST));
                 }
                 if (writingToolsObj.has("byokBackup")) {
-                    RamblerWritingToolsByokClient.writeBackup(
-                            context,
+                    List<RamblerWritingToolsByokClient.BackupChoice> services =
+                            new ArrayList<RamblerWritingToolsByokClient.BackupChoice>();
+                    services.add(new RamblerWritingToolsByokClient.BackupChoice(
                             writingToolsObj.optString("byokBackup", ""),
-                            writingToolsObj.optString("byokBackupModel", ""));
+                            writingToolsObj.optString("byokBackupModel", "")));
+                    services.addAll(RamblerWritingToolsByokClient.parseBackups(
+                            writingToolsObj.optString("byokMoreBackups", "")));
+                    RamblerWritingToolsByokClient.writeBackups(context, services);
                 }
                 if (writingToolsObj.has("byokProvider")
                         || writingToolsObj.has("byokBaseUrl")

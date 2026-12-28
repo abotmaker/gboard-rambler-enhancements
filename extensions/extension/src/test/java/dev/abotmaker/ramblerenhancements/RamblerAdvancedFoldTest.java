@@ -122,6 +122,79 @@ public class RamblerAdvancedFoldTest {
         assertEquals(View.VISIBLE, window.findViewWithTag("byok_advanced").getVisibility());
     }
 
+    private static void type(View window, String tag, String text) {
+        ((TextView) window.findViewWithTag(tag)).setText(text);
+    }
+
+    @Test
+    public void serviceWindowSavesMoreKeysAndBackupsInTheTappedOrder() {
+        saveGroq(true);
+        View window = openServiceWindow();
+        assertEquals("Backup services: Off",
+                ((TextView) window.findViewWithTag("byok_backup_toggle")).getText().toString());
+        assertEquals(View.GONE, window.findViewWithTag("byok_backups").getVisibility());
+
+        window.findViewWithTag("byok_add_key").performClick();
+        type(window, "byok_extra_key_0", "key-2");
+        window.findViewWithTag("byok_backup_toggle").performClick();
+        assertEquals(View.GONE, window.findViewWithTag("byok_backup_groq").getVisibility());
+        assertTrue(((TextView) window.findViewWithTag("byok_main_is_no_backup")).getText()
+                .toString().startsWith("Groq is your main service."));
+        window.findViewWithTag("byok_backup_openrouter").performClick();
+        type(window, "byok_backup_key_openrouter", "router");
+        window.findViewWithTag("byok_backup_gemini").performClick();
+        assertEquals("Backup services: OpenRouter, Gemini",
+                ((TextView) window.findViewWithTag("byok_backup_toggle")).getText().toString());
+
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue("Gemini still needs a key", dialog.isShowing());
+        type(window, "byok_backup_key_gemini", "gem");
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(dialog.isShowing());
+
+        RamblerWritingToolsByokClient.Config saved =
+                RamblerWritingToolsByokClient.readConfig(context);
+        assertEquals("key", saved.apiKey);
+        assertEquals(java.util.Collections.singletonList("key-2"), saved.extraKeys);
+        assertEquals("OpenRouter", saved.backup.serviceName());
+        assertEquals("gem", saved.backup.backup.apiKey);
+    }
+
+    @Test
+    public void promptEditorStartsOnTheUsualServiceAndAsksForAMissingKey() {
+        saveGroq(true);
+        RamblerWritingToolsDialogs.showPromptEditorDialog(
+                Robolectric.buildActivity(RamblerEnhancementsActivity.class).setup().get(),
+                new RamblerWritingToolsPrompts.SavedPrompt("p1", "Long", "Make it long"),
+                null, null);
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        View window = Shadows.shadowOf(dialog).getView();
+        assertEquals("Usual (Groq)",
+                ((TextView) window.findViewWithTag("prompt_service_")).getText().toString());
+        assertEquals(View.GONE, window.findViewWithTag("prompt_service_key").getVisibility());
+
+        window.findViewWithTag("prompt_service_gemini").performClick();
+        assertEquals(View.VISIBLE, window.findViewWithTag("prompt_service_key").getVisibility());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue(dialog.isShowing());
+        type(window, "prompt_service_key", "gem");
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse(dialog.isShowing());
+
+        assertEquals("gemini",
+                RamblerWritingToolsPrompts.serviceForInstruction(context, "Make it long"));
+        assertEquals("gem", RamblerWritingToolsByokClient.readProviderApiKey(context, "gemini"));
+        assertEquals("The usual service stays", "key",
+                RamblerWritingToolsByokClient.readConfig(context).apiKey);
+    }
+
     private RamblerEnhancementsActivity openSection(String section) {
         return Robolectric.buildActivity(
                 RamblerEnhancementsActivity.class,
