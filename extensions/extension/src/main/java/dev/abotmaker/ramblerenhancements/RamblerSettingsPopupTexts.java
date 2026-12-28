@@ -207,6 +207,7 @@ final class RamblerSettingsPopupTexts {
                     R.string.rambler_prompt_service_usual,
                     R.string.rambler_prompt_service_note,
                     R.string.rambler_wt_editor_instr_hint,
+                    R.string.rambler_wt_editor_long_note,
                     R.string.rambler_wt_editor_show_in_main,
                     R.string.rambler_wt_editor_starter_header,
                     R.string.rambler_wt_starter_fix_grammar_label,

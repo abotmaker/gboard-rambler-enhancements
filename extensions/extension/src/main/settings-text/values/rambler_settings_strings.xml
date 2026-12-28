@@ -196,6 +196,8 @@
     <string name="rambler_wt_editor_show_in_main">Show on AI Rewrite bar</string>
     <string name="rambler_wt_editor_starter_header">Starter prompts</string>
     <string name="rambler_wt_editor_err_enter_instr">Enter an edit instruction first.</string>
+    <string name="rambler_wt_editor_long_note">%1$s of %2$s characters. Long prompts make every edit slower and use up free limits faster. They work best with your own AI service.</string>
+    <string name="rambler_wt_editor_err_too_long">This prompt is too long: %1$s characters. The most is %2$s.</string>
 
     <string name="rambler_wt_byok_title">AI service</string>
     <string name="rambler_wt_byok_intro">Use your own AI service for \"Describe your edit\" and saved prompts, with no length limit and accurate translation. You can switch at any time. API keys are encrypted on this phone and never included in backups.</string>

@@ -34,7 +34,15 @@ public final class RamblerWritingToolsPrompts {
 
     public static final int MAX_SAVED_PROMPTS = 50;
     public static final int MAX_LABEL_LENGTH = 32;
-    public static final int MAX_INSTRUCTION_LENGTH = 1000;
+    public static final int MAX_INSTRUCTION_LENGTH = 8000;
+    /** Longer ones are worth a note: they make every edit slower and use more of a free limit. */
+    static final int LONG_INSTRUCTION_LENGTH = 1000;
+
+    /** "Describe your edit" looks for a match on each key press, so the list is read only once. */
+    private static volatile ParsedPrompts lastParsed;
+
+    private record ParsedPrompts(String json, List<SavedPrompt> prompts) {
+    }
 
     public static final class BuiltInStyle {
         public final String key;
@@ -342,7 +350,14 @@ public final class RamblerWritingToolsPrompts {
             return Collections.emptyList();
         }
         try {
-            return parsePromptsJson(prefs.getString(PREF_KEY_SAVED_PROMPTS, "[]"));
+            String json = prefs.getString(PREF_KEY_SAVED_PROMPTS, "[]");
+            ParsedPrompts known = lastParsed;
+            if (known == null || !known.json.equals(json)) {
+                known = new ParsedPrompts(
+                        json, Collections.unmodifiableList(parsePromptsJson(json)));
+                lastParsed = known;
+            }
+            return known.prompts;
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }

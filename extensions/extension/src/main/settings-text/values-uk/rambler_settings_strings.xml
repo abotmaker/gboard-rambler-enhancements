@@ -204,6 +204,8 @@
     <string name="rambler_wt_editor_show_in_main">Показувати на панелі ШІ-перефразування</string>
     <string name="rambler_wt_editor_starter_header">Готові запити</string>
     <string name="rambler_wt_editor_err_enter_instr">Спочатку введіть інструкцію редагування.</string>
+    <string name="rambler_wt_editor_long_note">%1$s із %2$s символів. Довгі промпти сповільнюють кожне редагування та швидше витрачають безкоштовний ліміт. Найкраще вони працюють із вашим ШІ-сервісом.</string>
+    <string name="rambler_wt_editor_err_too_long">Промпт задовгий: %1$s символів. Максимум: %2$s.</string>
 
     <string name="rambler_wt_byok_title">Сервіс ШІ</string>
     <string name="rambler_wt_byok_intro">Використовуйте власний сервіс ШІ для «Опишіть редагування» та збережених запитів: без обмеження довжини та з точним перекладом. Сервіс можна змінити будь-коли. Ключі API шифруються на цьому телефоні й не потрапляють у резервні копії.</string>

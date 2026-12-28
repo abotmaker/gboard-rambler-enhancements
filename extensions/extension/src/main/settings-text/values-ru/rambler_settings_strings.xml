@@ -204,6 +204,8 @@
     <string name="rambler_wt_editor_show_in_main">Показывать на панели ИИ-перезаписи</string>
     <string name="rambler_wt_editor_starter_header">Готовые промпты</string>
     <string name="rambler_wt_editor_err_enter_instr">Сначала введите инструкцию по правке.</string>
+    <string name="rambler_wt_editor_long_note">%1$s из %2$s символов. Длинные промпты замедляют каждую правку и быстрее расходуют бесплатный лимит. Лучше всего они работают с вашим ИИ-сервисом.</string>
+    <string name="rambler_wt_editor_err_too_long">Промпт слишком длинный: %1$s символов. Максимум: %2$s.</string>
 
     <string name="rambler_wt_byok_title">Сервис ИИ</string>
     <string name="rambler_wt_byok_intro">Используйте собственный сервис ИИ для «Опишите правку» и сохранённых промптов: без ограничения длины и с точным переводом. Сервис можно сменить в любой момент. API-ключи шифруются на этом телефоне и не попадают в резервные копии.</string>
