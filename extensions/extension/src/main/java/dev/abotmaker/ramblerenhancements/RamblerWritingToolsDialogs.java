@@ -192,8 +192,15 @@ final class RamblerWritingToolsDialogs {
                                     instr,
                                     showInMainCheck.isChecked(),
                                     servicePicker.selected());
+                    if (saved == null) {
+                        Toast.makeText(
+                                activity,
+                                RamblerText.get(activity, R.string.rambler_ci_toast_default_err),
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     dialog.dismiss();
-                    if (saved != null && onSave != null) {
+                    if (onSave != null) {
                         onSave.onSaved(saved);
                     }
                 }));

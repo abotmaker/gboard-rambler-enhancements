@@ -41,7 +41,15 @@ public final class RamblerWritingToolsPrompts {
     /** "Describe your edit" looks for a match on each key press, so the list is read only once. */
     private static volatile ParsedPrompts lastParsed;
 
-    private record ParsedPrompts(String json, List<SavedPrompt> prompts) {
+    /** Not a record: those need a helper class that the build leaves out, so they crash on phones. */
+    private static final class ParsedPrompts {
+        final String json;
+        final List<SavedPrompt> prompts;
+
+        ParsedPrompts(String json, List<SavedPrompt> prompts) {
+            this.json = json;
+            this.prompts = prompts;
+        }
     }
 
     public static final class BuiltInStyle {
@@ -345,9 +353,15 @@ public final class RamblerWritingToolsPrompts {
     }
 
     public static List<SavedPrompt> readPrompts(Context context) {
+        List<SavedPrompt> prompts = readPromptsOrNull(context);
+        return prompts == null ? Collections.<SavedPrompt>emptyList() : prompts;
+    }
+
+    /** Null when they can't be read. Saving over them would then lose every prompt. */
+    static List<SavedPrompt> readPromptsOrNull(Context context) {
         SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
         if (prefs == null) {
-            return Collections.emptyList();
+            return null;
         }
         try {
             String json = prefs.getString(PREF_KEY_SAVED_PROMPTS, "[]");
@@ -358,8 +372,9 @@ public final class RamblerWritingToolsPrompts {
                 lastParsed = known;
             }
             return known.prompts;
-        } catch (Throwable ignored) {
-            return Collections.emptyList();
+        } catch (Throwable err) {
+            RamblerLog.w(TAG, "Failed to read AI Write saved prompts", err);
+            return null;
         }
     }
 
@@ -412,7 +427,11 @@ public final class RamblerWritingToolsPrompts {
         if (norm.isEmpty()) {
             return false;
         }
-        List<SavedPrompt> current = new ArrayList<SavedPrompt>(readPrompts(context));
+        List<SavedPrompt> stored = readPromptsOrNull(context);
+        if (stored == null) {
+            return false;
+        }
+        List<SavedPrompt> current = new ArrayList<SavedPrompt>(stored);
         for (int i = 0; i < current.size(); i++) {
             if (current.get(i).instruction.equalsIgnoreCase(norm)) {
                 current.remove(i);
@@ -425,8 +444,7 @@ public final class RamblerWritingToolsPrompts {
         while (current.size() > MAX_SAVED_PROMPTS) {
             current.remove(current.size() - 1);
         }
-        writePrompts(context, current);
-        return true;
+        return writePrompts(context, current);
     }
 
     public static SavedPrompt upsertPrompt(
@@ -443,6 +461,7 @@ public final class RamblerWritingToolsPrompts {
         return upsertPrompt(context, id, label, instruction, showInMainPanel, "");
     }
 
+    /** Returns null when nothing was saved. */
     public static SavedPrompt upsertPrompt(
             Context context,
             String id,
@@ -457,7 +476,11 @@ public final class RamblerWritingToolsPrompts {
         String resolvedId = (id == null || id.trim().isEmpty()) ? newPromptId() : id.trim();
         SavedPrompt item = new SavedPrompt(
                 resolvedId, label, normInstr, showInMainPanel, service);
-        List<SavedPrompt> list = new ArrayList<SavedPrompt>(readPrompts(context));
+        List<SavedPrompt> stored = readPromptsOrNull(context);
+        if (stored == null) {
+            return null;
+        }
+        List<SavedPrompt> list = new ArrayList<SavedPrompt>(stored);
         int replacedIndex = -1;
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).id.equals(resolvedId)) {
@@ -482,8 +505,7 @@ public final class RamblerWritingToolsPrompts {
         while (list.size() > MAX_SAVED_PROMPTS) {
             list.remove(list.size() - 1);
         }
-        writePrompts(context, list);
-        return item;
+        return writePrompts(context, list) ? item : null;
     }
 
     public static boolean deletePrompt(Context context, String id) {

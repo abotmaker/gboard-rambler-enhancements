@@ -237,9 +237,12 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readWritingToolsPromptFixEnabled(context));
             writingTools.put("savedPromptsBarEnabled",
                     RamblerEnhancementsSettings.readWritingToolsSavedPromptsBarEnabled(context));
-            writingTools.put("savedPrompts", new JSONArray(
-                    RamblerWritingToolsPrompts.serializePromptsJson(
-                            RamblerWritingToolsPrompts.readPrompts(context))));
+            List<RamblerWritingToolsPrompts.SavedPrompt> savedPrompts =
+                    RamblerWritingToolsPrompts.readPromptsOrNull(context);
+            if (savedPrompts != null) {
+                writingTools.put("savedPrompts", new JSONArray(
+                        RamblerWritingToolsPrompts.serializePromptsJson(savedPrompts)));
+            }
             writingTools.put("hiddenBuiltInStyles", new JSONArray(
                     RamblerWritingToolsPrompts.serializeHiddenBuiltInStylesJson(
                             RamblerWritingToolsPrompts.readHiddenBuiltInStyles(context))));

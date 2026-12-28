@@ -787,6 +787,23 @@ public final class RamblerWritingToolsTest {
     }
 
     @Test
+    public void nothingIsOverwrittenWhenSavedPromptsCannotBeRead() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs =
+                RamblerEnhancementsSettings.preferencesOrNull(context);
+        String key = RamblerWritingToolsPrompts.PREF_KEY_SAVED_PROMPTS;
+        prefs.edit().putInt(key, 7).commit();
+        assertTrue(RamblerWritingToolsPrompts.readPrompts(context).isEmpty());
+        assertNull(RamblerWritingToolsPrompts.upsertPrompt(context, null, "New", "Be brief"));
+        assertFalse(RamblerWritingToolsPrompts.toggleSaveInstruction(context, "Be brief"));
+        assertEquals(7, prefs.getInt(key, 0));
+        assertFalse("a backup must not claim there are none",
+                new org.json.JSONObject(RamblerBackupManager.exportJson(context))
+                        .getJSONObject("writingTools").has("savedPrompts"));
+        prefs.edit().remove(key).commit();
+    }
+
+    @Test
     public void describeYourEditFitsTheLongestSavedPrompt() {
         String flag = RamblerFlagRuntime.WRITING_TOOLS_MAX_COMMAND_LENGTH_FLAG;
         RamblerDynamicConfig.FEATURE_WRITING_TOOLS = true;
