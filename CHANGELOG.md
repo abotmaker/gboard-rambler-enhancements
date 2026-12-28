@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.0.1-dev.10](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.9...v4.0.1-dev.10) (2026-12-28)
+
+**This is a test version.** The new settings were opened on a real phone with Gboard 18.8.3 and GboardWu, but switching to another key or backup has only passed automatic tests so far. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Gboard - More than one API key:** Add up to 5 keys for the same AI service. When one hits its limit, the next one is used. Keys from the same account often share one limit, so a backup service usually helps more
+* **Gboard - Several backup services:** Pick more than one and choose their order. They step in when your main service is rate limited, down, too slow or can't be reached
+* **Gboard - AI service for each prompt:** Let a prompt use a different service, for example Groq for quick fixes and Gemini for longer rewrites. If it isn't available, your usual service is used
+* **Gboard - How to enable:** Keys and backups are under **Rambler Enhancements -> AI service**. For a prompt, open it and choose under **AI service for this prompt**. Your current settings stay as they are
+
+### ✨ Improvements
+
+* **Gboard - Clearer backup message:** When a backup takes over, the keyboard says which service failed and which one was used. This now also shows for translation and custom prompts right after dictation
+* **Gboard - Backup services are easier to find:** They have their own button in the **AI service** window instead of being under **Advanced**
+
 ## [4.0.1-dev.9](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.1-dev.8...v4.0.1-dev.9) (2026-12-27)
 
 **This is a test version.** Patching was tested with the new and older Morphe patchers on Gboard 18.8.3, but the new messages haven't been tried on a phone yet. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
