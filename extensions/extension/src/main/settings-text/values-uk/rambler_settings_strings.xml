@@ -1123,7 +1123,6 @@
     <string name="rambler_pd_chips_builtin_casual">Невимушений</string>
     <string name="rambler_pd_chips_builtin_grammar">Граматика</string>
     <string name="rambler_cat_chips_summary">Кнопки для перекладу й редагування тексту одним дотиком.</string>
-    <string name="rambler_pd_chips_toast_applied">Застосовано: %1$s</string>
     <string name="rambler_pd_chips_toast_unchanged">Зміни не потрібні</string>
     <string name="rambler_pd_cp_badge_manual">Вручну</string>
     <string name="rambler_pd_chips_mode_title">Коли показувати</string>
@@ -1187,12 +1186,18 @@
     <string name="rambler_pd_chips_toast_on_toolbar">Швидкі дії тепер на панелі. Кнопку можна перетягнути.</string>
     <string name="rambler_pd_chips_toast_add_failed">Не вдалося додати. Відкрийте меню з чотирма крапками й перетягніть «Швидкі дії» вгору.</string>
     <string name="rambler_err_retry">Повторити</string>
-    <string name="rambler_byok_via_backup">%1$s (запасний сервіс)</string>
-    <string name="rambler_byok_backup_header">Запасний сервіс ШІ (необов\'язково)</string>
-    <string name="rambler_byok_backup_hint">Використовується, коли основний сервіс перевищив ліміт, не працює, відповідає надто довго або недоступний. Тоді ваш текст надсилається в цей сервіс.</string>
+    <string name="rambler_err_used_backup">Сервіс %1$s був недоступний, використано %2$s.</string>
+    <string name="rambler_byok_backup_header">Запасні сервіси: %1$s</string>
+    <string name="rambler_byok_backup_hint">Використовуються в цьому порядку, коли основний сервіс перевищив ліміт, не працює, відповідає надто довго або недоступний. Тоді ваш текст надсилається в цей сервіс.</string>
     <string name="rambler_byok_backup_off">Вимк.</string>
-    <string name="rambler_byok_backup_same">Виберіть запасним інший сервіс.</string>
-    <string name="rambler_byok_backup_no_key">Додайте ключ API запасного сервісу.</string>
+    <string name="rambler_byok_main_is_no_backup">%1$s — ваш основний сервіс. Щоб додати другий ключ %1$s, натисніть «+ Додати ще ключ» вище.</string>
+    <string name="rambler_byok_add_key">+ Додати ще ключ</string>
+    <string name="rambler_byok_extra_keys_note">Якщо в одного ключа закінчився ліміт, використовується наступний. У ключів одного акаунта ліміт часто спільний.</string>
+    <string name="rambler_byok_key_number">Ключ %1$d:</string>
+    <string name="rambler_byok_key_missing">Додайте ключ API для %1$s.</string>
+    <string name="rambler_prompt_service_header">Сервіс ШІ для цього запиту</string>
+    <string name="rambler_prompt_service_usual">Звичайний (%1$s)</string>
+    <string name="rambler_prompt_service_note">Якщо він недоступний, використовується звичайний сервіс.</string>
 
     <!-- Advanced sections and "when does this run" notes -->
     <string name="rambler_adv_title">Додатково</string>

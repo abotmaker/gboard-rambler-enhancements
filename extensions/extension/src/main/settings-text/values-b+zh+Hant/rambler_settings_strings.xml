@@ -79,10 +79,16 @@
     <string name="rambler_pd_chips_toast_on_toolbar">快捷動作已放到工具列，您可以拖曳按鈕來移動。</string>
     <string name="rambler_pd_chips_toast_add_failed">無法加入。請打開四點選單，將「快捷動作」往上拖曳。</string>
     <string name="rambler_err_retry">重試</string>
-    <string name="rambler_byok_via_backup">%1$s（備援服務）</string>
-    <string name="rambler_byok_backup_header">備援服務（選填）</string>
-    <string name="rambler_byok_backup_hint">當主要服務達到速率限制、停止運作、回應過慢或無法連線時使用。此時您的文字會傳送到這項服務。</string>
+    <string name="rambler_err_used_backup">%1$s 無法使用，已改用 %2$s。</string>
+    <string name="rambler_byok_backup_header">備援服務：%1$s</string>
+    <string name="rambler_byok_backup_hint">當主要服務達到速率限制、停止運作、回應過慢或無法連線時，會依此順序使用。此時您的文字會傳送到該服務。</string>
     <string name="rambler_byok_backup_off">關閉</string>
-    <string name="rambler_byok_backup_same">請為備援選擇另一項服務。</string>
-    <string name="rambler_byok_backup_no_key">請新增備援服務的 API 金鑰。</string>
+    <string name="rambler_byok_main_is_no_backup">%1$s 是您的主要服務。若要使用第二組 %1$s 金鑰，請點選上方的「+ 新增另一組金鑰」。</string>
+    <string name="rambler_byok_add_key">+ 新增另一組金鑰</string>
+    <string name="rambler_byok_extra_keys_note">一組金鑰達到上限時，會改用下一組。同一帳號的金鑰通常共用同一個上限。</string>
+    <string name="rambler_byok_key_number">金鑰 %1$d：</string>
+    <string name="rambler_byok_key_missing">請新增 %1$s 的 API 金鑰。</string>
+    <string name="rambler_prompt_service_header">此提示詞使用的 AI 服務</string>
+    <string name="rambler_prompt_service_usual">平常使用的（%1$s）</string>
+    <string name="rambler_prompt_service_note">無法使用時，會改用您平常使用的服務。</string>
 </resources>

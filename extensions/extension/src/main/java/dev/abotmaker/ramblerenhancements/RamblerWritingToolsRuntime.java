@@ -225,17 +225,25 @@ public final class RamblerWritingToolsRuntime {
                 return null;
             }
             RamblerFlagRuntime.seedAndRefreshIfNeeded(appContext);
-            final RamblerWritingToolsByokClient.Config config =
+            final RamblerWritingToolsByokClient.Config usual =
                     RamblerWritingToolsByokClient.readConfig(appContext);
             final String rawPrompt = RamblerWritingToolsPrompts.withoutEarlierInstructions(
                     extractPromptTextFromMessages(messages), olderPanelInstruction);
             if (rawPrompt == null || rawPrompt.isEmpty()) {
                 return null;
             }
-            if (!config.isReady()) {
-                showGoogleHint(appContext, config, rawPrompt);
+            if (!usual.isReady()) {
+                showGoogleHint(appContext, usual, rawPrompt);
                 return null;
             }
+            final RamblerWritingToolsByokClient.Config config =
+                    RamblerWritingToolsByokClient.forService(
+                            appContext,
+                            usual,
+                            RamblerWritingToolsPrompts.serviceForInstruction(
+                                    appContext,
+                                    RamblerWritingToolsByokClient.extractRequestFromGboardPrompt(
+                                            rawPrompt).instruction));
             readyConfig = config;
             Object executor = resolveGrpcClientExecutor(grpcClient);
             if (executor == null) {
@@ -262,11 +270,8 @@ public final class RamblerWritingToolsRuntime {
                             + " outLen=" + result.text.length()
                             + " backup=" + result.viaBackup);
                     if (result.viaBackup) {
-                        final String notice = RamblerText.format(
-                                toastContext,
-                                R.string.rambler_byok_via_backup,
-                                config.backup.providerLabel(toastContext));
-                        RamblerKeyboardMessage.show(toastContext, notice);
+                        RamblerKeyboardMessage.show(
+                                toastContext, result.backupNotice(toastContext));
                     }
                     Object responseList = buildGboardPromptResponseList(
                             gboardLoader, result.text, null);

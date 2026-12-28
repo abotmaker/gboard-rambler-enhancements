@@ -1123,7 +1123,6 @@
     <string name="rambler_pd_chips_builtin_casual">Разговорный</string>
     <string name="rambler_pd_chips_builtin_grammar">Грамматика</string>
     <string name="rambler_cat_chips_summary">Кнопки для перевода и правки текста в одно касание.</string>
-    <string name="rambler_pd_chips_toast_applied">Применено: %1$s</string>
     <string name="rambler_pd_chips_toast_unchanged">Изменения не требуются</string>
     <string name="rambler_pd_cp_badge_manual">Вручную</string>
     <string name="rambler_pd_chips_mode_title">Когда показывать</string>
@@ -1187,12 +1186,18 @@
     <string name="rambler_pd_chips_toast_on_toolbar">Быстрые действия теперь на панели. Кнопку можно перетащить.</string>
     <string name="rambler_pd_chips_toast_add_failed">Не удалось добавить. Откройте меню с четырьмя точками и перетащите «Быстрые действия» вверх.</string>
     <string name="rambler_err_retry">Повторить</string>
-    <string name="rambler_byok_via_backup">%1$s (запасной сервис)</string>
-    <string name="rambler_byok_backup_header">Запасной сервис ИИ (необязательно)</string>
-    <string name="rambler_byok_backup_hint">Используется, когда основной сервис превысил лимит, не работает, отвечает слишком долго или недоступен. Тогда ваш текст отправляется в этот сервис.</string>
+    <string name="rambler_err_used_backup">Сервис %1$s был недоступен, использован %2$s.</string>
+    <string name="rambler_byok_backup_header">Запасные сервисы: %1$s</string>
+    <string name="rambler_byok_backup_hint">Используются в этом порядке, когда основной сервис превысил лимит, не работает, отвечает слишком долго или недоступен. Тогда ваш текст отправляется в этот сервис.</string>
     <string name="rambler_byok_backup_off">Выкл.</string>
-    <string name="rambler_byok_backup_same">Выберите запасным другой сервис.</string>
-    <string name="rambler_byok_backup_no_key">Добавьте API-ключ запасного сервиса.</string>
+    <string name="rambler_byok_main_is_no_backup">%1$s — ваш основной сервис. Чтобы добавить второй ключ %1$s, нажмите «+ Добавить ещё ключ» выше.</string>
+    <string name="rambler_byok_add_key">+ Добавить ещё ключ</string>
+    <string name="rambler_byok_extra_keys_note">Если у одного ключа закончился лимит, используется следующий. У ключей одного аккаунта лимит часто общий.</string>
+    <string name="rambler_byok_key_number">Ключ %1$d:</string>
+    <string name="rambler_byok_key_missing">Добавьте API-ключ для %1$s.</string>
+    <string name="rambler_prompt_service_header">Сервис ИИ для этого промпта</string>
+    <string name="rambler_prompt_service_usual">Обычный (%1$s)</string>
+    <string name="rambler_prompt_service_note">Если он недоступен, используется обычный сервис.</string>
 
     <!-- Advanced sections and "when does this run" notes -->
     <string name="rambler_adv_title">Дополнительно</string>

@@ -180,6 +180,8 @@ public final class RamblerPostDictationByok {
         public final String trigger;
         public final List<String> packages;
         public final boolean enabled;
+        /** AI service for this prompt; empty for the usual one. */
+        public final String service;
 
         public CustomPrompt(
                 String id,
@@ -188,6 +190,18 @@ public final class RamblerPostDictationByok {
                 String trigger,
                 Collection<String> packages,
                 boolean enabled) {
+            this(id, name, prompt, trigger, packages, enabled, "");
+        }
+
+        public CustomPrompt(
+                String id,
+                String name,
+                String prompt,
+                String trigger,
+                Collection<String> packages,
+                boolean enabled,
+                String service) {
+            this.service = RamblerWritingToolsByokClient.normalizeServiceId(service);
             this.id = (id == null || id.trim().isEmpty())
                     ? "cp_" + System.currentTimeMillis()
                     : id.trim();
@@ -238,6 +252,13 @@ public final class RamblerPostDictationByok {
         final String label;
         final boolean includedAppRules;
         final String sourceId;
+        /** AI service the prompt asked for; empty for the usual one. */
+        String service = "";
+
+        Task withService(String id) {
+            service = id;
+            return this;
+        }
 
         Task(String kind, String systemPrompt, String userMessage, String label) {
             this(kind, systemPrompt, userMessage, label, false, null);
@@ -935,7 +956,8 @@ public final class RamblerPostDictationByok {
             Runner runner = runnerOverrideForTesting != null
                     ? runnerOverrideForTesting
                     : DEFAULT_RUNNER;
-            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(
+                    RamblerWritingToolsByokClient.forService(appCtx, config, task.service), task);
             Runnable apply = () -> applyResultOnMain(
                     appCtx,
                     gen,
@@ -1156,7 +1178,8 @@ public final class RamblerPostDictationByok {
             Runner runner = runnerOverrideForTesting != null
                     ? runnerOverrideForTesting
                     : DEFAULT_RUNNER;
-            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(
+                    RamblerWritingToolsByokClient.forService(appCtx, config, task.service), task);
             Runnable apply = () -> applyActionChipResultOnMain(
                     appCtx, session, sessionGen, chipId, result);
             if (runInlineForTesting) {
@@ -1310,7 +1333,8 @@ public final class RamblerPostDictationByok {
             Runner runner = runnerOverrideForTesting != null
                     ? runnerOverrideForTesting
                     : DEFAULT_RUNNER;
-            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(
+                    RamblerWritingToolsByokClient.forService(appCtx, config, task.service), task);
             Runnable apply = () -> applyActionChipResultOnMain(
                     appCtx, session, sessionGen, CUSTOM_PROMPT_CHIP_ID, result);
             if (runInlineForTesting) {
@@ -1460,14 +1484,7 @@ public final class RamblerPostDictationByok {
         if (!changed) {
             toast.show(context, RamblerText.get(context, R.string.rambler_pd_chips_toast_unchanged));
         } else if (result.viaBackup) {
-            ActionChip appliedChip = findChipById(session.chips, chipId);
-            String appliedLabel = CUSTOM_PROMPT_CHIP_ID.equals(chipId)
-                    ? RamblerText.get(context, R.string.rambler_pd_chips_custom_label)
-                    : appliedChip != null ? appliedChip.label : chipId;
-            toast.show(context, RamblerText.format(
-                    context,
-                    R.string.rambler_pd_chips_toast_applied,
-                    RamblerText.format(context, R.string.rambler_byok_via_backup, appliedLabel)));
+            toast.show(context, result.backupNotice(context));
         }
         logInfo("chip ok: id=" + chipId + " changed=" + changed + " gen=" + session.gen
                 + " ms=" + result.elapsedMs);
@@ -1832,6 +1849,9 @@ public final class RamblerPostDictationByok {
         } else {
             logInfo("ok: unchanged text gen=" + gen + " ms=" + result.elapsedMs);
         }
+        if (result.viaBackup) {
+            toast.show(context, result.backupNotice(context));
+        }
 
         if (deferredImeAction != 0) {
             bridge.dispatchAction(pcn, deferredImeAction);
@@ -1844,7 +1864,11 @@ public final class RamblerPostDictationByok {
                 context,
                 R.string.rambler_err_kept,
                 RamblerByokError.message(
-                        context, result, RamblerWritingToolsByokClient.readConfig(context)));
+                        context,
+                        result,
+                        result != null && result.service != null
+                                ? result.service
+                                : RamblerWritingToolsByokClient.readConfig(context)));
     }
 
     /** Shows a Retry pill for a failed translation or prompt that ran right after dictation. */
@@ -1898,7 +1922,8 @@ public final class RamblerPostDictationByok {
             Runner runner = runnerOverrideForTesting != null
                     ? runnerOverrideForTesting
                     : DEFAULT_RUNNER;
-            final RamblerWritingToolsByokClient.CallResult result = runner.run(config, task);
+            final RamblerWritingToolsByokClient.CallResult result = runner.run(
+                    RamblerWritingToolsByokClient.forService(context, config, task.service), task);
             Runnable apply = () -> {
                 if (activeSession != session || session.gen != GENERATION.get()) {
                     return;
@@ -1981,7 +2006,8 @@ public final class RamblerPostDictationByok {
                         matchedPrompt.spokenBody.trim(),
                         label,
                         hasAppRules,
-                        matchedPrompt.customPrompt.id);
+                        matchedPrompt.customPrompt.id)
+                        .withService(matchedPrompt.customPrompt.service);
             }
         }
 
@@ -2519,7 +2545,8 @@ public final class RamblerPostDictationByok {
                         promptText,
                         trigger,
                         pkgs,
-                        obj.optBoolean("enabled", true)));
+                        obj.optBoolean("enabled", true),
+                        obj.optString("service", "")));
             }
             return out;
         } catch (Throwable err) {
@@ -2547,6 +2574,9 @@ public final class RamblerPostDictationByok {
                     }
                     obj.put("packages", pkgArr);
                     obj.put("enabled", cp.enabled);
+                    if (!cp.service.isEmpty()) {
+                        obj.put("service", cp.service);
+                    }
                     array.put(obj);
                 } catch (Throwable ignored) {
                     // Skip malformed entry.
@@ -2812,7 +2842,8 @@ public final class RamblerPostDictationByok {
                 return null;
             }
             String sys = buildCustomPromptSystemPrompt(matched, null, appStyleRules);
-            return new Task(Task.KIND_CUSTOM_PROMPT, sys, cleanOriginal, matched.name, hasAppRules);
+            return new Task(Task.KIND_CUSTOM_PROMPT, sys, cleanOriginal, matched.name, hasAppRules)
+                    .withService(matched.service);
         }
         if (ActionChip.KIND_INLINE_PROMPT.equals(chip.kind)) {
             if (chip.value.isEmpty()) {

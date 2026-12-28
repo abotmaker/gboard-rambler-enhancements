@@ -346,7 +346,7 @@ final class RamblerSettingsCatalog {
                     "writing_tools_byok_config", "writing_tools_byok_enabled", sec, secLabel,
                     RamblerText.get(context, R.string.rambler_hub_byok_title),
                     RamblerText.get(context, R.string.rambler_cat_wt_byok_summary),
-                    "byok api key groq qwen gemini openai openrouter ollama custom llm translate long text ai rewrite ai service provider",
+                    "byok api key groq qwen gemini openai openrouter ollama custom llm translate long text ai rewrite ai service provider backup failover fallback rate limit multiple keys second key",
                     RamblerUiKit.IconType.LLM_API));
         }
 
