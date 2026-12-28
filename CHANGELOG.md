@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.2.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0-dev.1...v4.2.0-dev.2) (2026-12-28)
+
+**Please update if you installed 4.2.0-dev.1.** It couldn't show your saved prompts for AI Rewrite, and saving a new one replaced the old ones. Sorry about that! This is still a test version.
+
+### 🐛 Bug Fixes
+
+* **Gboard - Saved prompts:** Show and save your prompts again ([#33](https://github.com/abotmaker/gboard-rambler-enhancements/issues/33)). If you didn't save, edit or star a prompt in 4.2.0-dev.1, your old ones come back after this update. If you did, restore a backup you made before that version
+* **Gboard - Saved prompts:** If your prompts can't be read, nothing is saved over them anymore
+
+If you made a backup in 4.2.0-dev.1, please make a new one. Your saved prompts are missing from it.
+
 ## [4.2.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.1.0...v4.2.0-dev.1) (2026-12-28)
 
 **This is a test version.** It was tried on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
