@@ -34,7 +34,7 @@ Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.goo
 1. Install **[Morphe](https://morphe.software)**, the free app that adds patches to other apps.
 2. **[Add Gboard Rambler Enhancements to Morphe](https://morphe.software/add-source?github=abotmaker/gboard-rambler-enhancements&name=Gboard%20Rambler%20Enhancements&app=com.google.android.inputmethod.latin&appName=Gboard)**.
 3. In Morphe, tap **Gboard**. Morphe helps you download the right version, **18.8.3**. Only download it, don't install it.
-4. Go back to Morphe, patch the file and install it. The default choices are fine.
+4. Go back to Morphe, patch the file and install it. Not sure which patches to pick? Keep them all on. You can switch most features on or off later in the app.
 5. Open **Gboard Rambler** from your apps and turn it on. Then hold the space bar and talk.
 
 > It installs next to Google's Gboard, which stays as it is. Already using GboardWu? See [Use it with GboardWu](#use-it-with-gboardwu).
@@ -178,7 +178,7 @@ Ideas are welcome in the issues too, and a ⭐ helps others find this.
 |---|---|
 | **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service, more than one key, backup services in your order, and a different service for each prompt |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
-| **Productivity Tools** | Space bar and toolbar button, hands-free, pause, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
+| **Productivity Tools** | Space bar and toolbar button, hands-free, pause, live preview *(experimental)*, minimize button, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |
 | **Personal Dictionary** | Names and words Rambler should spell correctly, with `.txt` import and export |
 | **Contact Names** | Up to 1,000 contact names in the dictionary *(needs Personal Dictionary)* |
