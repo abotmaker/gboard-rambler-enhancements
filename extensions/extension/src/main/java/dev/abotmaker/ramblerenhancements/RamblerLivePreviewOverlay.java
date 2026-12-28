@@ -14,8 +14,11 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
@@ -53,7 +56,8 @@ final class RamblerLivePreviewOverlay {
     private static final String TAG = "RamblerLivePreview";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long PROCESSING_SAFETY_TIMEOUT_MS = 12_000L;
-    private static final int MAX_VISIBLE_CHARS_TWO_LINES = 124;
+    /** Older words are dropped in steps this long, so the lines on screen don't wrap anew each time. */
+    private static final int MEASURED_CHARS_STEP = 600;
     private static final int MAX_VISIBLE_CHARS_ONE_LINE = 64;
     private static final int COMPACT_VIEWPORT_HEIGHT_DP = 420;
     private static final long SPEECH_LEVEL_STALE_MS = 280L;
@@ -634,6 +638,9 @@ final class RamblerLivePreviewOverlay {
 
         TextView tv = new TextView(context);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        // Same line breaks as in lastLines.
+        tv.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        tv.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         tv.setMaxLines(maxLines);
         tv.setMaxWidth(maxTextWidth);
         tv.setLineSpacing(Math.round(2f * density), 1.0f);
@@ -748,17 +755,19 @@ final class RamblerLivePreviewOverlay {
             tv.setVisibility(View.VISIBLE);
         }
 
-        int maxChars = maxLines == 1 ? MAX_VISIBLE_CHARS_ONE_LINE : MAX_VISIBLE_CHARS_TWO_LINES;
-        final StyledTailResult result = buildStyledTail(committed, partial, dark, maxChars);
+        final StyledTailResult result = maxLines == 1
+                ? buildStyledTail(committed, partial, MAX_VISIBLE_CHARS_ONE_LINE)
+                : lastLines(joinTail(committed, partial), tv, maxTextWidth, maxLines);
         if (result.visibleText.isEmpty()) {
             return;
         }
 
-        int stableEnd = computeCommonPrefixWordEnd(previousDisplayedText, result.visibleText);
+        int stableEnd = computeCommonPrefixWordEnd(previousDisplayedText, result.fullText)
+                - result.hiddenChars;
         // Never animate over already-committed text; animate only newly arrived suffix in the partial.
         final int fadeStart = Math.max(result.partialStartInVisible, stableEnd);
         final int textLen = result.visibleText.length();
-        previousDisplayedText = result.visibleText;
+        previousDisplayedText = result.fullText;
 
         if (fadeStart >= textLen) {
             tv.setText(renderStyledText(result, dark, -1, 1.0f));
@@ -915,12 +924,12 @@ final class RamblerLivePreviewOverlay {
      * dictations from the front at a word boundary so the latest words stay visible.
      */
     static CharSequence formatStyledTail(String committed, String partial, boolean dark) {
-        return formatStyledTail(committed, partial, dark, MAX_VISIBLE_CHARS_TWO_LINES);
+        return formatStyledTail(committed, partial, dark, MAX_VISIBLE_CHARS_ONE_LINE);
     }
 
     static CharSequence formatStyledTail(
             String committed, String partial, boolean dark, int maxVisibleChars) {
-        StyledTailResult result = buildStyledTail(committed, partial, dark, maxVisibleChars);
+        StyledTailResult result = buildStyledTail(committed, partial, maxVisibleChars);
         if (result.visibleText.isEmpty()) {
             return "";
         }
@@ -930,19 +939,64 @@ final class RamblerLivePreviewOverlay {
     private static final class StyledTailResult {
         final String visibleText;
         final int partialStartInVisible;
+        final String fullText;
+        /** Where a position in {@link #fullText} moves to in {@link #visibleText}, subtracted. */
+        final int hiddenChars;
 
-        StyledTailResult(String visibleText, int partialStartInVisible) {
+        StyledTailResult(String visibleText, int partialStartInVisible, String fullText, int hiddenChars) {
             this.visibleText = visibleText;
             this.partialStartInVisible = partialStartInVisible;
+            this.fullText = fullText;
+            this.hiddenChars = hiddenChars;
+        }
+
+        static StyledTailResult all(String text, int partialStart) {
+            return new StyledTailResult(text, partialStart, text, 0);
+        }
+
+        StyledTailResult from(int start) {
+            return new StyledTailResult(
+                    fullText.substring(start), Math.max(0, partialStartInVisible - start), fullText, start);
         }
     }
 
-    private static StyledTailResult buildStyledTail(
-            String committed, String partial, boolean dark, int maxVisibleChars) {
+    /**
+     * Only the last lines that fit, measured with the real font and width. A fixed number of letters
+     * hid the newest words below the box on narrow screens, with large text or wide letters.
+     */
+    private static StyledTailResult lastLines(
+            StyledTailResult all, TextView tv, int maxTextWidth, int maxLines) {
+        String text = all.fullText;
+        int start = 0;
+        if (text.length() > 2 * MEASURED_CHARS_STEP) {
+            start = (text.length() / MEASURED_CHARS_STEP - 1) * MEASURED_CHARS_STEP;
+            int space = text.indexOf(' ', start);
+            if (space >= 0 && space < start + 40) {
+                start = space + 1;
+            } else if (Character.isLowSurrogate(text.charAt(start))) {
+                start++;
+            }
+        }
+        // A little narrower than the box, so rounding can't push a word onto one more line there.
+        int width = Math.max(1, maxTextWidth - 4);
+        StaticLayout layout = StaticLayout.Builder
+                .obtain(text, start, text.length(), tv.getPaint(), width)
+                .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                .build();
+        int hiddenLines = layout.getLineCount() - maxLines;
+        if (hiddenLines > 0) {
+            start = layout.getLineStart(hiddenLines);
+        }
+        return start == 0 ? all : all.from(start);
+    }
+
+    private static StyledTailResult joinTail(String committed, String partial) {
         String safeCommitted = committed == null ? "" : committed.trim();
         String safePartial = partial == null ? "" : partial.trim();
         if (safeCommitted.isEmpty() && safePartial.isEmpty()) {
-            return new StyledTailResult("", 0);
+            return StyledTailResult.all("", 0);
         }
 
         String joined;
@@ -958,7 +1012,14 @@ final class RamblerLivePreviewOverlay {
             joined = needSpace ? (safeCommitted + " " + safePartial) : (safeCommitted + safePartial);
             partialStartInJoined = joined.length() - safePartial.length();
         }
+        return StyledTailResult.all(joined, partialStartInJoined);
+    }
 
+    private static StyledTailResult buildStyledTail(
+            String committed, String partial, int maxVisibleChars) {
+        StyledTailResult all = joinTail(committed, partial);
+        String joined = all.fullText;
+        int partialStartInJoined = all.partialStartInVisible;
         int limit = Math.max(24, maxVisibleChars);
         int cutIndex = 0;
         boolean ellipsized = false;
@@ -982,7 +1043,8 @@ final class RamblerLivePreviewOverlay {
         int partialStartInVisible = Math.min(
                 visible.length(),
                 prefixLen + Math.max(0, partialStartInJoined - cutIndex));
-        return new StyledTailResult(visible.toString(), partialStartInVisible);
+        return new StyledTailResult(
+                visible.toString(), partialStartInVisible, joined, cutIndex - prefixLen);
     }
 
     private static CharSequence renderStyledText(
