@@ -6,13 +6,13 @@
 
 ### ✨ Improvements
 
-* **Gboard - Longer saved prompts:** A prompt can now have up to 8,000 characters instead of 1,000, so you can paste in a list of local words, slang or names. Long prompts can make each edit slower and use up free limits faster. They work best with your own AI service
+* **Gboard - Longer saved prompts:** A prompt can now have up to 8,000 characters instead of 1,000, so you can paste in a list of local words, slang or names. Long prompts can make each edit slower and use up free limits faster. They work best with your own AI service ([#33](https://github.com/abotmaker/gboard-rambler-enhancements/issues/33))
 * **Gboard - See when a prompt is too long:** The editor shows the length of a long prompt and tells you if it's over the limit. Before, the end was cut off without telling you
 * **Gboard - Clearer patch descriptions:** The list in Morphe now says in plain words what each patch does. The patches and their names are the same
 
 ### 🐛 Bug Fixes
 
-* **Gboard - Live preview:** Always show the last two lines while you talk. Before, the newest words could end up hidden below the box
+* **Gboard - Live preview:** Always show the last two lines while you talk. Before, the newest words could end up hidden below the box ([#35](https://github.com/abotmaker/gboard-rambler-enhancements/issues/35))
 
 ## [4.1.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.0.0...v4.1.0) (2026-12-28)
 
