@@ -106,6 +106,12 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readLivePreviewCompact(context));
             behavior.put("livePreviewShowWhileWaiting",
                     RamblerEnhancementsSettings.readLivePreviewShowWhileWaiting(context));
+            behavior.put("livePreviewActiveBadges",
+                    RamblerEnhancementsSettings.readLivePreviewActiveBadges(context));
+            behavior.put("pauseTranscriptPeek",
+                    RamblerEnhancementsSettings.readPauseTranscriptPeek(context));
+            behavior.put("postActionBarCountdown",
+                    RamblerEnhancementsSettings.readPostActionBarCountdown(context));
             behavior.put("maxSessionSeconds",
                     RamblerEnhancementsSettings.readMaxSessionSeconds(context));
             behavior.put("stripTrailingPeriod",
@@ -424,6 +430,21 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.writeLivePreviewShowWhileWaiting(
                             context, behavior.optBoolean("livePreviewShowWhileWaiting",
                                     RamblerEnhancementsSettings.DEFAULT_LIVE_PREVIEW_SHOW_WHILE_WAITING));
+                }
+                if (behavior.has("livePreviewActiveBadges")) {
+                    RamblerEnhancementsSettings.writeLivePreviewActiveBadges(
+                            context, behavior.optBoolean("livePreviewActiveBadges",
+                                    RamblerEnhancementsSettings.DEFAULT_LIVE_PREVIEW_ACTIVE_BADGES));
+                }
+                if (behavior.has("pauseTranscriptPeek")) {
+                    RamblerEnhancementsSettings.writePauseTranscriptPeek(
+                            context, behavior.optBoolean("pauseTranscriptPeek",
+                                    RamblerEnhancementsSettings.DEFAULT_PAUSE_TRANSCRIPT_PEEK));
+                }
+                if (behavior.has("postActionBarCountdown")) {
+                    RamblerEnhancementsSettings.writePostActionBarCountdown(
+                            context, behavior.optBoolean("postActionBarCountdown",
+                                    RamblerEnhancementsSettings.DEFAULT_POST_ACTION_BAR_COUNTDOWN));
                 }
                 if (behavior.has("maxSessionSeconds")) {
                     RamblerEnhancementsSettings.writeMaxSessionSeconds(
