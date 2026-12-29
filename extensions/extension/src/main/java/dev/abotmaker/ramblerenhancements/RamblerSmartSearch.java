@@ -8,6 +8,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -513,7 +514,7 @@ final class RamblerSmartSearch {
 
         String langTag = RamblerText.resolveLanguageTag(context);
         String langName = RamblerText.nativeDisplayName(langTag);
-        String catalog = buildPrivacySafeCatalog(entries);
+        String catalog = buildPrivacySafeCatalog(context, entries);
 
         String systemPrompt =
                 "You help users find Android keyboard settings by meaning.\n"
@@ -539,8 +540,21 @@ final class RamblerSmartSearch {
         return new AiSearchResult(true, parsed, "", usedService);
     }
 
-    /** Builds a compact, privacy-safe catalog containing ONLY static setting metadata. */
-    static String buildPrivacySafeCatalog(List<RamblerSettingsSearch.Entry> entries) {
+    /**
+     * Lists the settings for the AI service. The search entries are read from the settings pages, so
+     * their texts can hold what the user saved: an instruction, dictionary words, a prompt. Only
+     * their keys are used here. Every title and summary comes from the app's own strings.
+     */
+    static String buildPrivacySafeCatalog(
+            Context context, List<RamblerSettingsSearch.Entry> entries) {
+        Map<String, RamblerSettingsCatalog.SettingSearchItem> own =
+                new HashMap<String, RamblerSettingsCatalog.SettingSearchItem>();
+        for (RamblerSettingsCatalog.SettingSearchItem item
+                : RamblerSettingsCatalog.allSearchableSettings(context)) {
+            if (!own.containsKey(item.key)) {
+                own.put(item.key, item);
+            }
+        }
         StringBuilder sb = new StringBuilder();
         Set<String> seenKeys = new HashSet<String>();
         for (RamblerSettingsSearch.Entry e : entries) {
@@ -549,9 +563,11 @@ final class RamblerSmartSearch {
                     || !seenKeys.add(e.key)) {
                 continue;
             }
-            sb.append("- ").append(e.key).append(": ").append(e.title);
-            if (!e.summary.isEmpty()) {
-                String shortSum = e.summary.replace('\n', ' ').trim();
+            RamblerSettingsCatalog.SettingSearchItem item = own.get(e.key);
+            sb.append("- ").append(e.key).append(": ")
+                    .append(item == null ? e.key.replace('_', ' ') : item.title);
+            if (item != null && item.summary != null && !item.summary.isEmpty()) {
+                String shortSum = item.summary.replace('\n', ' ').trim();
                 if (shortSum.length() > 90) {
                     shortSum = shortSum.substring(0, 90) + "…";
                 }

@@ -451,7 +451,7 @@ public class RamblerSettingsSearchTest {
         RamblerTextPipeline.recordHistory(context, "com.example.chat", "super secret diary line", 1L);
         List<RamblerSettingsSearch.Entry> catalogEntries = RamblerSettingsSearch.complete(
                 context, RamblerSettingsSearch.fromCatalog(RamblerSettingsCatalog.allSearchableSettings(context)));
-        String catalogText = RamblerSmartSearch.buildPrivacySafeCatalog(catalogEntries);
+        String catalogText = RamblerSmartSearch.buildPrivacySafeCatalog(context, catalogEntries);
         assertFalse(catalogText.contains("super secret diary line"));
         assertTrue(catalogText.contains("strip_trailing_period"));
 
@@ -468,6 +468,40 @@ public class RamblerSettingsSearchTest {
         hub.finish();
     }
 
+    @Test
+    public void aiSearchNeverGetsWhatTheUserSaved() throws Exception {
+        RamblerMuseStatsBridge.setBackendForTesting(new FakeWords("Zyxsecretword") {
+            @Override
+            public String readCustomInstruction(Context c) {
+                return "Zyxsecretinstruction";
+            }
+        });
+        RamblerWritingToolsPrompts.writePrompts(context, Arrays.asList(
+                new RamblerWritingToolsPrompts.SavedPrompt(
+                        "p1", "Zyxsecrettitle", "Zyxsecretprompt", true)));
+        RamblerTextPipeline.recordHistory(context, "com.example.chat", "Zyxsecrethistory", 1L);
+        RamblerEnhancementsActivity hub = openPage(null);
+        java.lang.reflect.Method read = RamblerEnhancementsActivity.class
+                .getDeclaredMethod("currentSearchEntries", android.view.ViewGroup.class);
+        read.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<RamblerSettingsSearch.Entry> entries = (List<RamblerSettingsSearch.Entry>)
+                read.invoke(hub, hub.getContentContainerForTesting());
+
+        StringBuilder onPhone = new StringBuilder();
+        for (RamblerSettingsSearch.Entry entry : entries) {
+            onPhone.append(entry.title).append(entry.summary);
+        }
+        assertTrue("the pages should show saved texts, or this test proves nothing",
+                onPhone.toString().contains("Zyxsecret"));
+
+        String sent = RamblerSmartSearch.buildPrivacySafeCatalog(context, entries);
+        assertFalse(sent, sent.contains("Zyxsecret"));
+        assertTrue(sent.contains("default_instruction"));
+        assertTrue(sent.contains("stored_words"));
+        hub.finish();
+    }
+
     private static boolean isOnScreen(View view) {
         for (View v = view; v != null; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
             if (v.getVisibility() != View.VISIBLE) {
@@ -477,7 +511,7 @@ public class RamblerSettingsSearchTest {
         return view != null;
     }
 
-    private static final class FakeWords implements RamblerMuseStatsBridge.Backend {
+    private static class FakeWords implements RamblerMuseStatsBridge.Backend {
         private final List<String> words;
 
         FakeWords(String... words) {
