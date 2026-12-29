@@ -489,12 +489,24 @@
     <string name="rambler_section_backup">Backup &amp; restore</string>
 
     <!-- Hub screen & dictation sandbox -->
-    <string name="rambler_hub_search_hint">Search settings…</string>
+    <string name="rambler_hub_search_hint">Search or describe what you want…</string>
     <string name="rambler_hub_search_clear">Clear search</string>
     <string name="rambler_hub_search_empty">No settings match \"%1$s\".</string>
     <string name="rambler_hub_search_close">No exact match. Closest settings:</string>
+    <string name="rambler_hub_search_suggested">Suggested settings</string>
     <string name="rambler_hub_search_includes">Includes: %1$s</string>
     <string name="rambler_hub_search_show_all">Show all %1$d results</string>
+    <string name="rambler_hub_search_tip_title">Describe what you want</string>
+    <string name="rambler_hub_search_tip_body">Smart search on your phone finds settings by what you mean — tap an example or type in your own words.</string>
+    <string name="rambler_hub_search_tip_dismiss_cd">Dismiss search tip</string>
+    <string name="rambler_hub_search_tip_ex1">stop adding periods</string>
+    <string name="rambler_hub_search_tip_ex2">hold space to talk</string>
+    <string name="rambler_hub_search_tip_ex3">translate my voice</string>
+    <string name="rambler_hub_search_ask_ai">Ask %1$s to find this</string>
+    <string name="rambler_hub_search_ai_loading">Searching with %1$s…</string>
+    <string name="rambler_hub_search_ai_header">Found by %1$s</string>
+    <string name="rambler_hub_search_ai_empty">%1$s didn’t find a matching setting.</string>
+    <string name="rambler_hub_search_ai_privacy">Only sends setting names, never your text or data</string>
     <plurals name="rambler_hub_search_results">
         <item quantity="one">%1$d matching setting</item>
         <item quantity="other">%1$d matching settings</item>

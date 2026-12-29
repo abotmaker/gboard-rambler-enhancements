@@ -509,12 +509,24 @@
     <string name="rambler_section_backup">Резервна копія</string>
 
     <!-- Hub screen & dictation sandbox -->
-    <string name="rambler_hub_search_hint">Пошук налаштувань…</string>
+    <string name="rambler_hub_search_hint">Пошук або опишіть, що потрібно…</string>
     <string name="rambler_hub_search_clear">Очистити пошук</string>
     <string name="rambler_hub_search_empty">Немає налаштувань за запитом «%1$s».</string>
     <string name="rambler_hub_search_close">Точних збігів немає. Найближчі налаштування:</string>
+    <string name="rambler_hub_search_suggested">Рекомендовані налаштування</string>
     <string name="rambler_hub_search_includes">Всередині: %1$s</string>
     <string name="rambler_hub_search_show_all">Показати всі результати: %1$d</string>
+    <string name="rambler_hub_search_tip_title">Опишіть, що вам потрібно</string>
+    <string name="rambler_hub_search_tip_body">Розумний пошук просто на телефоні знаходить налаштування за змістом — натисніть приклад або напишіть своїми словами.</string>
+    <string name="rambler_hub_search_tip_dismiss_cd">Сховати підказку</string>
+    <string name="rambler_hub_search_tip_ex1">прибрати крапку в кінці</string>
+    <string name="rambler_hub_search_tip_ex2">утримувати пробіл</string>
+    <string name="rambler_hub_search_tip_ex3">перекладати мовлення</string>
+    <string name="rambler_hub_search_ask_ai">Запитати %1$s</string>
+    <string name="rambler_hub_search_ai_loading">Шукаю через %1$s…</string>
+    <string name="rambler_hub_search_ai_header">Знайдено за допомогою %1$s</string>
+    <string name="rambler_hub_search_ai_empty">%1$s не знайшов відповідного налаштування.</string>
+    <string name="rambler_hub_search_ai_privacy">Надсилаються лише назви налаштувань, без ваших текстів і даних</string>
     <plurals name="rambler_hub_search_results">
         <item quantity="one">%1$d знайдене налаштування</item>
         <item quantity="few">%1$d знайдені налаштування</item>

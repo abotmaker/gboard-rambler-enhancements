@@ -64,6 +64,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_pause_transcript_peek";
     public static final String PREF_KEY_POST_ACTION_BAR_COUNTDOWN =
             "pref_rambler_post_action_bar_countdown";
+    public static final String PREF_KEY_SEARCH_TIP_DISMISSED =
+            "pref_rambler_search_tip_dismissed";
     public static final String PREF_KEY_MAX_SESSION_SECONDS =
             "pref_rambler_max_session_seconds";
     public static final String PREF_KEY_STRIP_TRAILING_PERIOD =
@@ -537,6 +539,14 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writePostActionBarCountdown(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_POST_ACTION_BAR_COUNTDOWN, enabled);
+    }
+
+    public static boolean readSearchTipDismissed(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_SEARCH_TIP_DISMISSED, false);
+    }
+
+    public static boolean writeSearchTipDismissed(Context context, boolean dismissed) {
+        return writeDedicatedBoolean(context, PREF_KEY_SEARCH_TIP_DISMISSED, dismissed);
     }
 
     public static int readMaxSessionSeconds(Context context) {

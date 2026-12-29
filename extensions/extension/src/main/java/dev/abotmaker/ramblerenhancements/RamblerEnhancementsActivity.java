@@ -245,6 +245,8 @@ public final class RamblerEnhancementsActivity extends Activity {
     private boolean firstResume = true;
 
     private String hubSearchQuery = "";
+    private boolean hubSearchFocused;
+    private int hubSearchAiGen;
     /** Shows the results for the current query again. */
     private Runnable hubSearchRefresher;
     private boolean showAllSearchResults;
@@ -935,7 +937,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         return marked;
     }
 
-    private RamblerSettingsSearch.Result searchSettings(ViewGroup hubBody, String query) {
+    private List<RamblerSettingsSearch.Entry> currentSearchEntries(ViewGroup hubBody) {
         startSearchIndex();
         while (searchIndex == null) {
             indexNextPage();
@@ -956,7 +958,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
         }
         all.addAll(searchIndex);
-        return RamblerSettingsSearch.find(all, query);
+        return all;
+    }
+
+    private RamblerSettingsSearch.Result searchSettings(ViewGroup hubBody, String query) {
+        return RamblerSettingsSearch.find(currentSearchEntries(hubBody), query);
     }
 
     private void buildHubScreen() {
@@ -964,6 +970,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         // 1. Hub Settings Search Bar (filters all settings across subpages in place)
         LinearLayout searchBar = new LinearLayout(this);
+        searchBar.setTag("hub_search_bar");
         searchBar.setOrientation(LinearLayout.HORIZONTAL);
         searchBar.setGravity(Gravity.CENTER_VERTICAL);
         searchBar.setPadding(dp(14), dp(4), dp(8), dp(4));
@@ -971,8 +978,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         searchBar.setBackground(RamblerUiKit.roundedBackground(this, 24, pal.surface, pal.stroke, 1));
 
         RamblerUiKit.VectorIconView searchIcon =
-                new RamblerUiKit.VectorIconView(this, RamblerUiKit.IconType.SEARCH, pal.secondary);
-        LinearLayout.LayoutParams sIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                new RamblerUiKit.VectorIconView(this, RamblerUiKit.IconType.SEARCH_AI, pal.secondary);
+        LinearLayout.LayoutParams sIconLp = new LinearLayout.LayoutParams(dp(19), dp(19));
         sIconLp.rightMargin = dp(10);
         searchBar.addView(searchIcon, sIconLp);
 
@@ -1005,8 +1012,14 @@ public final class RamblerEnhancementsActivity extends Activity {
         searchBar.addView(clearSearchBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         LinearLayout.LayoutParams searchBarLp = matchWrap();
-        searchBarLp.bottomMargin = dp(12);
+        searchBarLp.bottomMargin = dp(10);
         contentContainer.addView(searchBar, searchBarLp);
+
+        // Dismissible "Describe what you want" smart search tip card (shown on focus when empty)
+        LinearLayout searchTipCard = buildSearchTipCard(pal, searchInput);
+        LinearLayout.LayoutParams tipCardLp = matchWrap();
+        tipCardLp.bottomMargin = dp(10);
+        contentContainer.addView(searchTipCard, tipCardLp);
 
         // Live search results container (hidden when search query is empty)
         LinearLayout searchResultsContainer = new LinearLayout(this);
@@ -1245,10 +1258,24 @@ public final class RamblerEnhancementsActivity extends Activity {
         creditParams.rightMargin = dp(4);
         hubBodyContainer.addView(creditView, creditParams);
 
+        Runnable updateSearchChrome = () -> {
+            String q = hubSearchQuery == null ? "" : hubSearchQuery.trim();
+            boolean active = hubSearchFocused || !q.isEmpty();
+            searchIcon.setIconColor(active ? pal.accent : pal.secondary);
+            searchBar.setBackground(RamblerUiKit.roundedBackground(
+                    this, 24, pal.surface, active ? pal.accent : pal.stroke, active ? 2 : 1));
+            boolean showTip = hubSearchFocused
+                    && q.isEmpty()
+                    && !RamblerEnhancementsSettings.readSearchTipDismissed(this);
+            searchTipCard.setVisibility(showTip ? View.VISIBLE : View.GONE);
+        };
+
         // Wire live Hub search filtering
         Runnable applyHubSearch = () -> {
+            hubSearchAiGen++;
             String q = hubSearchQuery == null ? "" : hubSearchQuery.trim();
             clearSearchBtn.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+            updateSearchChrome.run();
             if (q.isEmpty()) {
                 searchResultsContainer.setVisibility(View.GONE);
                 hubBodyContainer.setVisibility(View.VISIBLE);
@@ -1265,8 +1292,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                 empty.setText(RamblerText.format(this, R.string.rambler_hub_search_empty, q));
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
                 empty.setTextColor(pal.secondary);
-                empty.setPadding(dp(8), dp(20), dp(8), dp(20));
+                empty.setPadding(dp(8), dp(20), dp(8), dp(12));
                 searchResultsContainer.addView(empty);
+                appendOptionalAiSearchSection(
+                        searchResultsContainer, hubBodyContainer, searchInput, pal, q);
                 return;
             }
 
@@ -1275,7 +1304,9 @@ public final class RamblerEnhancementsActivity extends Activity {
                     result.exact
                             ? RamblerText.quantity(
                                     this, R.plurals.rambler_hub_search_results, matches.size())
-                            : RamblerText.get(this, R.string.rambler_hub_search_close));
+                            : RamblerText.get(this, result.intentMatched
+                                    ? R.string.rambler_hub_search_suggested
+                                    : R.string.rambler_hub_search_close));
             LinearLayout resGroup = RamblerUiKit.createCardGroup(this, false);
             int shown = showAllSearchResults
                     ? matches.size()
@@ -1297,24 +1328,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                                 q,
                                 !result.exact),
                         markMatches(item.sectionLabel, item.sectionLabel, q, !result.exact),
-                        () -> {
-                            if (item.section != null) {
-                                startActivity(searchResultIntent(item));
-                            } else if (RamblerSettingsCatalog.KEY_TRY_SANDBOX.equals(item.key)) {
-                                searchInput.setText("");
-                                if (expandAndFocusSandboxAction != null) {
-                                    expandAndFocusSandboxAction.run();
-                                }
-                            } else if (RamblerSettingsCatalog.KEY_UI_LANGUAGE.equals(item.key)) {
-                                searchInput.setText("");
-                                showUiLanguageDialog();
-                            } else if (RamblerSettingsCatalog.KEY_REPORT_PROBLEM.equals(item.key)) {
-                                searchInput.setText("");
-                                openProblemReport();
-                            } else if (item.row != null) {
-                                item.row.performClick();
-                            }
-                        });
+                        () -> openSearchResult(item, searchInput));
             }
             addGroupToParent(searchResultsContainer, resGroup);
             if (shown < matches.size()) {
@@ -1330,12 +1344,18 @@ public final class RamblerEnhancementsActivity extends Activity {
                 showAll.setTag("hub_search_show_all");
                 searchResultsContainer.addView(showAll, matchWrap());
             }
+            if (!result.exact) {
+                appendOptionalAiSearchSection(
+                        searchResultsContainer, hubBodyContainer, searchInput, pal, q);
+            }
         };
         hubSearchRefresher = applyHubSearch;
         searchInput.setOnFocusChangeListener((view, focused) -> {
+            hubSearchFocused = focused;
             if (focused) {
                 startSearchIndex();
             }
+            updateSearchChrome.run();
         });
 
         searchInput.addTextChangedListener(new TextWatcher() {
@@ -1355,6 +1375,228 @@ public final class RamblerEnhancementsActivity extends Activity {
             }
         });
         applyHubSearch.run();
+    }
+
+    private void openSearchResult(RamblerSettingsSearch.Entry item, EditText searchInput) {
+        if (item == null) {
+            return;
+        }
+        if (item.section != null) {
+            startActivity(searchResultIntent(item));
+        } else if (RamblerSettingsCatalog.KEY_TRY_SANDBOX.equals(item.key)) {
+            searchInput.setText("");
+            if (expandAndFocusSandboxAction != null) {
+                expandAndFocusSandboxAction.run();
+            }
+        } else if (RamblerSettingsCatalog.KEY_UI_LANGUAGE.equals(item.key)) {
+            searchInput.setText("");
+            showUiLanguageDialog();
+        } else if (RamblerSettingsCatalog.KEY_REPORT_PROBLEM.equals(item.key)) {
+            searchInput.setText("");
+            openProblemReport();
+        } else if (item.row != null) {
+            item.row.performClick();
+        }
+    }
+
+    private LinearLayout buildSearchTipCard(
+            RamblerWaveformDialogs.Palette pal, EditText searchInput) {
+        LinearLayout card = new LinearLayout(this);
+        card.setTag("hub_search_tip_card");
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(12), dp(14));
+        card.setBackground(RamblerUiKit.roundedBackground(this, 20, pal.surface, pal.stroke, 1));
+        card.setVisibility(View.GONE);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        RamblerUiKit.VectorIconView sparkle = new RamblerUiKit.VectorIconView(
+                this, RamblerUiKit.IconType.SPARKLE, pal.accent);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        spLp.rightMargin = dp(10);
+        header.addView(sparkle, spLp);
+
+        TextView title = new TextView(this);
+        title.setText(RamblerText.get(this, R.string.rambler_hub_search_tip_title));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(pal.primary);
+        header.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        TextView dismissBtn = new TextView(this);
+        dismissBtn.setTag("hub_search_tip_dismiss");
+        dismissBtn.setText("\u2715");
+        dismissBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        dismissBtn.setTextColor(pal.secondary);
+        dismissBtn.setGravity(Gravity.CENTER);
+        dismissBtn.setClickable(true);
+        dismissBtn.setFocusable(true);
+        dismissBtn.setContentDescription(
+                RamblerText.get(this, R.string.rambler_hub_search_tip_dismiss_cd));
+        dismissBtn.setBackground(RamblerUiKit.ovalRipple(this, Color.TRANSPARENT, pal.pressed));
+        dismissBtn.setOnClickListener(v -> {
+            RamblerEnhancementsSettings.writeSearchTipDismissed(this, true);
+            card.setVisibility(View.GONE);
+        });
+        header.addView(dismissBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        card.addView(header, matchWrap());
+
+        TextView body = new TextView(this);
+        body.setText(RamblerText.get(this, R.string.rambler_hub_search_tip_body));
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        body.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams bodyLp = matchWrap();
+        bodyLp.topMargin = dp(4);
+        bodyLp.rightMargin = dp(8);
+        card.addView(body, bodyLp);
+
+        RamblerUiKit.FlowRowLayout examples = new RamblerUiKit.FlowRowLayout(this, dp(6), dp(6));
+        int[] exampleRes = {
+                R.string.rambler_hub_search_tip_ex1,
+                R.string.rambler_hub_search_tip_ex2,
+                R.string.rambler_hub_search_tip_ex3
+        };
+        for (int i = 0; i < exampleRes.length; i++) {
+            final String exampleText = RamblerText.get(this, exampleRes[i]);
+            TextView chip = new TextView(this);
+            chip.setTag("hub_search_tip_ex_" + (i + 1));
+            chip.setText(exampleText);
+            chip.setSingleLine(true);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            chip.setTextColor(pal.primary);
+            chip.setPadding(dp(11), dp(6), dp(11), dp(6));
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            chip.setBackground(RamblerUiKit.pillBackground(
+                    this, pal.surfaceAlt, pal.stroke, 1, pal.pressed));
+            chip.setOnClickListener(v -> {
+                searchInput.setText(exampleText);
+                searchInput.setSelection(exampleText.length());
+            });
+            examples.addView(chip);
+        }
+        LinearLayout.LayoutParams exLp = matchWrap();
+        exLp.topMargin = dp(10);
+        exLp.rightMargin = dp(4);
+        card.addView(examples, exLp);
+        return card;
+    }
+
+    private void appendOptionalAiSearchSection(
+            LinearLayout container,
+            LinearLayout hubBody,
+            EditText searchInput,
+            RamblerWaveformDialogs.Palette pal,
+            String query) {
+        if (!RamblerSmartSearch.shouldOfferAiSearch(query)) {
+            return;
+        }
+        RamblerWritingToolsByokClient.Config cfg = RamblerWritingToolsByokClient.readConfig(this);
+        if (cfg == null || !cfg.isReady()) {
+            return;
+        }
+        final int runGen = hubSearchAiGen;
+        LinearLayout aiSlot = new LinearLayout(this);
+        aiSlot.setTag("hub_search_ai_slot");
+        aiSlot.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams slotLp = matchWrap();
+        slotLp.topMargin = dp(8);
+        container.addView(aiSlot, slotLp);
+
+        LinearLayout askBtn = new LinearLayout(this);
+        askBtn.setTag("hub_search_ask_ai");
+        askBtn.setOrientation(LinearLayout.HORIZONTAL);
+        askBtn.setGravity(Gravity.CENTER_VERTICAL);
+        askBtn.setPadding(dp(14), dp(11), dp(14), dp(11));
+        askBtn.setClickable(true);
+        askBtn.setFocusable(true);
+        askBtn.setBackground(RamblerUiKit.pillBackground(
+                this, pal.selected, RamblerWaveformDialogs.withAlpha(pal.accent, 90), 1, pal.pressed));
+
+        RamblerUiKit.VectorIconView sparkle = new RamblerUiKit.VectorIconView(
+                this, RamblerUiKit.IconType.SPARKLE, pal.accent);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(dp(17), dp(17));
+        spLp.rightMargin = dp(8);
+        askBtn.addView(sparkle, spLp);
+
+        TextView askLabel = new TextView(this);
+        askLabel.setText(RamblerText.format(
+                this, R.string.rambler_hub_search_ask_ai, cfg.serviceName()));
+        askLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        askLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        askLabel.setTextColor(pal.accent);
+        askBtn.addView(askLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        aiSlot.addView(askBtn, matchWrap());
+
+        TextView privacy = new TextView(this);
+        privacy.setText(RamblerText.get(this, R.string.rambler_hub_search_ai_privacy));
+        privacy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        privacy.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams privLp = matchWrap();
+        privLp.topMargin = dp(5);
+        privLp.leftMargin = dp(6);
+        aiSlot.addView(privacy, privLp);
+
+        askBtn.setOnClickListener(v -> {
+            askBtn.setEnabled(false);
+            askBtn.setAlpha(0.7f);
+            askLabel.setText(RamblerText.format(
+                    this, R.string.rambler_hub_search_ai_loading, cfg.serviceName()));
+            final List<RamblerSettingsSearch.Entry> snapshot =
+                    new ArrayList<RamblerSettingsSearch.Entry>(currentSearchEntries(hubBody));
+            Runnable worker = () -> runAsync(() -> {
+                RamblerSmartSearch.AiSearchResult aiRes =
+                        RamblerSmartSearch.askAi(this, cfg, snapshot, query);
+                mainHandler.post(() -> {
+                    if (isFinishing() || isDestroyed() || runGen != hubSearchAiGen) {
+                        return;
+                    }
+                    aiSlot.removeAllViews();
+                    if (!aiRes.success) {
+                        TextView errView = new TextView(this);
+                        errView.setTag("hub_search_ai_error");
+                        errView.setText(aiRes.errorMessage);
+                        errView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        errView.setTextColor(pal.isDark ? 0xFFF28B82 : 0xFFC5221F);
+                        errView.setPadding(dp(8), dp(6), dp(8), dp(6));
+                        aiSlot.addView(errView, matchWrap());
+                        return;
+                    }
+                    if (aiRes.matches.isEmpty()) {
+                        TextView none = new TextView(this);
+                        none.setText(RamblerText.format(
+                                this, R.string.rambler_hub_search_ai_empty, aiRes.serviceName));
+                        none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                        none.setTextColor(pal.secondary);
+                        none.setPadding(dp(8), dp(6), dp(8), dp(6));
+                        aiSlot.addView(none, matchWrap());
+                        return;
+                    }
+                    addSectionHeader(
+                            aiSlot,
+                            RamblerText.format(
+                                    this, R.string.rambler_hub_search_ai_header, aiRes.serviceName));
+                    LinearLayout aiGroup = RamblerUiKit.createCardGroup(this, false);
+                    aiGroup.setTag("hub_search_ai_results");
+                    for (RamblerSmartSearch.AiMatch m : aiRes.matches) {
+                        String sub = !m.reason.isEmpty() ? m.reason : m.entry.summary;
+                        addHubCategoryRow(
+                                aiGroup,
+                                m.entry.iconType,
+                                m.entry.title,
+                                sub,
+                                m.entry.sectionLabel,
+                                () -> openSearchResult(m.entry, searchInput));
+                    }
+                    addGroupToParent(aiSlot, aiGroup);
+                });
+            });
+            askHomeNetworkPermission(cfg.baseUrl, worker);
+        });
     }
 
     private void showUiLanguageDialog() {

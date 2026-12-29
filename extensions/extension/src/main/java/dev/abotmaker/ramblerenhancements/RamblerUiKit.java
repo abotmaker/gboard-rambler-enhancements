@@ -65,6 +65,8 @@ final class RamblerUiKit {
         BACKUP,
         SANDBOX,
         SEARCH,
+        SEARCH_AI,
+        SPARKLE,
         BACK,
         CHEVRON,
         CLEAR,
@@ -1674,6 +1676,41 @@ final class RamblerUiKit {
                     float r = s * 0.27f;
                     canvas.drawCircle(cx, cy, r, paint);
                     canvas.drawLine(cx + r * 0.72f, cy + r * 0.72f, ox + s * 0.84f, oy + s * 0.84f, paint);
+                    break;
+                }
+                case SEARCH_AI: {
+                    // Magnifying glass with a crisp 4-point sparkle at upper-right
+                    float cx = ox + s * 0.42f;
+                    float cy = oy + s * 0.48f;
+                    float r = s * 0.25f;
+                    canvas.drawCircle(cx, cy, r, paint);
+                    canvas.drawLine(cx + r * 0.72f, cy + r * 0.72f, ox + s * 0.80f, oy + s * 0.86f, paint);
+                    float sx = ox + s * 0.76f;
+                    float sy = oy + s * 0.22f;
+                    float sr = s * 0.16f;
+                    path.reset();
+                    path.moveTo(sx, sy - sr);
+                    path.quadTo(sx, sy, sx + sr, sy);
+                    path.quadTo(sx, sy, sx, sy + sr);
+                    path.quadTo(sx, sy, sx - sr, sy);
+                    path.quadTo(sx, sy, sx, sy - sr);
+                    path.close();
+                    canvas.drawPath(path, fillPaint);
+                    break;
+                }
+                case SPARKLE: {
+                    // Clean single 4-point sparkle for smart search tip & AI search
+                    float cx = ox + s * 0.50f;
+                    float cy = oy + s * 0.50f;
+                    float r = s * 0.40f;
+                    path.reset();
+                    path.moveTo(cx, cy - r);
+                    path.quadTo(cx, cy, cx + r, cy);
+                    path.quadTo(cx, cy, cx, cy + r);
+                    path.quadTo(cx, cy, cx - r, cy);
+                    path.quadTo(cx, cy, cx, cy - r);
+                    path.close();
+                    canvas.drawPath(path, fillPaint);
                     break;
                 }
                 case BACK: {

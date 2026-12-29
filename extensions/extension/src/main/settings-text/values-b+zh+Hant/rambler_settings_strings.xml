@@ -93,4 +93,22 @@
     <string name="rambler_prompt_service_header">此提示詞使用的 AI 服務</string>
     <string name="rambler_prompt_service_usual">平常使用的（%1$s）</string>
     <string name="rambler_prompt_service_note">無法使用時，會改用您平常使用的服務。</string>
+    <string name="rambler_hub_search_hint">搜尋或描述你想找的設定…</string>
+    <string name="rambler_hub_search_clear">清除搜尋</string>
+    <string name="rambler_hub_search_empty">找不到符合「%1$s」的設定。</string>
+    <string name="rambler_hub_search_close">沒有完全符合的項目。最接近的設定：</string>
+    <string name="rambler_hub_search_suggested">推薦的設定</string>
+    <string name="rambler_hub_search_includes">包含：%1$s</string>
+    <string name="rambler_hub_search_show_all">顯示全部 %1$d 筆結果</string>
+    <string name="rambler_hub_search_tip_title">描述你想找的功能</string>
+    <string name="rambler_hub_search_tip_body">本機智慧搜尋會依你的意思找到對應設定，點選範例或直接用自己的話輸入。</string>
+    <string name="rambler_hub_search_tip_dismiss_cd">關閉搜尋提示</string>
+    <string name="rambler_hub_search_tip_ex1">不要自動加句號</string>
+    <string name="rambler_hub_search_tip_ex2">長按空白鍵說話</string>
+    <string name="rambler_hub_search_tip_ex3">翻譯我的語音</string>
+    <string name="rambler_hub_search_ask_ai">讓 %1$s 幫你找</string>
+    <string name="rambler_hub_search_ai_loading">正在使用 %1$s 搜尋…</string>
+    <string name="rambler_hub_search_ai_header">由 %1$s 找到</string>
+    <string name="rambler_hub_search_ai_empty">%1$s 找不到相符的設定。</string>
+    <string name="rambler_hub_search_ai_privacy">只會傳送設定名稱，絕不包含你的文字或資料</string>
 </resources>

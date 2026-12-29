@@ -509,12 +509,24 @@
     <string name="rambler_section_backup">Резервная копия</string>
 
     <!-- Hub screen & dictation sandbox -->
-    <string name="rambler_hub_search_hint">Поиск по настройкам…</string>
+    <string name="rambler_hub_search_hint">Поиск или опишите, что нужно…</string>
     <string name="rambler_hub_search_clear">Очистить поиск</string>
     <string name="rambler_hub_search_empty">Нет настроек по запросу «%1$s».</string>
     <string name="rambler_hub_search_close">Точных совпадений нет. Ближайшие настройки:</string>
+    <string name="rambler_hub_search_suggested">Подходящие настройки</string>
     <string name="rambler_hub_search_includes">Внутри: %1$s</string>
     <string name="rambler_hub_search_show_all">Показать все результаты: %1$d</string>
+    <string name="rambler_hub_search_tip_title">Опишите, что вам нужно</string>
+    <string name="rambler_hub_search_tip_body">Умный поиск прямо на телефоне находит настройки по смыслу — нажмите пример или напишите своими словами.</string>
+    <string name="rambler_hub_search_tip_dismiss_cd">Скрыть подсказку</string>
+    <string name="rambler_hub_search_tip_ex1">убрать точку в конце</string>
+    <string name="rambler_hub_search_tip_ex2">удерживать пробел</string>
+    <string name="rambler_hub_search_tip_ex3">переводить речь</string>
+    <string name="rambler_hub_search_ask_ai">Спросить %1$s</string>
+    <string name="rambler_hub_search_ai_loading">Ищу через %1$s…</string>
+    <string name="rambler_hub_search_ai_header">Найдено с помощью %1$s</string>
+    <string name="rambler_hub_search_ai_empty">%1$s не нашёл подходящей настройки.</string>
+    <string name="rambler_hub_search_ai_privacy">Отправляются только названия настроек, без ваших текстов и данных</string>
     <plurals name="rambler_hub_search_results">
         <item quantity="one">%1$d подходящая настройка</item>
         <item quantity="few">%1$d подходящие настройки</item>
