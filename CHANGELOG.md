@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.2.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0-dev.2...v4.2.0-dev.3) (2026-12-29)
+
+**This is a test version.** It was tried on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Gboard - Live preview badges (opt-in):** Show small pills in the live preview when automatic translation or a per-app writing style is active for the current app
+* **Gboard - Quick actions timer & swipe (opt-in):** Show a thin countdown line under the quick actions bar while it waits to auto-close. Touching or scrolling the bar pauses the timer, and swiping down closes it right away
+* **Gboard - Paused bar text peek (opt-in):** Show the last few captured words (or a word count when live preview is on) right inside the paused dictation bar
+* **Gboard - Test prompts inside the editor:** Try any saved prompt or custom quick action on a sample sentence right inside the edit dialog and see the result and speed before saving
+* **Gboard - How to enable:** All three keyboard extras start off and show a preview of how they look in settings. Find them under **Live transcription preview**, **AI Rewrite & saved prompts -> Show quick actions**, and **Dictation -> Pause & resume**
+
+### ✨ Improvements
+
+* **Gboard - Cleaner settings & dialogs:** Unified rounded Material 3 styling across dialogs, text fields and switches, real app icons in the app picker and rule cards, and compact icon buttons on saved prompt cards
+* **Gboard - Visual guides & quick testing:** Added an interactive mockup card on the **Live transcription preview** screen, a Spacebar swipe diagram in **Dictation**, a **Try** button on subpages to test right away, and a **Dark / AMOLED / Light** preview toggle for the waveform
+* **Gboard - History & stats:** Dictation history now groups entries by **Today**, **Yesterday**, and **Earlier** with app filter chips, and the full **Stats** screen adds a 7-day bar chart and active streak
+* **Gboard - Smart theme matching:** Live preview, badges, countdown timer, paused peek, dialogs and previews now adapt contrast cleanly across Material You dark/light, AMOLED, Frosted Glass, custom keyboard themes, and mismatched system/keyboard dark modes
+
 ## [4.2.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0-dev.1...v4.2.0-dev.2) (2026-12-28)
 
 **Please update if you installed 4.2.0-dev.1.** It couldn't show your saved prompts for AI Rewrite, and saving a new one replaced the old ones. Sorry about that! This is still a test version.
