@@ -61,7 +61,9 @@ final class RamblerDefaultSettings {
             "pref_rambler_survive_screen_rotation",
             "pref_rambler_rescue_detached_transcript",
             RamblerWritingToolsPrompts.PREF_KEY_HIDDEN_BUILTIN_STYLES,
-            RamblerWritingToolsPrompts.PREF_KEY_MAIN_PANEL_PLACEMENT
+            RamblerWritingToolsPrompts.PREF_KEY_MAIN_PANEL_PLACEMENT,
+            RamblerEnhancementsSettings.PREF_KEY_VOICE_ENGINE,
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGE
     };
 
     private RamblerDefaultSettings() {

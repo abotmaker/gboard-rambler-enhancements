@@ -94,6 +94,7 @@ public final class RamblerEnhancementsTest {
 
     @Test
     public void dictationHapticsFollowListeningCallbacksAndTouchFeedbackSetting() {
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
         Application app = RuntimeEnvironment.getApplication();
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.VIBRATE);
         ShadowVibrator vibrator = Shadow.extract(app.getSystemService(Vibrator.class));
@@ -1398,7 +1399,7 @@ public final class RamblerEnhancementsTest {
         assertEquals("Dictation",
                 RamblerEnhancementsActivity.titleForSection(
                         RamblerEnhancementsActivity.SECTION_BEHAVIOR));
-        assertEquals("Voice dictionary & contacts",
+        assertEquals("Names, words and fixes",
                 RamblerEnhancementsActivity.titleForSection(
                         RamblerEnhancementsActivity.SECTION_CONTACTS));
         assertEquals("Stats and history",
@@ -1595,6 +1596,8 @@ public final class RamblerEnhancementsTest {
         RamblerSpacebarTrigger.resetForTesting();
 
         // Save and restore dynamic config fields used by RamblerSpacebarTrigger.
+        String prevUiMgrField = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD;
+        String prevUiGetState = RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD;
         String prevCtxField = RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD;
         String prevGetKeyData = RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD;
         String prevCodeField = RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD;
@@ -1605,6 +1608,8 @@ public final class RamblerEnhancementsTest {
         String prevAgenticClass = RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_CLASS;
         try {
             RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD = "b";
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = "c";
+            RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = "h";
             RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = "g";
             RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD = "c";
             RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_DATA_FIELD = "e";
@@ -1634,6 +1639,30 @@ public final class RamblerEnhancementsTest {
             assertFalse(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(
                     langPicker, new FakeSpacebarEvent(new FakeSpacebarKeyData(62, " "))));
             assertEquals(1, agentic.triggerCount);
+
+            // Set to dictate on the phone, a cloud dictation that is already running still gets
+            // the space bar. Otherwise it goes to the phone, even without a language yet.
+            boolean prevLocal = RamblerDynamicConfig.FEATURE_LOCAL_TINYASR;
+            try {
+                RamblerDynamicConfig.FEATURE_LOCAL_TINYASR = true;
+                RamblerEnhancementsSettings.writeVoiceEngine(
+                        context, RamblerEnhancementsSettings.VOICE_ENGINE_LOCAL);
+                assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(
+                        langPicker, new FakeSpacebarEvent(new FakeSpacebarKeyData(-10022, "space"))));
+                assertEquals(1, agentic.triggerCount);
+                assertFalse(RamblerTinyAsrRuntime.isActive());
+
+                agentic.c.state = FakeRamblerUiState.LISTENING;
+                assertTrue(RamblerSpacebarTrigger.maybeHandleSpaceLongPress(
+                        langPicker, new FakeSpacebarEvent(new FakeSpacebarKeyData(-10022, "space"))));
+                assertEquals(2, agentic.triggerCount);
+            } finally {
+                agentic.c.state = FakeRamblerUiState.IDLING;
+                agentic.triggerCount = 1;
+                RamblerDynamicConfig.FEATURE_LOCAL_TINYASR = prevLocal;
+                RamblerEnhancementsSettings.writeVoiceEngine(
+                        context, RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER);
+            }
 
             // Inactive Rambler (e.g. password field) or rejected trigger falls back cleanly to stock picker.
             agentic.active = false;
@@ -1673,6 +1702,8 @@ public final class RamblerEnhancementsTest {
         } finally {
             RamblerSpacebarTrigger.resetForTesting();
             RamblerDynamicConfig.AGENTIC_CONTEXT_FIELD = prevCtxField;
+            RamblerDynamicConfig.SPACEBAR_LP_AGENTIC_UI_MANAGER_FIELD = prevUiMgrField;
+            RamblerDynamicConfig.SPACEBAR_LP_UI_MANAGER_GET_STATE_METHOD = prevUiGetState;
             RamblerDynamicConfig.SPACEBAR_LP_EVENT_GET_KEYDATA_METHOD = prevGetKeyData;
             RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_CODE_FIELD = prevCodeField;
             RamblerDynamicConfig.SPACEBAR_LP_KEYDATA_DATA_FIELD = prevDataField;
@@ -4300,8 +4331,8 @@ public final class RamblerEnhancementsTest {
         android.view.View xRow = content.findViewWithTag("hub_x_follow_row");
         assertTrue(githubRow != null && xRow != null);
         assertTrue(findViewWithText(githubRow, "Issues & feedback on GitHub") != null);
-        assertTrue(findViewWithText(xRow, "Want to pay?") != null);
-        assertTrue(findViewWithText(xRow, "Pay me by following on X (@akhileshutup)") != null);
+        assertTrue(findViewWithText(xRow, "Follow me on X") != null);
+        assertTrue(findViewWithText(xRow, "The best way to say thanks (@akhileshutup)") != null);
 
         githubRow.performClick();
         android.content.Intent githubIntent = Shadows.shadowOf(hub).getNextStartedActivity();

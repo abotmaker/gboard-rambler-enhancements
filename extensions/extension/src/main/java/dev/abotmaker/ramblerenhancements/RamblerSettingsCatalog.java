@@ -12,6 +12,13 @@ import java.util.List;
  */
 final class RamblerSettingsCatalog {
     static final String KEY_TRY_SANDBOX = "try_sandbox";
+    /** What these pages were called before, so a search for the old name still works. */
+    private static final String OLD_ACTIONS_NAMES =
+            "voice actions and replacements голосовые действия и замены голосові дії та заміни";
+    private static final String OLD_DICTIONARY_NAMES = "voice dictionary & contacts "
+            + "голосовой словарь и контакты использовать слова из словаря "
+            + "голосовий словник і контакти використовувати слова словника";
+
     static final String KEY_UI_LANGUAGE = "ui_language";
     static final String KEY_UI_ACCENT_COLOR = "ui_accent_color";
     static final String KEY_REPORT_PROBLEM = "report_problem";
@@ -222,6 +229,31 @@ final class RamblerSettingsCatalog {
                         + "сообщить о проблеме повідомити про проблему 回報問題",
                 RamblerUiKit.IconType.HELP));
 
+        if (RamblerDynamicConfig.FEATURE_LOCAL_TINYASR) {
+            String sec = RamblerEnhancementsActivity.SECTION_LOCAL_ASR;
+            String secLabel = RamblerText.get(context, R.string.rambler_section_local_asr);
+            items.add(new SettingSearchItem(
+                    "local_asr_engine", null, sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_local_asr_engine_header),
+                    RamblerText.get(context, R.string.rambler_hub_local_asr_summary),
+                    "local offline tinyasr telegram asr voice engine speech model on-device private "
+                            + "offline dictation without internet локальный офлайн тиниаср локальний "
+                            + "офлайн-диктовка без интернета офлайн-диктування без інтернету 離線聽寫 不需網路",
+                    RamblerUiKit.IconType.LOCAL_VOICE));
+            items.add(new SettingSearchItem(
+                    "local_asr_language", "local_asr_engine", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_local_asr_lang_title),
+                    RamblerText.get(context, R.string.rambler_local_asr_lang_summary),
+                    "spoken language offline tinyasr auto keyboard locale",
+                    RamblerUiKit.IconType.LOCAL_VOICE));
+            items.add(new SettingSearchItem(
+                    "local_asr_packs", "local_asr_engine", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_local_asr_packs_header),
+                    RamblerText.get(context, R.string.rambler_local_asr_credit),
+                    "download model pack language offline tinyasr delete storage",
+                    RamblerUiKit.IconType.LOCAL_VOICE));
+        }
+
         if (RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
             String sec = RamblerEnhancementsActivity.SECTION_LIVE_PREVIEW;
             String secLabel = RamblerText.get(context, R.string.rambler_section_live_preview);
@@ -265,13 +297,13 @@ final class RamblerSettingsCatalog {
 
         if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
             String sec = RamblerEnhancementsActivity.SECTION_WAVEFORM;
-            String secLabel = RamblerText.get(context, R.string.rambler_section_waveform_short);
+            String secLabel = RamblerText.get(context, R.string.rambler_section_waveform);
             items.add(new SettingSearchItem(
                     "waveform_presets", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_cat_presets_title),
                     RamblerText.get(context, R.string.rambler_cat_presets_summary),
                     "preset theme look style pearl ocean amber neon minimal "
-                            + "waveform presets пресеты шаблони",
+                            + "waveform animation presets пресеты шаблони анимация волны анімація хвилі",
                     RamblerUiKit.IconType.WAVEFORM));
             items.add(new SettingSearchItem(
                     "listening_animation", null, sec, secLabel,
@@ -365,9 +397,7 @@ final class RamblerSettingsCatalog {
                     RamblerUiKit.IconType.LLM_API));
         }
 
-        if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING
-                || RamblerDynamicConfig.FEATURE_APP_CONTEXT
-                || RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+        {
             String sec = RamblerEnhancementsActivity.SECTION_BEHAVIOR;
             String secLabel = RamblerText.get(context, R.string.rambler_section_behavior);
             if (RamblerDynamicConfig.FEATURE_CURSOR_EDITING) {
@@ -375,13 +405,13 @@ final class RamblerSettingsCatalog {
                         "append_only", null, sec, secLabel,
                         RamblerText.get(context, R.string.rambler_beh_append_title),
                         RamblerText.get(context, R.string.rambler_cat_append_summary),
-                        "append overwrite rewrite cursor insert append only append-only",
+                        "append overwrite rewrite cursor insert append only append-only add new words only never rewrite",
                         RamblerUiKit.IconType.BEHAVIOR));
                 items.add(new SettingSearchItem(
                         "cursor_editing", null, sec, secLabel,
                         RamblerText.get(context, R.string.rambler_beh_cursor_title),
                         RamblerText.get(context, R.string.rambler_cat_cursor_summary),
-                        "selection edit mid-text cursor",
+                        "selection edit mid-text cursor-aware editing",
                         RamblerUiKit.IconType.BEHAVIOR));
                 items.add(new SettingSearchItem(
                         "smart_cursor", null, sec, secLabel,
@@ -435,7 +465,7 @@ final class RamblerSettingsCatalog {
                             RamblerText.get(context, R.string.rambler_beh_rotation_title),
                             RamblerText.get(context, R.string.rambler_cat_rotation_summary),
                             "orientation rotate portrait landscape reconnect "
-                            + "survive переживать зберігати",
+                            + "survive screen rotation переживать зберігати",
                             RamblerUiKit.IconType.BEHAVIOR));
                     items.add(new SettingSearchItem(
                             "rescue_detached_transcript", null, sec, secLabel,
@@ -567,7 +597,7 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_prod_sec_snippets),
                     RamblerText.get(context, R.string.rambler_cat_snippets_summary),
                     "macros templates email link calendar shortcut expansion "
-                            + "voice snippets сниппеты сніпети",
+                            + "voice snippets сниппеты сніпети " + OLD_ACTIONS_NAMES,
                     RamblerUiKit.IconType.PRODUCTIVITY));
             items.add(new SettingSearchItem(
                     "voice_translate", null, RamblerEnhancementsActivity.SECTION_POST_AI,
@@ -604,20 +634,6 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_pd_countdown_summary),
                     "countdown timer hairline progress bar swipe down dismiss quick actions",
                     RamblerUiKit.IconType.AI_ACTIONS));
-            items.add(new SettingSearchItem(
-                    "auto_learn", null, sec, secLabel,
-                    RamblerText.get(context, R.string.rambler_prod_autolearn_title),
-                    RamblerText.get(context, R.string.rambler_cat_autolearn_summary),
-                    "beta correction learning typos fix "
-                            + "auto-learn автообучение автонавчання",
-                    RamblerUiKit.IconType.PRODUCTIVITY));
-            items.add(new SettingSearchItem(
-                    "find_replace", null, sec, secLabel,
-                    RamblerText.get(context, R.string.rambler_prod_sec_replace),
-                    RamblerText.get(context, R.string.rambler_cat_replace_summary),
-                    "regex substitution replace spelling "
-                            + "find & replace поиск и замена пошук і заміна",
-                    RamblerUiKit.IconType.PRODUCTIVITY));
         }
 
         if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
@@ -629,13 +645,13 @@ final class RamblerSettingsCatalog {
                         "use_dictionary", null, sec, secLabel,
                         RamblerText.get(context, R.string.rambler_dict_use_title),
                         RamblerText.get(context, R.string.rambler_dict_use_summary),
-                        "vocabulary jargon custom words dictionary muse_stats muse",
+                        "vocabulary jargon custom use dictionary words muse_stats muse " + OLD_DICTIONARY_NAMES,
                         RamblerUiKit.IconType.DICTIONARY));
                 items.add(new SettingSearchItem(
                         "stored_words", null, sec, secLabel,
                         RamblerText.get(context, R.string.rambler_cat_stored_words_title),
                         RamblerText.get(context, R.string.rambler_cat_stored_words_summary),
-                        "add words import export txt list muse_stats muse",
+                        "add stored words import export txt list muse_stats muse " + OLD_DICTIONARY_NAMES,
                         RamblerUiKit.IconType.DICTIONARY));
             }
             items.add(new SettingSearchItem(
@@ -667,6 +683,27 @@ final class RamblerSettingsCatalog {
                             + "синхронизировать синхронізувати",
                         RamblerUiKit.IconType.DICTIONARY));
             }
+        }
+
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
+            String sec = RamblerEnhancementsActivity.SECTION_DICTIONARY;
+            String secLabel = RamblerText.get(context, R.string.rambler_section_dictionary);
+            items.add(new SettingSearchItem(
+                    "auto_learn", null, sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_prod_autolearn_title),
+                    RamblerText.get(context, R.string.rambler_cat_autolearn_summary),
+                    "beta correction learning typos fix "
+                            + "auto-learn автообучение автонавчання "
+                            + OLD_ACTIONS_NAMES,
+                    RamblerUiKit.IconType.DICTIONARY));
+            items.add(new SettingSearchItem(
+                    "find_replace", null, sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_prod_sec_replace),
+                    RamblerText.get(context, R.string.rambler_cat_replace_summary),
+                    "regex substitution replace spelling "
+                            + "find & replace поиск и замена пошук і заміна "
+                            + OLD_ACTIONS_NAMES,
+                    RamblerUiKit.IconType.DICTIONARY));
         }
 
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {

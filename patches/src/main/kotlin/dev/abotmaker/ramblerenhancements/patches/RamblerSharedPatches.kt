@@ -71,6 +71,7 @@ internal const val DICTATION_SOUNDS_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerDictationSounds;"
 internal const val TOOLBAR_ACCESS_POINT_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerToolbarAccessPoint;"
+internal const val MIC_ICON_TYPE = "Ldev/abotmaker/ramblerenhancements/RamblerMicIcon;"
 internal const val SPACEBAR_TRIGGER_TYPE =
     "Ldev/abotmaker/ramblerenhancements/RamblerSpacebarTrigger;"
 internal const val LEARNED_FIXES_TRACKER_TYPE =
@@ -98,6 +99,7 @@ internal enum class RamblerFeature {
     APP_CONTEXT,
     PRODUCTIVITY_TOOLS,
     WRITING_TOOLS,
+    LOCAL_TINYASR,
 }
 
 internal class RamblerPatchRunState {
@@ -128,6 +130,10 @@ internal class RamblerPatchRunState {
     var appStartupTargets: AppStartupTargets? = null
     var writingToolsTargets: WritingToolsTargets? = null
     var agenticCtorHooked: Boolean = false
+    var localMicButtonHooked: Boolean = false
+    var micIconTargets: MicIconTargets? = null
+    var voiceKeyboardHooked: Boolean = false
+    var voiceKeyboardLaunchHooked: Boolean = false
     var basePack: RamblerBasePack = RamblerBasePack.NONE
 }
 
@@ -290,7 +296,10 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
             }
         }
 
-        if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures) {
+        // Offline dictation also needs to know when the keyboard closes, to stop listening.
+        if (RamblerFeature.PRODUCTIVITY_TOOLS in state.selectedFeatures ||
+            RamblerFeature.LOCAL_TINYASR in state.selectedFeatures
+        ) {
             RamblerDynamicResolver.resolveImeLifecycleTargets(this)?.let { ime ->
                 state.imeLifecycleTargets = ime
                 installImeLifecycleHooks(ime)
@@ -340,6 +349,32 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                 state.pauseResumeHooked =
                     state.rotationGraceHooked && closeButton?.rightAnchorIdGetter != null
                 installSpacebarTriggerHooks(agenticForSpacebar, spacebarTargets, closeButton != null)
+                if (RamblerFeature.LOCAL_TINYASR in state.selectedFeatures) {
+                    state.localMicButtonHooked =
+                        installLocalMicButtonHook(agenticForSpacebar.extensionClass, spacebarTargets)
+                    if (state.localMicButtonHooked) {
+                        state.micIconTargets = RamblerDynamicResolver.resolveMicIconTargets(this)
+                            ?.also(::installMicIconHook)
+                        if (state.micIconTargets == null) {
+                            System.err.println("[RamblerMicIcon] Hook skipped: mic button not found")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (RamblerFeature.LOCAL_TINYASR in state.selectedFeatures) {
+            val voiceKeyboard = RamblerDynamicResolver.resolveVoiceKeyboardTargets(this)
+            voiceKeyboard?.let(::installVoiceKeyboardHook)
+            state.voiceKeyboardHooked = voiceKeyboard != null
+            val launches = RamblerDynamicResolver.resolveVoiceKeyboardLaunches(this)
+            launches.forEach(::installVoiceKeyboardLaunchHook)
+            state.voiceKeyboardLaunchHooked = launches.isNotEmpty()
+            if (voiceKeyboard == null || launches.isEmpty()) {
+                System.err.println(
+                    "[RamblerVoiceKeyboard] Hook skipped: start=${voiceKeyboard != null} " +
+                        "launches=${launches.size}",
+                )
             }
         }
 
@@ -907,6 +942,98 @@ internal fun installAgenticCtorStartupHook(targets: AgenticExtensionTargets) {
     )
 }
 
+/**
+ * Lets a dictation run on the phone where Gboard would start Rambler, as the mic button does.
+ * Without it the mic button keeps using Rambler, and the settings say so.
+ */
+internal fun installLocalMicButtonHook(
+    agenticClass: MutableClass,
+    targets: SpacebarTriggerTargets,
+): Boolean {
+    val trigger = agenticClass.methods.singleOrNull {
+        it.name == targets.agenticTriggerMethod && it.parameterTypes.isEmpty() && it.returnType == "Z"
+    }
+    val impl = trigger?.implementation
+    val firstInsn = impl?.instructions?.firstOrNull()
+    if (impl == null || firstInsn == null || impl.registerCount < 2) {
+        System.err.println("[RamblerLocalMicButton] Hook skipped: no usable start method")
+        return false
+    }
+    val invoke = if (impl.registerCount <= 16) {
+        "invoke-static {p0}, $SPACEBAR_TRIGGER_TYPE->maybeStartLocalDictation(Ljava/lang/Object;)Z"
+    } else {
+        "invoke-static/range {p0 .. p0}, $SPACEBAR_TRIGGER_TYPE->maybeStartLocalDictation(Ljava/lang/Object;)Z"
+    }
+    trigger.addInstructionsWithLabels(
+        0,
+        """
+        $invoke
+        move-result v0
+        if-eqz v0, :rambler_cloud_dictation
+        const/4 v0, 0x1
+        return v0
+        """.trimIndent(),
+        ExternalLabel("rambler_cloud_dictation", firstInsn),
+    )
+    return true
+}
+
+/** Asks the extension before Gboard listens, so it can keep Google's voice keyboard from opening. */
+internal fun installVoiceKeyboardHook(targets: VoiceKeyboardTargets) {
+    val ctx = "v${targets.contextRegister}"
+    val type = "v${targets.typeRegister}"
+    val next = targets.startMethod.implementation!!.instructions.elementAt(targets.insertIndex)
+    targets.startMethod.addInstructionsWithLabels(
+        targets.insertIndex,
+        """
+        iget-object $ctx, v${targets.handlerRegister}, ${targets.contextField}
+        invoke-static {$ctx, v${targets.paramsRegister}}, ${targets.typeMethod}
+        move-result-object $type
+        invoke-static {$ctx, $type}, $SPACEBAR_TRIGGER_TYPE->maybeReplaceVoiceKeyboard(Landroid/content/Context;Ljava/lang/Object;)Z
+        move-result $ctx
+        if-eqz $ctx, :rambler_gboard_listens
+        const/4 $ctx, 0x1
+        return $ctx
+        """.trimIndent(),
+        ExternalLabel("rambler_gboard_listens", next),
+    )
+    // Goes in second: it sits before the first one and would move it.
+    targets.startMethod.addInstructions(
+        targets.callIndex,
+        "invoke-static {v${targets.dataRegister}}, " +
+            "$SPACEBAR_TRIGGER_TYPE->onVoiceStartRequested(Ljava/lang/Object;)V",
+    )
+}
+
+/** Skips opening Google's voice keyboard, as if it had opened, when the phone dictates instead. */
+internal fun installVoiceKeyboardLaunchHook(launch: VoiceKeyboardLaunch) {
+    val instructions = launch.method.implementation!!.instructions
+    val open = instructions.elementAt(launch.callIndex)
+    val opened = instructions.elementAt(launch.callIndex + 2)
+    val register = "v${launch.contextRegister}"
+    launch.method.addInstructionsWithLabels(
+        launch.callIndex,
+        """
+        invoke-static {$register}, $SPACEBAR_TRIGGER_TYPE->voiceKeyboardContext(Landroid/content/Context;)Landroid/content/Context;
+        move-result-object $register
+        if-nez $register, :rambler_open_voice_keyboard
+        const/4 $register, 0x1
+        goto :rambler_voice_keyboard_opened
+        """.trimIndent(),
+        ExternalLabel("rambler_open_voice_keyboard", open),
+        ExternalLabel("rambler_voice_keyboard_opened", opened),
+    )
+}
+
+/** Tells the extension each time the mic is put on the toolbar, so its icon can show the engine. */
+internal fun installMicIconHook(targets: MicIconTargets) {
+    targets.shownMethod.addInstructions(
+        targets.insertIndex,
+        "invoke-static {v${targets.viewRegister}, v${targets.providerRegister}}, " +
+            "$MIC_ICON_TYPE->onMicShown(Landroid/view/View;Ljava/lang/Object;)V",
+    )
+}
+
 internal fun installSpacebarTriggerHooks(
     agenticTargets: AgenticExtensionTargets,
     targets: SpacebarTriggerTargets,
@@ -1161,6 +1288,12 @@ internal fun rewriteDynamicConfigClinitOnClass(
     putBool("FEATURE_ROTATION_GRACE", state.rotationGraceHooked)
     putBool("FEATURE_LIVE_PREVIEW", state.livePreviewHooked)
     putBool("FEATURE_WRITING_TOOLS", RamblerFeature.WRITING_TOOLS in state.selectedFeatures)
+    putBool("FEATURE_LOCAL_TINYASR", RamblerFeature.LOCAL_TINYASR in state.selectedFeatures)
+    putBool("LOCAL_MIC_BUTTON_HOOKED", state.localMicButtonHooked)
+    putBool("VOICE_KEYBOARD_HOOKED", state.voiceKeyboardHooked)
+    putBool("VOICE_KEYBOARD_LAUNCH_HOOKED", state.voiceKeyboardLaunchHooked)
+    putBool("MIC_ICON_HOOKED", state.micIconTargets != null)
+    putStr("MIC_KEY_FLAGS_FIELD", state.micIconTargets?.flagsField.orEmpty())
 
     // Named in the in-app problem report so "it does not show up" can be diagnosed.
     val unresolved = listOf(

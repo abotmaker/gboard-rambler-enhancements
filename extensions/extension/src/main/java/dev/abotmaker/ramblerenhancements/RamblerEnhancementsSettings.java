@@ -156,6 +156,14 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_contacts_seeded_names";
     public static final String PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE =
             "pref_rambler_last_native_biasing_override";
+    public static final String PREF_KEY_VOICE_ENGINE =
+            "pref_rambler_voice_engine";
+    public static final String VOICE_ENGINE_RAMBLER = "rambler";
+    public static final String VOICE_ENGINE_AUTO = "auto";
+    public static final String VOICE_ENGINE_LOCAL = "local";
+    public static final String PREF_KEY_LOCAL_ASR_LANGUAGE =
+            "pref_rambler_local_asr_language";
+    public static final String LOCAL_ASR_LANG_AUTO = "auto";
 
     private static final String[] LIVE_TOGGLE_KEYS = {
             PREF_KEY_USE_DICTIONARY_WORDS,
@@ -1359,6 +1367,35 @@ public final class RamblerEnhancementsSettings {
             logWarningSafely("Failed to persist typing baseline WPM", err);
             return false;
         }
+    }
+
+    public static String normalizeVoiceEngine(String value) {
+        if (VOICE_ENGINE_LOCAL.equals(value) || VOICE_ENGINE_AUTO.equals(value)) {
+            return value;
+        }
+        return VOICE_ENGINE_RAMBLER;
+    }
+
+    public static String readVoiceEngine(Context context) {
+        return normalizeVoiceEngine(
+                readDedicatedString(context, PREF_KEY_VOICE_ENGINE, VOICE_ENGINE_RAMBLER));
+    }
+
+    public static boolean writeVoiceEngine(Context context, String engine) {
+        return writeDedicatedString(
+                context, PREF_KEY_VOICE_ENGINE, normalizeVoiceEngine(engine));
+    }
+
+    public static String readLocalAsrLanguage(Context context) {
+        String raw = readDedicatedString(context, PREF_KEY_LOCAL_ASR_LANGUAGE, LOCAL_ASR_LANG_AUTO);
+        return (raw == null || raw.trim().isEmpty()) ? LOCAL_ASR_LANG_AUTO : raw.trim();
+    }
+
+    public static boolean writeLocalAsrLanguage(Context context, String languageCode) {
+        String clean = (languageCode == null || languageCode.trim().isEmpty())
+                ? LOCAL_ASR_LANG_AUTO
+                : languageCode.trim();
+        return writeDedicatedString(context, PREF_KEY_LOCAL_ASR_LANGUAGE, clean);
     }
 
     private static boolean readDedicatedBoolean(Context context, String key, boolean fallback) {

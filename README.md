@@ -173,13 +173,14 @@ Ideas are welcome in the issues too, and a ⭐ helps others find this.
 ## Details
 
 <details>
-  <summary>All 9 patches</summary>
+  <summary>All 10 patches</summary>
 
 | Patch | What it does |
 |---|---|
 | **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service, more than one key, backup services in your order, and a different service for each prompt |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
 | **Productivity Tools** | Space bar and toolbar button, hands-free, pause, live preview *(experimental)*, minimize button, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
+| **Offline Dictation** | Dictation that runs on your phone and works without internet, using Telegram's TinyASR. Always, or only when you're offline. You download your language once. Works by itself; pause, history, shortcuts and live preview come from Productivity Tools |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |
 | **Personal Dictionary** | Names and words Rambler should spell correctly, with `.txt` import and export |
 | **Contact Names** | Up to 1,000 contact names in the dictionary *(needs Personal Dictionary)* |
@@ -202,7 +203,7 @@ Ideas are welcome in the issues too, and a ⭐ helps others find this.
 <details>
   <summary>Languages of the settings screens</summary>
 
-English, Russian, Ukrainian (both by `@MANCrimSon`) and part of Traditional Chinese. Change it under **Rambler Enhancements → Help → UI language**. To add yours, see [`TRANSLATING.md`](TRANSLATING.md). You only need to translate one file, no coding.
+English, Russian, Ukrainian (both by `@MANCrimSon`) and part of Traditional Chinese. Change it under **Rambler Enhancements → App settings → Language of these settings**. To add yours, see [`TRANSLATING.md`](TRANSLATING.md). You only need to translate one file, no coding.
 
 </details>
 

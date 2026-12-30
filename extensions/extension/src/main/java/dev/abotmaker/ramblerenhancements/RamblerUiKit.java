@@ -57,6 +57,7 @@ final class RamblerUiKit {
     enum IconType {
         WAVEFORM,
         LIVE_PREVIEW,
+        LOCAL_VOICE,
         INSTRUCTIONS,
         AI_REWRITE,
         AI_ACTIONS,
@@ -975,7 +976,6 @@ final class RamblerUiKit {
             IconType iconType,
             String contentDescription,
             boolean accented,
-            boolean destructive,
             RamblerWaveformDialogs.Palette pal,
             Runnable onClick) {
         FrameLayout btn = new FrameLayout(context);
@@ -984,12 +984,8 @@ final class RamblerUiKit {
         if (contentDescription != null) {
             btn.setContentDescription(contentDescription);
         }
-        int iconColor = destructive
-                ? (pal.isDark ? 0xFFF28B82 : 0xFFC5221F)
-                : (accented ? pal.accent : pal.secondary);
-        int fillColor = destructive
-                ? (pal.isDark ? 0x26F28B82 : 0x16C5221F)
-                : (accented ? pal.selected : pal.surfaceAlt);
+        int iconColor = accented ? pal.accent : pal.secondary;
+        int fillColor = accented ? pal.selected : pal.surfaceAlt;
         btn.setBackground(pillBackground(context, fillColor, Color.TRANSPARENT, 0, pal.pressed));
 
         VectorIconView icon = new VectorIconView(context, iconType, iconColor);
@@ -1143,10 +1139,10 @@ final class RamblerUiKit {
                 CharSequence txt = neutral.getText();
                 String deleteWord = RamblerText.get(context, R.string.rambler_common_delete);
                 String resetWord = RamblerText.get(context, R.string.rambler_common_reset);
-                boolean destructive = txt != null
+                boolean removes = txt != null
                         && (txt.toString().equalsIgnoreCase(deleteWord)
                                 || txt.toString().equalsIgnoreCase(resetWord));
-                styleDialogButton(context, neutral, false, destructive, pal);
+                styleDialogButton(context, neutral, false, removes, pal);
             }
         } catch (Throwable ignored) {
             // Safe in Robolectric or custom host themes.
@@ -1157,7 +1153,7 @@ final class RamblerUiKit {
             Context context,
             Button button,
             boolean primary,
-            boolean destructive,
+            boolean removes,
             RamblerWaveformDialogs.Palette pal) {
         if (button == null || button.getVisibility() != View.VISIBLE) {
             return;
@@ -1176,11 +1172,11 @@ final class RamblerUiKit {
         if (primary) {
             button.setTextColor(pal.onAccent);
             button.setBackground(pillBackground(context, pal.accent, Color.TRANSPARENT, 0, pal.pressed));
-        } else if (destructive) {
-            int fg = pal.isDark ? 0xFFF28B82 : 0xFFC5221F;
-            int bg = pal.isDark ? 0x22F28B82 : 0x14C5221F;
-            button.setTextColor(fg);
-            button.setBackground(pillBackground(context, bg, Color.TRANSPARENT, 0, pal.pressed));
+        } else if (removes) {
+            // Plain, like the delete buttons on the pages, but set apart from Cancel.
+            button.setTextColor(pal.primary);
+            button.setBackground(pillBackground(
+                    context, pal.surfaceAlt, Color.TRANSPARENT, 0, pal.pressed));
         } else {
             button.setTextColor(pal.accent);
             button.setBackground(pillBackground(
@@ -1869,6 +1865,16 @@ final class RamblerUiKit {
                     path.lineTo(ox + s * 0.30f, oy + s * 0.80f);
                     path.close();
                     canvas.drawPath(path, fillPaint);
+                    break;
+                }
+                case LOCAL_VOICE: {
+                    // Compact microphone capsule + stand.
+                    rect.set(ox + s * 0.36f, oy + s * 0.14f, ox + s * 0.64f, oy + s * 0.58f);
+                    canvas.drawRoundRect(rect, s * 0.14f, s * 0.14f, paint);
+                    rect.set(ox + s * 0.24f, oy + s * 0.36f, ox + s * 0.76f, oy + s * 0.72f);
+                    canvas.drawArc(rect, 0f, 180f, false, paint);
+                    canvas.drawLine(ox + s * 0.50f, oy + s * 0.72f, ox + s * 0.50f, oy + s * 0.86f, paint);
+                    canvas.drawLine(ox + s * 0.34f, oy + s * 0.86f, ox + s * 0.66f, oy + s * 0.86f, paint);
                     break;
                 }
             }

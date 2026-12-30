@@ -11,7 +11,7 @@ class RamblerEnhancementsPatchTest {
     @Test
     fun catalogPublishesAllNineSingleAppGboardRamblerPatches() {
         val patches = PatchCatalog.morpheRegistrations
-        assertEquals(9, patches.size)
+        assertEquals(10, patches.size)
         val names = patches.mapNotNull { it.name }.toSet()
         assertEquals(
             setOf(
@@ -24,6 +24,7 @@ class RamblerEnhancementsPatchTest {
                 "Rambler App Context",
                 "Rambler Productivity Tools",
                 "Rambler AI Write & Saved Prompts",
+                "Rambler Offline Dictation",
             ),
             names,
         )
@@ -2505,6 +2506,250 @@ class RamblerEnhancementsPatchTest {
         assertEquals("mtq", resolved!!.modeClassName)
         assertEquals("m", resolved.minimizeMethodName)
         assertEquals("g", resolved.expandMethodName)
+    }
+
+    @Test
+    fun micIconHookFindsTheViewAndFlagsOfTheVoiceButton() {
+        val provider = "Ltest/VoiceButton;"
+        val view = "Landroid/view/View;"
+        fun field(owner: String, name: String, type: String) =
+            com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(owner, name, type)
+        fun store(owner: String, name: String, type: String, op: com.android.tools.smali.dexlib2.Opcode) =
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction22c(
+                op, 3, 2, field(owner, name, type),
+            )
+        val done = com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+            com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+        )
+        fun method(
+            owner: String,
+            name: String,
+            parameter: String,
+            instructions: List<com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction>,
+        ) = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            owner, name,
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(
+                    parameter, emptySet(), null,
+                ),
+            ),
+            "V", com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value, emptySet(), emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                4, instructions, emptyList(), emptyList(),
+            ),
+        )
+        val iput = com.android.tools.smali.dexlib2.Opcode.IPUT
+        val iputObject = com.android.tools.smali.dexlib2.Opcode.IPUT_OBJECT
+        val label = com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+            com.android.tools.smali.dexlib2.Opcode.CONST_STRING, 0,
+            com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(
+                "android.speech.SpeechRecognizer.VoiceDictationButton",
+            ),
+        )
+        // The callback class is shared, so another button's view is stored after ours.
+        val shown = method(
+            "Ltest/Shown;", "a", view,
+            listOf(
+                store(provider, "l", view, iputObject),
+                store(provider, "k", view, iputObject),
+                label,
+                store("Ltest/Other;", "f", view, iputObject),
+                done,
+            ),
+        )
+        assertEquals(1, RamblerDynamicResolver.findMicViewStore(shown))
+        org.junit.Assert.assertNull(
+            RamblerDynamicResolver.findMicViewStore(
+                method("Ltest/Shown;", "a", view, listOf(label, done)),
+            ),
+        )
+
+        fun providerWith(flag: Int) = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            provider, com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+            "Ljava/lang/Object;", emptyList(), null, emptySet(), emptyList(),
+            listOf(
+                method(
+                    provider, "c", "I",
+                    listOf(
+                        store(provider, "h", "I", iput),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction22b(
+                            com.android.tools.smali.dexlib2.Opcode.AND_INT_LIT8, 0, 3, flag,
+                        ),
+                        done,
+                    ),
+                ),
+            ),
+        )
+        assertEquals("h", RamblerDynamicResolver.findMicFlagsField(providerWith(0x40)))
+        org.junit.Assert.assertNull(RamblerDynamicResolver.findMicFlagsField(providerWith(0x20)))
+
+        val mutableShown = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(shown)
+        installMicIconHook(MicIconTargets(mutableShown, 2, 3, 2, "h"))
+        val call = mutableShown.implementation!!.instructions.elementAt(2)
+            as com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
+        assertEquals(2, call.registerCount)
+        assertEquals(3, call.registerC)
+        assertEquals(2, call.registerD)
+        val target = call.reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        assertEquals("onMicShown", target.name)
+    }
+
+    @Test
+    fun voiceKeyboardHookAsksBeforeGboardListens() {
+        val handler = "Ltest/Handler;"
+        val ctx = "Landroid/content/Context;"
+        fun field(name: String, type: String) =
+            com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference(
+                handler, name, type,
+            )
+        fun iget(target: Int, name: String, type: String) =
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction22c(
+                com.android.tools.smali.dexlib2.Opcode.IGET_OBJECT, target, 0, field(name, type),
+            )
+        fun text(register: Int, value: String) =
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21c(
+                com.android.tools.smali.dexlib2.Opcode.CONST_STRING, register,
+                com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference(value),
+            )
+        fun start(vararg after: com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction) =
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                handler, "g", emptyList(), "Z",
+                com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value, emptySet(), emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    8,
+                    listOf(
+                        text(5, RamblerDynamicResolver.VOICE_START_LOG),
+                        iget(5, "d", "Ltest/Utils;"),
+                        iget(6, "f", "Landroid/view/inputmethod/EditorInfo;"),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                            com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL, 3, 5, 6, 4, 0, 0,
+                            com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+                                "Ltest/Utils;", "s",
+                                listOf("Landroid/view/inputmethod/EditorInfo;", "Ljava/lang/Object;"),
+                                "Ltest/Params;",
+                            ),
+                        ),
+                        com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                            com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT_OBJECT, 4,
+                        ),
+                    ) + after,
+                    emptyList(), emptyList(),
+                ),
+            )
+        val owner = com.android.tools.smali.dexlib2.immutable.ImmutableClassDef(
+            handler, com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+            "Ljava/lang/Object;", emptyList(), null, emptySet(),
+            listOf(
+                com.android.tools.smali.dexlib2.immutable.ImmutableField(
+                    handler, "b", ctx,
+                    com.android.tools.smali.dexlib2.AccessFlags.PROTECTED.value,
+                    null, emptySet(), emptySet(),
+                ),
+            ),
+            emptyList(),
+        )
+        val chooser = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Ltest/Factory;", "a",
+            listOf(ctx, "Ltest/Params;").map {
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter(it, emptySet(), null)
+            },
+            "Ltest/Type;",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value or
+                com.android.tools.smali.dexlib2.AccessFlags.STATIC.value,
+            emptySet(), emptySet(), null,
+        )
+        val done = com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+            com.android.tools.smali.dexlib2.Opcode.RETURN, 5,
+        )
+
+        // A register Gboard still reads afterwards must not be borrowed.
+        val stillRead = start(iget(5, "e", "Ltest/X;"), done)
+        org.junit.Assert.assertNull(
+            RamblerDynamicResolver.findVoiceKeyboardSite(owner, stillRead, chooser),
+        )
+
+        val usable = start(iget(5, "e", "Ltest/X;"), text(6, "start"), done)
+        val mutable = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(usable)
+        val site = RamblerDynamicResolver.findVoiceKeyboardSite(owner, usable, chooser)
+        org.junit.Assert.assertNotNull(site)
+        val targets = site!!(mutable)
+        assertEquals(5, targets.insertIndex)
+        assertEquals("Ltest/Handler;->b:$ctx", targets.contextField)
+        installVoiceKeyboardHook(targets)
+        val calls = mutable.implementation!!.instructions.mapNotNull {
+            ((it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference
+                as? com.android.tools.smali.dexlib2.iface.reference.MethodReference)?.name
+        }
+        assertEquals(
+            listOf("onVoiceStartRequested", "s", "a", "maybeReplaceVoiceKeyboard"), calls,
+        )
+        assertEquals(5 + 1 + 8 + 3, mutable.implementation!!.instructions.count())
+
+        // The handler's register may already hold something else on another Gboard version.
+        val handlerGone = start(text(5, "x"), text(6, "x"), done).let { method ->
+            val code = method.implementation!!.instructions.toMutableList()
+            code.add(3, iget(0, "c", "Ltest/X;"))
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                method.definingClass, method.name, method.parameters, method.returnType,
+                method.accessFlags, emptySet(), emptySet(),
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                    8, code, emptyList(), emptyList(),
+                ),
+            )
+        }
+        org.junit.Assert.assertNull(
+            RamblerDynamicResolver.findVoiceKeyboardSite(owner, handlerGone, chooser),
+        )
+
+        // Code that can be jumped into would skip part of what the hook relies on.
+        val jumpedInto = start(
+            text(5, "x"), text(6, "x"),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10t(
+                com.android.tools.smali.dexlib2.Opcode.GOTO, -4,
+            ),
+        )
+        org.junit.Assert.assertNull(
+            RamblerDynamicResolver.findVoiceKeyboardSite(owner, jumpedInto, chooser),
+        )
+    }
+
+    @Test
+    fun voiceKeyboardLaunchIsSkippedAsIfItHadOpened() {
+        fun launch(result: Int) = com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+            "Ltest/Launch;", "m", emptyList(), "Z",
+            com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value, emptySet(), emptySet(),
+            com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                3,
+                listOf(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0,
+                        com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+                            "Ltest/Open;", "d", listOf("Landroid/content/Context;"), "Z",
+                        ),
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, result,
+                    ),
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.RETURN, result,
+                    ),
+                ),
+                emptyList(), emptyList(),
+            ),
+        )
+        org.junit.Assert.assertNull(
+            RamblerDynamicResolver.voiceKeyboardLaunchRegister(launch(1), 0),
+        )
+        assertEquals(0, RamblerDynamicResolver.voiceKeyboardLaunchRegister(launch(0), 0))
+
+        val mutable = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(launch(0))
+        installVoiceKeyboardLaunchHook(VoiceKeyboardLaunch(mutable, 0, 0))
+        val code = mutable.implementation!!.instructions.toList()
+        assertEquals(8, code.size)
+        val skip = code[4] as com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
+        assertEquals("past the call and its answer", code[7], skip.target.location.instruction)
+        val ask = code[2] as com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
+        assertEquals("still opens it", code[5], ask.target.location.instruction)
     }
 
     @Test

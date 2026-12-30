@@ -671,7 +671,7 @@ final class RamblerPostDictationUndoChip {
         return null;
     }
 
-    private static View findVisibleToolbarHeader(View root, View body) {
+    static View findVisibleToolbarHeader(View root, View body) {
         float density = safeDensity(root.getContext());
         int minH = Math.round(28f * density);
         int maxH = Math.round(96f * density);
@@ -709,6 +709,7 @@ final class RamblerPostDictationUndoChip {
             HeaderSearchResult result) {
         if (view == null || depth > 16 || !(view instanceof ViewGroup group)
                 || view == body || CHIP_TAG.equals(view.getTag())
+                || RamblerTinyAsrBar.BAR_TAG.equals(view.getTag())
                 || RamblerLivePreviewOverlay.DOCKED_TAG.equals(view.getTag())) {
             return;
         }

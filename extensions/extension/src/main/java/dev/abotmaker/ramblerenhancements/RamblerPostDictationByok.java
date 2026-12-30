@@ -339,6 +339,8 @@ public final class RamblerPostDictationByok {
     });
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicInteger GENERATION = new AtomicInteger(0);
+    /** The user was told that AI steps can't run without internet. Until there is some again. */
+    private static volatile boolean offlineSaid;
     private static volatile String activePkg;
     private static volatile int activeFieldId;
     private static volatile int activeInputType;
@@ -429,6 +431,7 @@ public final class RamblerPostDictationByok {
     }
 
     static void clearForTesting() {
+        offlineSaid = false;
         runnerOverrideForTesting = null;
         editorBridgeOverrideForTesting = null;
         toastOverrideForTesting = null;
@@ -470,12 +473,18 @@ public final class RamblerPostDictationByok {
         if (editorInfo != null) {
             RamblerTextPipeline.rememberActiveEditorInfo(editorInfo);
         }
-        onFieldChangedFromIme(editorInfo);
+        if (onFieldChangedFromIme(editorInfo)) {
+            // Web pages and some apps move between text boxes without closing the keyboard's view.
+            RamblerTinyAsrRuntime.onFieldLeft();
+        }
+        RamblerTinyAsrRuntime.onFieldReady();
+        RamblerMicIcon.refresh(service);
     }
 
     public static void onImeFinishInputView() {
         GENERATION.incrementAndGet();
         clearActiveSession();
+        RamblerTinyAsrRuntime.onFieldLeft();
     }
 
     static void rememberImeServiceFallback(InputMethodService service) {
@@ -559,7 +568,7 @@ public final class RamblerPostDictationByok {
             return true;
         }
 
-        if (!RamblerEnhancementsSettings.readPostActionChipsEnabled(appCtx)) {
+        if (!quickActionsOn(appCtx)) {
             return false;
         }
         final RamblerWritingToolsByokClient.Config config =
@@ -883,6 +892,9 @@ public final class RamblerPostDictationByok {
             return false;
         }
 
+        if (offlineSaid && RamblerTinyAsrRuntime.isNetworkOnline(context)) {
+            offlineSaid = false;
+        }
         final Task task = planTask(context, committedText, packageName);
         if (task == null) {
             if (deferredImeAction == 0
@@ -1008,7 +1020,14 @@ public final class RamblerPostDictationByok {
         onFieldChangedFromIme(editorInfo);
     }
 
-    private static void onFieldChangedFromIme(EditorInfo editorInfo) {
+    /** Without its patch there is no page to turn them off, so a leftover choice counts as off. */
+    static boolean quickActionsOn(Context context) {
+        return RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+                && RamblerEnhancementsSettings.readPostActionChipsEnabled(context);
+    }
+
+    /** @return whether this is another text box than before */
+    private static boolean onFieldChangedFromIme(EditorInfo editorInfo) {
         String pkg = editorInfo == null ? null : editorInfo.packageName;
         int fieldId = editorInfo == null ? 0 : editorInfo.fieldId;
         int inputType = editorInfo == null ? 0 : editorInfo.inputType;
@@ -1017,13 +1036,14 @@ public final class RamblerPostDictationByok {
         if (Objects.equals(pkg, activePkg)
                 && fieldId == activeFieldId
                 && inputType == activeInputType) {
-            return;
+            return false;
         }
         activePkg = pkg;
         activeFieldId = fieldId;
         activeInputType = inputType;
         GENERATION.incrementAndGet();
         clearActiveSession();
+        return true;
     }
 
     private static void clearActiveSession() {
@@ -1823,7 +1843,13 @@ public final class RamblerPostDictationByok {
                 // needs fixing, so those are still shown.
                 return;
             }
-            toast.show(context, failureMessage(context, result));
+            // Every dictation without internet fails the same way, and Retry shows it each time.
+            boolean noInternet = kind == RamblerByokError.Kind.OFFLINE
+                    && !RamblerTinyAsrRuntime.isNetworkOnline(context);
+            if (!noInternet || !offlineSaid || userWaits) {
+                toast.show(context, failureMessage(context, result));
+            }
+            offlineSaid = noInternet;
             if (kind.canRetry && !textChanged) {
                 offerAutoRetry(context, gen, pcn, expectedPkg, expectedFieldId,
                         expectedInputType, committedText, task, deferredImeAction);
