@@ -43,7 +43,7 @@ Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.goo
 
 <p align="center">
   <img src="assets/rambler-card-hold.webp" alt="Hold the space bar, then slide to go hands-free, cancel or pause" width="49%" />
-  <img src="assets/rambler-card-quick-actions.webp" alt="Quick actions above the keyboard: Original, Spanish, Polish and Shorten" width="49%" />
+  <img src="assets/rambler-card-quick-actions.webp" alt="Quick actions above the keyboard: Original, Spanish, Polish and Shorten. The words Polish removed are crossed out and the words it added are underlined" width="49%" />
 </p>
 
 <p align="center">
