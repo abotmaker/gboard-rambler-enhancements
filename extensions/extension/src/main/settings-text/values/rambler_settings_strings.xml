@@ -1280,4 +1280,6 @@
     <string name="rambler_ui_accent_err_hex">Enter a 6-digit hex color (e.g. #4DB6AC)</string>
     <string name="rambler_ui_accent_err_save">Couldn\'t save the accent color. Please try again.</string>
     <string name="rambler_ui_accent_toast_changed">Accent color: %1$s</string>
+    <string name="rambler_pd_changes_show_cd">%1$s, show changes</string>
+    <string name="rambler_pd_changes_hide_cd">%1$s, hide changes</string>
 </resources>

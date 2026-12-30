@@ -70,7 +70,7 @@ Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.goo
 | 🔓 **AI Rewrite** | Fixes mistakes, changes the tone, or makes the edit you describe | |
 | 🔓 **Edit by voice** | Select some text and say what to change | |
 | **Saved prompts** | Keeps the edits you use most in AI Rewrite. Test one on a sample before you save it | Up to 8,000 characters each |
-| **Quick actions** | Polish, shorten or translate with one tap, or describe your own edit. Tap **Original** to go back. A thin line can show how long the bar stays | Needs an AI service, off at first |
+| **Quick actions** | Polish, shorten or translate with one tap, or describe your own edit. Tap **Original** to go back, or the small arrow to see what changed. A thin line can show how long the bar stays | Needs an AI service, off at first |
 | **Translation** | Speak one language, send another | Needs an AI service, off at first |
 
 ### 📖 Make it sound like you

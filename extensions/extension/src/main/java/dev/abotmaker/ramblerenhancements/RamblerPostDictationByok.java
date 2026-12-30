@@ -371,6 +371,8 @@ public final class RamblerPostDictationByok {
         boolean selectionMode;
         boolean selectionApplied;
         boolean promptInputActive;
+        /** Whether the view with the changes of the active action is open. */
+        boolean changesOpen;
         /** Re-runs the request that just failed; null when there is nothing worth retrying. */
         Runnable retry;
         /** Kept in memory only, so Retry does not make the user type the instruction again. */
@@ -1084,6 +1086,8 @@ public final class RamblerPostDictationByok {
         }
         Runnable retry = session.retry;
         session.retry = null;
+        final boolean changesWereOpen = session.changesOpen;
+        session.changesOpen = false;
         if (RETRY_CHIP_ID.equals(chipId)) {
             if (retry == null) {
                 return false;
@@ -1131,8 +1135,10 @@ public final class RamblerPostDictationByok {
             }
         }
 
-        // 2.5. Tapping the currently active chip (with unchanged text) is a no-op.
+        // 2.5. Tapping the currently active chip (with unchanged text) opens or closes its changes.
         if (chipId.equals(session.activeChipId)) {
+            session.changesOpen = !changesWereOpen && hasChanges(session);
+            showSessionBar(appCtx, session);
             return true;
         }
 
@@ -1226,6 +1232,7 @@ public final class RamblerPostDictationByok {
             return false;
         }
         session.promptInputActive = true;
+        session.changesOpen = false;
         cancelStickyEmptyCheck();
         return true;
     }
@@ -1679,10 +1686,14 @@ public final class RamblerPostDictationByok {
         return true;
     }
 
-    private static void showSessionBar(Context context, DictationSession session) {
-        if (runInlineForTesting) {
-            return;
-        }
+    private static boolean hasChanges(DictationSession session) {
+        return session.activeChipId != null
+                && RamblerChangesView.differs(session.originalText, session.currentText);
+    }
+
+    /** The session's actions, with the changes on the one that was applied. */
+    private static List<RamblerPostDictationUndoChip.ChipItem> buildChipItems(
+            Context context, DictationSession session) {
         List<RamblerPostDictationUndoChip.ChipItem> items =
                 new ArrayList<RamblerPostDictationUndoChip.ChipItem>(session.chips.size());
         if (session.retry != null || RETRY_CHIP_ID.equals(session.busyChipId)) {
@@ -1690,9 +1701,41 @@ public final class RamblerPostDictationByok {
             items.add(new RamblerPostDictationUndoChip.ChipItem(
                     RETRY_CHIP_ID, RamblerText.get(context, R.string.rambler_err_retry)));
         }
-        for (ActionChip chip : session.chips) {
-            items.add(new RamblerPostDictationUndoChip.ChipItem(chip.id, chip.label));
+        boolean hasChanges = hasChanges(session);
+        if (hasChanges && findChipById(session.chips, session.activeChipId) == null) {
+            // Automatic edits and typed instructions have no button of their own.
+            items.add(new RamblerPostDictationUndoChip.ChipItem(
+                    session.activeChipId,
+                    AUTO_CHIP_ID.equals(session.activeChipId) && session.autoLabel != null
+                            ? session.autoLabel
+                            : RamblerText.get(context, AUTO_CHIP_ID.equals(session.activeChipId)
+                                    ? R.string.rambler_pd_undo_chip_ai
+                                    : R.string.rambler_pd_chips_custom_label),
+                    session.originalText, session.currentText, session.changesOpen, true));
         }
+        for (ActionChip chip : session.chips) {
+            boolean applied = hasChanges && chip.id != null && chip.id.equals(session.activeChipId);
+            items.add(new RamblerPostDictationUndoChip.ChipItem(
+                    chip.id, chip.label,
+                    applied ? session.originalText : null,
+                    applied ? session.currentText : null,
+                    applied && session.changesOpen, false));
+        }
+        return items;
+    }
+
+    static List<RamblerPostDictationUndoChip.ChipItem> chipItemsForTesting(Context context) {
+        DictationSession session = activeSession;
+        return session == null
+                ? Collections.<RamblerPostDictationUndoChip.ChipItem>emptyList()
+                : buildChipItems(context, session);
+    }
+
+    private static void showSessionBar(Context context, DictationSession session) {
+        if (runInlineForTesting) {
+            return;
+        }
+        List<RamblerPostDictationUndoChip.ChipItem> items = buildChipItems(context, session);
         boolean showOriginal = session.activeChipId != null;
         String autoResumeLabel = (session.activeChipId == null && session.cache.containsKey(AUTO_CHIP_ID))
                 ? session.autoLabel

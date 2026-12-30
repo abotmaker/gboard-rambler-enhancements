@@ -1328,4 +1328,6 @@
     <string name="rambler_ui_accent_err_hex">Введіть 6-значний HEX-колір (напр. #4DB6AC)</string>
     <string name="rambler_ui_accent_err_save">Не вдалося зберегти колір акценту. Спробуйте ще раз.</string>
     <string name="rambler_ui_accent_toast_changed">Колір акценту: %1$s</string>
+    <string name="rambler_pd_changes_show_cd">%1$s, показати зміни</string>
+    <string name="rambler_pd_changes_hide_cd">%1$s, сховати зміни</string>
 </resources>

@@ -127,4 +127,6 @@
     <string name="rambler_ui_accent_err_hex">請輸入 6 位數十六進位色碼（例如 #4DB6AC）</string>
     <string name="rambler_ui_accent_err_save">無法儲存強調色，請再試一次。</string>
     <string name="rambler_ui_accent_toast_changed">強調色：%1$s</string>
+    <string name="rambler_pd_changes_show_cd">%1$s，顯示變更</string>
+    <string name="rambler_pd_changes_hide_cd">%1$s，隱藏變更</string>
 </resources>
