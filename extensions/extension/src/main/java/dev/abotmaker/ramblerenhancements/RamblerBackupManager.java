@@ -168,6 +168,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readAutoLearnToastEnabled(context));
             behavior.put("uiLanguage",
                     RamblerEnhancementsSettings.readUiLanguage(context));
+            behavior.put("uiAccentColor",
+                    RamblerEnhancementsSettings.readUiAccentColor(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions
@@ -606,6 +608,13 @@ public final class RamblerBackupManager {
                             behavior.optString(
                                     "uiLanguage",
                                     RamblerEnhancementsSettings.UI_LANGUAGE_SYSTEM));
+                }
+                if (behavior.has("uiAccentColor")) {
+                    RamblerEnhancementsSettings.writeUiAccentColor(
+                            context,
+                            behavior.optString(
+                                    "uiAccentColor",
+                                    RamblerEnhancementsSettings.UI_ACCENT_SYSTEM));
                 }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(

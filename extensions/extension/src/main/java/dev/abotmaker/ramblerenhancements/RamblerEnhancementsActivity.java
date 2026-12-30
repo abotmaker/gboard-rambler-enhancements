@@ -310,7 +310,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             card.setFocusable(enabled);
             card.setAlpha(enabled ? 1.0f : 0.55f);
             if (badgeView != null) {
-                badgeView.setTextColor(enabled ? pal.accent : pal.secondary);
+                badgeView.setTextColor(pal.secondary);
             }
         }
     }
@@ -975,7 +975,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         searchBar.setGravity(Gravity.CENTER_VERTICAL);
         searchBar.setPadding(dp(14), dp(4), dp(8), dp(4));
         searchBar.setMinimumHeight(dp(48));
-        searchBar.setBackground(RamblerUiKit.roundedBackground(this, 24, pal.surface, pal.stroke, 1));
+        searchBar.setBackground(RamblerUiKit.roundedBackground(this, 24, pal.surface, 0, 0));
 
         RamblerUiKit.VectorIconView searchIcon =
                 new RamblerUiKit.VectorIconView(this, RamblerUiKit.IconType.SEARCH_AI, pal.secondary);
@@ -1220,12 +1220,36 @@ public final class RamblerEnhancementsActivity extends Activity {
                 this::showUiLanguageDialog);
         uiLangRow.setTag("hub_ui_language_row");
         registerRowKey(RamblerSettingsCatalog.KEY_UI_LANGUAGE, uiLangRow);
+
+        String currentUiAccent = RamblerEnhancementsSettings.readUiAccentColor(this);
+        String uiAccentBadge = RamblerEnhancementsSettings.UI_ACCENT_SYSTEM.equals(currentUiAccent)
+                ? RamblerText.get(this, R.string.rambler_ui_language_badge_auto)
+                : null;
+        LinearLayout uiAccentRow = addHubCategoryRow(
+                help,
+                RamblerUiKit.IconType.PALETTE,
+                RamblerText.get(this, R.string.rambler_ui_accent_title),
+                displayNameForUiAccent(currentUiAccent),
+                uiAccentBadge,
+                this::showUiAccentDialog);
+        uiAccentRow.setTag("hub_ui_accent_row");
+        View accentDot = new View(this);
+        accentDot.setTag("hub_ui_accent_swatch");
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(pal.accent);
+        accentDot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(11), dp(11));
+        dotLp.leftMargin = dp(8);
+        dotLp.rightMargin = dp(2);
+        uiAccentRow.addView(accentDot, Math.max(0, uiAccentRow.getChildCount() - 1), dotLp);
+        registerRowKey(RamblerSettingsCatalog.KEY_UI_ACCENT_COLOR, uiAccentRow);
         LinearLayout reportRow = addHubCategoryRow(
                 help,
                 RamblerUiKit.IconType.HELP,
                 RamblerText.get(this, R.string.rambler_report_title),
                 RamblerText.get(this, R.string.rambler_report_summary),
-                RamblerText.get(this, R.string.rambler_report_badge),
+                null,
                 this::openProblemReport);
         reportRow.setTag("hub_report_problem_row");
         registerRowKey(RamblerSettingsCatalog.KEY_REPORT_PROBLEM, reportRow);
@@ -1234,7 +1258,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerUiKit.IconType.GITHUB,
                 RamblerText.get(this, R.string.rambler_hub_github_title),
                 RamblerText.get(this, R.string.rambler_hub_github_summary),
-                RamblerText.get(this, R.string.rambler_hub_github_badge),
+                null,
                 () -> openExternalUrl(GITHUB_ISSUES_URL));
         githubRow.setTag("hub_github_issues_row");
         LinearLayout xRow = addHubCategoryRow(
@@ -1242,7 +1266,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerUiKit.IconType.X_SOCIAL,
                 RamblerText.get(this, R.string.rambler_hub_x_title),
                 RamblerText.get(this, R.string.rambler_hub_x_summary),
-                "@akhileshutup",
+                null,
                 () -> openExternalUrl(X_PROFILE_URL));
         xRow.setTag("hub_x_follow_row");
         addHubGroup(hubBodyContainer, R.string.rambler_hub_group_community, help);
@@ -1263,7 +1287,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             boolean active = hubSearchFocused || !q.isEmpty();
             searchIcon.setIconColor(active ? pal.accent : pal.secondary);
             searchBar.setBackground(RamblerUiKit.roundedBackground(
-                    this, 24, pal.surface, active ? pal.accent : pal.stroke, active ? 2 : 1));
+                    this, 24, pal.surface, active ? pal.accent : 0, active ? 2 : 0));
             boolean showTip = hubSearchFocused
                     && q.isEmpty()
                     && !RamblerEnhancementsSettings.readSearchTipDismissed(this);
@@ -1391,6 +1415,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         } else if (RamblerSettingsCatalog.KEY_UI_LANGUAGE.equals(item.key)) {
             searchInput.setText("");
             showUiLanguageDialog();
+        } else if (RamblerSettingsCatalog.KEY_UI_ACCENT_COLOR.equals(item.key)) {
+            searchInput.setText("");
+            showUiAccentDialog();
         } else if (RamblerSettingsCatalog.KEY_REPORT_PROBLEM.equals(item.key)) {
             searchInput.setText("");
             openProblemReport();
@@ -1405,7 +1432,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         card.setTag("hub_search_tip_card");
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(12), dp(14));
-        card.setBackground(RamblerUiKit.roundedBackground(this, 20, pal.surface, pal.stroke, 1));
+        card.setBackground(RamblerUiKit.roundedBackground(this, 20, pal.surface, 0, 0));
         card.setVisibility(View.GONE);
 
         LinearLayout header = new LinearLayout(this);
@@ -1421,7 +1448,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         TextView title = new TextView(this);
         title.setText(RamblerText.get(this, R.string.rambler_hub_search_tip_title));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(RamblerUiKit.FONT_MEDIUM);
         title.setTextColor(pal.primary);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -1471,7 +1498,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             chip.setClickable(true);
             chip.setFocusable(true);
             chip.setBackground(RamblerUiKit.pillBackground(
-                    this, pal.surfaceAlt, pal.stroke, 1, pal.pressed));
+                    this, pal.surfaceAlt, Color.TRANSPARENT, 0, pal.pressed));
             chip.setOnClickListener(v -> {
                 searchInput.setText(exampleText);
                 searchInput.setSelection(exampleText.length());
@@ -1514,7 +1541,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         askBtn.setClickable(true);
         askBtn.setFocusable(true);
         askBtn.setBackground(RamblerUiKit.pillBackground(
-                this, pal.selected, RamblerWaveformDialogs.withAlpha(pal.accent, 90), 1, pal.pressed));
+                this, pal.selected, Color.TRANSPARENT, 0, pal.pressed));
 
         RamblerUiKit.VectorIconView sparkle = new RamblerUiKit.VectorIconView(
                 this, RamblerUiKit.IconType.SPARKLE, pal.accent);
@@ -1526,7 +1553,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         askLabel.setText(RamblerText.format(
                 this, R.string.rambler_hub_search_ask_ai, cfg.serviceName()));
         askLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        askLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        askLabel.setTypeface(RamblerUiKit.FONT_MEDIUM);
         askLabel.setTextColor(pal.accent);
         askBtn.addView(askLabel, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -1639,6 +1666,204 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerUiKit.showM3Dialog(langDialog);
     }
 
+    private String displayNameForUiAccent(String value) {
+        String normalized = RamblerEnhancementsSettings.normalizeUiAccentColor(value);
+        if (RamblerEnhancementsSettings.UI_ACCENT_BLUE.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_blue);
+        }
+        if (RamblerEnhancementsSettings.UI_ACCENT_TEAL.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_teal);
+        }
+        if (RamblerEnhancementsSettings.UI_ACCENT_EMERALD.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_emerald);
+        }
+        if (RamblerEnhancementsSettings.UI_ACCENT_VIOLET.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_violet);
+        }
+        if (RamblerEnhancementsSettings.UI_ACCENT_ROSE.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_rose);
+        }
+        if (RamblerEnhancementsSettings.UI_ACCENT_AMBER.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_amber);
+        }
+        if (RamblerEnhancementsSettings.UI_ACCENT_MONOCHROME.equals(normalized)) {
+            return RamblerText.get(this, R.string.rambler_ui_accent_monochrome);
+        }
+        if (normalized.startsWith("#")) {
+            return normalized;
+        }
+        return RamblerText.get(this, R.string.rambler_ui_accent_system);
+    }
+
+    private void showUiAccentDialog() {
+        RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
+        String current = RamblerEnhancementsSettings.readUiAccentColor(this);
+        String[] presetValues = {
+                RamblerEnhancementsSettings.UI_ACCENT_SYSTEM,
+                RamblerEnhancementsSettings.UI_ACCENT_BLUE,
+                RamblerEnhancementsSettings.UI_ACCENT_TEAL,
+                RamblerEnhancementsSettings.UI_ACCENT_EMERALD,
+                RamblerEnhancementsSettings.UI_ACCENT_VIOLET,
+                RamblerEnhancementsSettings.UI_ACCENT_ROSE,
+                RamblerEnhancementsSettings.UI_ACCENT_AMBER,
+                RamblerEnhancementsSettings.UI_ACCENT_MONOCHROME
+        };
+        String[] presetLabels = new String[presetValues.length];
+        int[] presetDots = new int[presetValues.length];
+        for (int i = 0; i < presetValues.length; i++) {
+            presetLabels[i] = displayNameForUiAccent(presetValues[i]);
+            presetDots[i] = RamblerWaveformDialogs.accentSwatchColor(
+                    this, presetValues[i], pal.isDark);
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(20), dp(12), dp(20), dp(8));
+        scroll.addView(container, matchWrap());
+
+        final String[] selectedValue = {current};
+        final boolean[] programmaticHex = {false};
+
+        View previewSwatch = new View(this);
+        previewSwatch.setTag("ui_accent_hex_preview");
+        GradientDrawable previewBg = new GradientDrawable();
+        previewBg.setShape(GradientDrawable.OVAL);
+        previewBg.setColor(RamblerWaveformDialogs.accentSwatchColor(this, current, pal.isDark));
+        previewSwatch.setBackground(previewBg);
+
+        EditText hexInput = new EditText(this);
+        hexInput.setTag("ui_accent_hex_input");
+        hexInput.setHint(RamblerText.get(this, R.string.rambler_ui_accent_custom_hint));
+        hexInput.setSingleLine(true);
+        hexInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        if (current.startsWith("#")) {
+            hexInput.setText(current);
+            hexInput.setSelection(current.length());
+        }
+        RamblerUiKit.styleInput(this, hexInput);
+
+        TextView hexError = new TextView(this);
+        hexError.setTag("ui_accent_hex_error");
+        hexError.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        hexError.setTextColor(pal.isDark ? 0xFFF28B82 : 0xFFC5221F);
+        hexError.setVisibility(View.GONE);
+
+        RamblerUiKit.InlineChipGroup chips = RamblerUiKit.createInlineChoiceChips(
+                this,
+                presetValues,
+                presetLabels,
+                presetDots,
+                current.startsWith("#") ? null : current,
+                chosen -> {
+                    selectedValue[0] = chosen;
+                    previewBg.setColor(RamblerWaveformDialogs.accentSwatchColor(
+                            this, chosen, pal.isDark));
+                    hexError.setVisibility(View.GONE);
+                    programmaticHex[0] = true;
+                    try {
+                        hexInput.setText("");
+                    } finally {
+                        programmaticHex[0] = false;
+                    }
+                });
+        chips.view.setTag("ui_accent_preset_chips");
+        container.addView(chips.view, matchWrap());
+
+        TextView customLabel = new TextView(this);
+        customLabel.setText(RamblerText.get(this, R.string.rambler_ui_accent_custom_label));
+        customLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        customLabel.setTypeface(RamblerUiKit.FONT_MEDIUM);
+        customLabel.setTextColor(pal.secondary);
+        LinearLayout.LayoutParams lblLp = matchWrap();
+        lblLp.topMargin = dp(16);
+        lblLp.bottomMargin = dp(6);
+        container.addView(customLabel, lblLp);
+
+        LinearLayout hexRow = new LinearLayout(this);
+        hexRow.setOrientation(LinearLayout.HORIZONTAL);
+        hexRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        swLp.rightMargin = dp(10);
+        hexRow.addView(previewSwatch, swLp);
+        hexRow.addView(hexInput, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        container.addView(hexRow, matchWrap());
+
+        LinearLayout.LayoutParams errLp = matchWrap();
+        errLp.topMargin = dp(6);
+        container.addView(hexError, errLp);
+
+        hexInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (programmaticHex[0]) {
+                    return;
+                }
+                hexError.setVisibility(View.GONE);
+                String typed = s == null ? "" : s.toString().trim();
+                if (typed.isEmpty()) {
+                    return;
+                }
+                String normalized = RamblerEnhancementsSettings.normalizeUiAccentColor(typed);
+                if (normalized.startsWith("#")) {
+                    selectedValue[0] = normalized;
+                    chips.setSelectedValue(null);
+                    previewBg.setColor(RamblerWaveformDialogs.accentSwatchColor(
+                            RamblerEnhancementsActivity.this, normalized, pal.isDark));
+                }
+            }
+        });
+
+        AlertDialog accentDialog = new AlertDialog.Builder(this)
+                .setTitle(RamblerText.get(this, R.string.rambler_ui_accent_dialog_title))
+                .setView(scroll)
+                .setNegativeButton(RamblerText.get(this, R.string.rambler_common_cancel), null)
+                .setPositiveButton(RamblerText.get(this, R.string.rambler_common_save), null)
+                .create();
+        RamblerUiKit.showM3Dialog(accentDialog);
+        android.widget.Button saveBtn = accentDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (saveBtn != null) {
+            saveBtn.setOnClickListener(v -> {
+                String typed = hexInput.getText() == null
+                        ? ""
+                        : hexInput.getText().toString().trim();
+                String chosen = selectedValue[0];
+                if (!typed.isEmpty()) {
+                    String normalized = RamblerEnhancementsSettings.normalizeUiAccentColor(typed);
+                    if (!normalized.startsWith("#")) {
+                        hexError.setText(RamblerText.get(
+                                this, R.string.rambler_ui_accent_err_hex));
+                        hexError.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    chosen = normalized;
+                }
+                if (!RamblerEnhancementsSettings.writeUiAccentColor(this, chosen)) {
+                    hexError.setText(RamblerText.get(
+                            this, R.string.rambler_ui_accent_err_save));
+                    hexError.setVisibility(View.VISIBLE);
+                    return;
+                }
+                accentDialog.dismiss();
+                showToast(RamblerText.format(
+                        this,
+                        R.string.rambler_ui_accent_toast_changed,
+                        displayNameForUiAccent(chosen)));
+                refreshUiPreservingScroll();
+            });
+        }
+    }
+
     // =========================================================================
     // REPORT A PROBLEM
     // =========================================================================
@@ -1720,7 +1945,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         card.setTag(welcome ? "hub_welcome_card" : "hub_rambler_off_card");
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(RamblerUiKit.roundedBackground(this, 22, pal.selected, pal.accent, 1));
+        card.setBackground(RamblerUiKit.roundedBackground(this, 22, pal.selected, 0, 0));
 
         TextView title = new TextView(this);
         title.setText(RamblerText.get(this, !welcome
@@ -1728,8 +1953,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 : RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(this)
                         ? R.string.rambler_start_welcome_title
                         : R.string.rambler_start_welcome_title_mic));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
+        title.setTypeface(RamblerUiKit.FONT_MEDIUM);
         title.setTextColor(pal.primary);
         card.addView(title, matchWrap());
 
@@ -1826,16 +2051,17 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         FrameLayout iconBadge = RamblerUiKit.createCategoryIconBadge(
                 this, RamblerUiKit.IconType.SANDBOX, pal);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        iconLp.rightMargin = dp(12);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        iconLp.leftMargin = dp(2);
+        iconLp.rightMargin = dp(14);
         headerRow.addView(iconBadge, iconLp);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_hub_sandbox_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         titleCol.addView(titleView);
 
@@ -1856,11 +2082,10 @@ public final class RamblerEnhancementsActivity extends Activity {
                 sandboxExpanded
                         ? R.string.rambler_hub_sandbox_pill_hide
                         : R.string.rambler_hub_sandbox_pill_try));
-        statePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        statePill.setTypeface(Typeface.DEFAULT_BOLD);
+        statePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        statePill.setTypeface(RamblerUiKit.FONT_MEDIUM);
         statePill.setTextColor(pal.accent);
-        statePill.setPadding(dp(10), dp(4), dp(10), dp(4));
-        statePill.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.selected, 0, 0));
+        statePill.setPadding(dp(4), dp(4), dp(2), dp(4));
         LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pillLp.leftMargin = dp(8);
@@ -1891,7 +2116,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         TextView feedbackView = new TextView(this);
         feedbackView.setTag("try_sandbox_feedback");
         feedbackView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        feedbackView.setTypeface(Typeface.DEFAULT_BOLD);
+        feedbackView.setTypeface(RamblerUiKit.FONT_MEDIUM);
         feedbackView.setTextColor(pal.accent);
         feedbackView.setPadding(dp(10), dp(6), dp(10), dp(6));
         feedbackView.setBackground(RamblerUiKit.roundedBackground(this, 10, pal.selected, 0, 0));
@@ -2000,13 +2225,15 @@ public final class RamblerEnhancementsActivity extends Activity {
                     sandboxSearchMode
                             ? R.string.rambler_hub_sandbox_search_mode_active
                             : R.string.rambler_hub_sandbox_search_mode));
-            searchModeChip.setTypeface(sandboxSearchMode ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            searchModeChip.setTypeface(sandboxSearchMode
+                    ? RamblerUiKit.FONT_MEDIUM
+                    : RamblerUiKit.FONT_REGULAR);
             searchModeChip.setTextColor(sandboxSearchMode ? pal.accent : pal.primary);
             searchModeChip.setBackground(RamblerUiKit.pillBackground(
                     this,
                     sandboxSearchMode ? pal.selected : pal.surfaceAlt,
-                    sandboxSearchMode ? pal.accent : pal.stroke,
-                    1,
+                    Color.TRANSPARENT,
+                    0,
                     pal.pressed));
         };
         styleSearchModeChip.run();
@@ -2087,7 +2314,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(14), dp(13), dp(12), dp(13));
+        card.setPadding(dp(15), dp(14), dp(12), dp(14));
         card.setClickable(onClick != null);
         card.setFocusable(onClick != null);
         if (onClick != null) {
@@ -2095,8 +2322,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
 
         FrameLayout iconBadge = RamblerUiKit.createCategoryIconBadge(this, iconType, pal);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        iconLp.rightMargin = dp(12);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        iconLp.leftMargin = dp(2);
+        iconLp.rightMargin = dp(14);
         card.addView(iconBadge, iconLp);
 
         LinearLayout textCol = new LinearLayout(this);
@@ -2108,8 +2336,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(title);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         titleLine.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -2118,14 +2346,12 @@ public final class RamblerEnhancementsActivity extends Activity {
             TextView badge = new TextView(this);
             badge.setText(badgeValue);
             badge.setSingleLine(true);
-            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            badge.setTypeface(Typeface.DEFAULT_BOLD);
-            badge.setTextColor(pal.accent);
-            badge.setPadding(dp(8), dp(2), dp(8), dp(2));
-            badge.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.selected, 0, 0));
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            badge.setTypeface(RamblerUiKit.FONT_REGULAR);
+            badge.setTextColor(pal.secondary);
             LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            badgeLp.leftMargin = dp(8);
+            badgeLp.leftMargin = dp(10);
             titleLine.addView(badge, badgeLp);
         }
         textCol.addView(titleLine, matchWrap());
@@ -2138,7 +2364,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         summaryView.setVisibility(TextUtils.isEmpty(summary) ? View.GONE : View.VISIBLE);
         summaryView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams sumLp = matchWrap();
-        sumLp.topMargin = dp(3);
+        sumLp.topMargin = dp(2);
         textCol.addView(summaryView, sumLp);
 
         card.addView(textCol, new LinearLayout.LayoutParams(
@@ -2146,6 +2372,7 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         RamblerUiKit.VectorIconView chevron =
                 new RamblerUiKit.VectorIconView(this, RamblerUiKit.IconType.CHEVRON, pal.secondary);
+        chevron.setAlpha(0.55f);
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(18), dp(18));
         chevLp.leftMargin = dp(6);
         card.addView(chevron, chevLp);
@@ -2649,8 +2876,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
             TextView titleView = new TextView(this);
             titleView.setText(prompt.displayLabel());
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            titleView.setTypeface(Typeface.DEFAULT_BOLD);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
             titleView.setTextColor(pal.primary);
             titleView.setSingleLine(true);
             titleView.setEllipsize(TextUtils.TruncateAt.END);
@@ -2660,11 +2887,9 @@ public final class RamblerEnhancementsActivity extends Activity {
             if (!prompt.service.isEmpty()) {
                 TextView svcPill = new TextView(this);
                 svcPill.setText(RamblerWritingToolsByokClient.serviceName(prompt.service));
-                svcPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                svcPill.setTypeface(Typeface.DEFAULT_BOLD);
-                svcPill.setTextColor(pal.accent);
-                svcPill.setPadding(dp(8), dp(2), dp(8), dp(2));
-                svcPill.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.selected, 0, 0));
+                svcPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                svcPill.setTypeface(RamblerUiKit.FONT_REGULAR);
+                svcPill.setTextColor(pal.secondary);
                 LinearLayout.LayoutParams svcLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 svcLp.leftMargin = dp(8);
@@ -2798,7 +3023,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                         savedPrompts.isEmpty()
                                 ? R.string.rambler_wt_row_add_prompt_empty
                                 : R.string.rambler_wt_row_add_prompt_more),
-                RamblerText.get(this, R.string.rambler_common_add),
+                null,
                 true,
                 () -> RamblerWritingToolsDialogs.showPromptEditorDialog(
                         this,
@@ -2851,7 +3076,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     null,
                     RamblerText.get(this, R.string.rambler_wt_row_show_all_builtin),
                     RamblerText.get(this, R.string.rambler_wt_row_show_all_builtin_summary),
-                    RamblerText.get(this, R.string.rambler_common_reset),
+                    null,
                     true,
                     () -> {
                         RamblerWritingToolsPrompts.resetBuiltInStyles(this);
@@ -2938,7 +3163,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     null,
                     RamblerText.get(this, R.string.rambler_ci_row_selected_only_title),
                     RamblerText.get(this, R.string.rambler_ci_row_selected_only_summary),
-                    RamblerText.get(this, R.string.rambler_ci_badge_quick_setup),
+                    null,
                     true,
                     () -> withInstalledApps((apps, map) -> RamblerAppRuleDialogs.showAppPickerDialog(
                             this,
@@ -3026,7 +3251,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "app_rules",
                 RamblerText.get(this, R.string.rambler_ci_row_add_app_rule_title),
                 RamblerText.get(this, R.string.rambler_ci_row_add_app_rule_summary),
-                RamblerText.get(this, R.string.rambler_common_add),
+                null,
                 true,
                 () -> withInstalledApps((apps, map) -> RamblerAppRuleDialogs.showRuleEditorDialog(
                         this,
@@ -3638,8 +3863,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_beh_sound_style_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         topLine.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -3708,8 +3933,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_beh_sound_volume_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -3754,8 +3979,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_beh_spacebar_mode_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -3953,8 +4178,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_lp_style_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -4001,8 +4226,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_lp_lines_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -4057,8 +4282,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_lp_lang_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -4135,7 +4360,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 sendTriggersRef[0].isEmpty()
                         ? RamblerText.get(this, R.string.rambler_prod_triggers_empty)
                         : sendTriggersRef[0],
-                RamblerText.get(this, R.string.rambler_common_edit),
+                null,
                 true,
                 () -> showTextInputDialog(
                         RamblerText.get(this, R.string.rambler_prod_send_triggers_dialog),
@@ -4176,7 +4401,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 searchTriggersRef[0].isEmpty()
                         ? RamblerText.get(this, R.string.rambler_prod_triggers_empty)
                         : searchTriggersRef[0],
-                RamblerText.get(this, R.string.rambler_common_edit),
+                null,
                 true,
                 () -> showTextInputDialog(
                         RamblerText.get(this, R.string.rambler_prod_search_triggers_dialog),
@@ -4545,7 +4770,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     null,
                     RamblerText.get(this, R.string.rambler_pd_tpl_starters_title),
                     RamblerText.get(this, R.string.rambler_pd_tpl_starters_summary),
-                    RamblerText.get(this, R.string.rambler_common_add),
+                    null,
                     true,
                     () -> {
                         RamblerPostDictationByok.writeTemplates(
@@ -4560,7 +4785,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 null,
                 RamblerText.get(this, R.string.rambler_pd_tpl_add_title),
                 RamblerText.get(this, R.string.rambler_pd_tpl_add_summary),
-                RamblerText.get(this, R.string.rambler_common_add),
+                null,
                 true,
                 () -> RamblerPostDictationDialogs.showTemplateEditorDialog(
                         this,
@@ -4953,8 +5178,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_pd_chips_mode_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -5011,8 +5236,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_pd_chips_timeout_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -5062,8 +5287,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(RamblerText.get(this, R.string.rambler_pd_translate_quick_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         card.addView(titleView, matchWrap());
 
@@ -5152,7 +5377,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     "add_words",
                     RamblerText.get(this, R.string.rambler_dict_add_title),
                     RamblerText.get(this, R.string.rambler_dict_add_summary),
-                    RamblerText.get(this, R.string.rambler_common_add),
+                    null,
                     true,
                     () -> showTextInputDialog(
                             RamblerText.get(this, R.string.rambler_dict_add_dialog_title),
@@ -5268,7 +5493,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     null,
                     RamblerText.get(this, R.string.rambler_dict_reset_sync_title),
                     RamblerText.get(this, R.string.rambler_dict_reset_sync_summary),
-                    RamblerText.get(this, R.string.rambler_common_reset),
+                    null,
                     true,
                     () -> showConfirmDialog(
                             RamblerText.get(this, R.string.rambler_dict_reset_sync_dialog_title),
@@ -5372,7 +5597,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         btn.setText(label);
         btn.setGravity(Gravity.CENTER);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTypeface(RamblerUiKit.FONT_MEDIUM);
         btn.setTextColor(enabled ? pal.accent : pal.secondary);
         btn.setPadding(dp(10), dp(11), dp(10), dp(11));
         btn.setMinimumHeight(dp(42));
@@ -5494,7 +5719,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         searchRow.setPadding(dp(14), dp(4), dp(8), dp(4));
         searchRow.setMinimumHeight(dp(48));
-        searchRow.setBackground(RamblerUiKit.roundedBackground(this, 24, pal.surface, pal.stroke, 1));
+        searchRow.setBackground(RamblerUiKit.roundedBackground(this, 24, pal.surface, 0, 0));
 
         RamblerUiKit.VectorIconView searchIcon =
                 new RamblerUiKit.VectorIconView(this, RamblerUiKit.IconType.SEARCH, pal.secondary);
@@ -5558,13 +5783,13 @@ public final class RamblerEnhancementsActivity extends Activity {
         undoBanner.setGravity(Gravity.CENTER_VERTICAL);
         undoBanner.setPadding(dp(14), dp(8), dp(10), dp(8));
         undoBanner.setBackground(RamblerUiKit.roundedBackground(
-                this, 16, pal.selected, pal.accent, 1));
+                this, 16, pal.selected, 0, 0));
         undoBanner.setVisibility(View.GONE);
 
         TextView undoMsg = new TextView(this);
         undoMsg.setTag("history_undo_message");
         undoMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        undoMsg.setTypeface(Typeface.DEFAULT_BOLD);
+        undoMsg.setTypeface(RamblerUiKit.FONT_MEDIUM);
         undoMsg.setTextColor(pal.primary);
         undoMsg.setSingleLine(true);
         undoMsg.setEllipsize(TextUtils.TruncateAt.END);
@@ -5674,8 +5899,8 @@ public final class RamblerEnhancementsActivity extends Activity {
                 chip.setBackground(RamblerUiKit.pillBackground(
                         this,
                         active ? pal.selected : pal.surfaceAlt,
-                        active ? pal.accent : pal.stroke,
-                        1,
+                        Color.TRANSPARENT,
+                        0,
                         pal.pressed));
 
                 ImageView icon = RamblerAppIconCache.createIconView(this, pkg, appName, 16);
@@ -5687,7 +5912,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 tv.setText(appName + " (" + count + ")");
                 tv.setSingleLine(true);
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                tv.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                tv.setTypeface(active ? RamblerUiKit.FONT_MEDIUM : RamblerUiKit.FONT_REGULAR);
                 tv.setTextColor(active ? pal.accent : pal.primary);
                 chip.addView(tv);
 
@@ -5751,7 +5976,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     groupHeader.setTag("history_date_header");
                     groupHeader.setText(bucket);
                     groupHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                    groupHeader.setTypeface(Typeface.DEFAULT_BOLD);
+                    groupHeader.setTypeface(RamblerUiKit.FONT_MEDIUM);
                     groupHeader.setTextColor(pal.accent);
                     LinearLayout.LayoutParams ghLp = matchWrap();
                     ghLp.topMargin = shown == 1 ? dp(2) : dp(8);
@@ -5802,7 +6027,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                         : "";
                 meta.setText(ts.isEmpty() ? appName : (appName + " · " + ts));
                 meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                meta.setTypeface(Typeface.DEFAULT_BOLD);
+                meta.setTypeface(RamblerUiKit.FONT_MEDIUM);
                 meta.setTextColor(pal.accent);
                 metaRow.addView(meta, new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -5977,7 +6202,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "backup_export",
                 RamblerText.get(this, R.string.rambler_backup_export_title),
                 RamblerText.get(this, R.string.rambler_backup_export_summary),
-                RamblerText.get(this, R.string.rambler_backup_export_badge),
+                null,
                 true,
                 () -> runAsync(() -> {
                     String payload = RamblerBackupManager.exportJson(this);
@@ -6001,7 +6226,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "backup_import",
                 RamblerText.get(this, R.string.rambler_backup_import_title),
                 RamblerText.get(this, R.string.rambler_backup_import_summary),
-                RamblerText.get(this, R.string.rambler_backup_import_badge),
+                null,
                 true,
                 () -> {
                     try {
@@ -6025,7 +6250,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 "restore_defaults",
                 RamblerText.get(this, R.string.rambler_defaults_title),
                 RamblerText.get(this, R.string.rambler_defaults_summary),
-                RamblerText.get(this, R.string.rambler_common_reset),
+                null,
                 true,
                 this::confirmRestoreDefaults);
         addGroupToParent(contentContainer, defaultsGroup);
@@ -6207,8 +6432,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(title);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         textCol.addView(titleView, matchWrap());
 
@@ -6257,13 +6482,13 @@ public final class RamblerEnhancementsActivity extends Activity {
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setGravity(Gravity.CENTER_VERTICAL);
         strip.setPadding(dp(10), dp(7), dp(10), dp(7));
-        strip.setBackground(RamblerUiKit.roundedBackground(this, 12, pal.surfaceAlt, pal.stroke, 1));
+        strip.setBackground(RamblerUiKit.roundedBackground(this, 12, pal.surfaceAlt, 0, 0));
         strip.setAlpha(enabled ? 1.0f : 0.58f);
 
         TextView trPill = new TextView(this);
         trPill.setText(RamblerText.get(this, R.string.rambler_lp_badge_sample_translate));
         trPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        trPill.setTypeface(Typeface.DEFAULT_BOLD);
+        trPill.setTypeface(RamblerUiKit.FONT_MEDIUM);
         trPill.setTextColor(pal.accent);
         trPill.setPadding(dp(8), dp(2), dp(8), dp(2));
         trPill.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.selected, 0, 0));
@@ -6272,10 +6497,10 @@ public final class RamblerEnhancementsActivity extends Activity {
         TextView stylePill = new TextView(this);
         stylePill.setText(RamblerText.get(this, R.string.rambler_lp_badge_sample_style));
         stylePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        stylePill.setTypeface(Typeface.DEFAULT_BOLD);
+        stylePill.setTypeface(RamblerUiKit.FONT_MEDIUM);
         stylePill.setTextColor(pal.primary);
         stylePill.setPadding(dp(8), dp(2), dp(8), dp(2));
-        stylePill.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.surface, pal.stroke, 1));
+        stylePill.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.surface, 0, 0));
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sLp.leftMargin = dp(6);
@@ -6293,7 +6518,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setPadding(dp(10), dp(7), dp(10), dp(4));
-        bar.setBackground(RamblerUiKit.roundedBackground(this, 16, pal.surfaceAlt, pal.stroke, 1));
+        bar.setBackground(RamblerUiKit.roundedBackground(this, 16, pal.surfaceAlt, 0, 0));
 
         LinearLayout chipsRow = new LinearLayout(this);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -6319,12 +6544,11 @@ public final class RamblerEnhancementsActivity extends Activity {
             chip.setText(sampleChips[i]);
             chip.setSingleLine(true);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            chip.setTypeface(i == 0 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            chip.setTypeface(i == 0 ? RamblerUiKit.FONT_MEDIUM : RamblerUiKit.FONT_REGULAR);
             chip.setTextColor(i == 0 ? pal.accent : pal.primary);
             chip.setPadding(dp(8), dp(3), dp(8), dp(3));
             chip.setBackground(RamblerUiKit.roundedBackground(
-                    this, 999, i == 0 ? pal.selected : pal.surface,
-                    i == 0 ? pal.accent : pal.stroke, 1));
+                    this, 999, i == 0 ? pal.selected : pal.surface, 0, 0));
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (i < sampleChips.length - 1) {
@@ -6367,7 +6591,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(12), dp(7), dp(8), dp(7));
-        bar.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.surfaceAlt, pal.stroke, 1));
+        bar.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.surfaceAlt, 0, 0));
         bar.setAlpha(enabled ? 1.0f : 0.58f);
 
         TextView cancel = new TextView(this);
@@ -6386,7 +6610,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         TextView status = new TextView(this);
         status.setText(RamblerText.get(this, R.string.rambler_pause_peek_sample_status));
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        status.setTypeface(Typeface.DEFAULT_BOLD);
+        status.setTypeface(RamblerUiKit.FONT_MEDIUM);
         status.setTextColor(pal.primary);
         status.setSingleLine(true);
         center.addView(status);
@@ -6415,7 +6639,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         TextView done = new TextView(this);
         done.setText("\u2713");
         done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        done.setTypeface(Typeface.DEFAULT_BOLD);
+        done.setTypeface(RamblerUiKit.FONT_MEDIUM);
         done.setTextColor(pal.onAccent);
         done.setGravity(Gravity.CENTER);
         done.setBackground(RamblerUiKit.roundedBackground(this, 999, pal.accent, 0, 0));
@@ -6637,10 +6861,10 @@ public final class RamblerEnhancementsActivity extends Activity {
         header.setTag(RamblerSettingsSearch.TAG_HEADER);
         header.setText(title);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        header.setTypeface(Typeface.DEFAULT_BOLD);
+        header.setTypeface(RamblerUiKit.FONT_MEDIUM);
         header.setTextColor(pal.accent);
         LinearLayout.LayoutParams params = matchWrap();
-        params.topMargin = parent.getChildCount() == 0 ? dp(2) : dp(14);
+        params.topMargin = parent.getChildCount() == 0 ? dp(2) : dp(16);
         params.bottomMargin = dp(7);
         params.leftMargin = dp(6);
         parent.addView(header, params);
@@ -6760,7 +6984,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(13), dp(16), dp(13));
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
         card.setEnabled(clickable || onClick == null);
         card.setClickable(clickable && onClick != null);
         card.setFocusable(clickable && onClick != null);
@@ -6779,8 +7003,8 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(title);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         topLine.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -6789,9 +7013,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         if (badgeValue != null) {
             valueView = new TextView(this);
             valueView.setText(badgeValue);
-            valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            valueView.setTypeface(Typeface.DEFAULT_BOLD);
-            valueView.setTextColor((clickable || onClick == null) ? pal.accent : pal.secondary);
+            valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            valueView.setTypeface(RamblerUiKit.FONT_REGULAR);
+            valueView.setTextColor(pal.secondary);
             LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             valueParams.leftMargin = dp(10);
@@ -6804,7 +7028,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         summaryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         summaryView.setTextColor(pal.secondary);
         LinearLayout.LayoutParams sumParams = matchWrap();
-        sumParams.topMargin = dp(4);
+        sumParams.topMargin = dp(3);
         card.addView(summaryView, sumParams);
 
         registerRowKey(rowKey, card);
@@ -6827,7 +7051,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(13), dp(16), dp(13));
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
         card.setClickable(true);
         card.setFocusable(true);
 
@@ -6841,31 +7065,22 @@ public final class RamblerEnhancementsActivity extends Activity {
 
         TextView titleView = new TextView(this);
         titleView.setText(title);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
         titleWrap.addView(titleView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (tagBadge != null && !tagBadge.isEmpty()) {
-            TextView pill = new TextView(this);
-            pill.setText(tagBadge);
-            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-            pill.setTypeface(Typeface.DEFAULT_BOLD);
-            pill.setTextColor(pal.accent);
-            pill.setPadding(dp(7), dp(2), dp(7), dp(2));
-            GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setShape(GradientDrawable.RECTANGLE);
-            pillBg.setCornerRadius(dp(99));
-            pillBg.setColor(RamblerWaveformDialogs.withAlpha(pal.accent, 38));
-            pillBg.setStroke(
-                    Math.max(1, dp(1)),
-                    RamblerWaveformDialogs.withAlpha(pal.accent, 110));
-            pill.setBackground(pillBg);
-            LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(
+            TextView tagView = new TextView(this);
+            tagView.setText("\u00B7 " + tagBadge);
+            tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tagView.setTypeface(RamblerUiKit.FONT_MEDIUM);
+            tagView.setTextColor(pal.secondary);
+            LinearLayout.LayoutParams tagParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pillParams.leftMargin = dp(8);
-            titleWrap.addView(pill, pillParams);
+            tagParams.leftMargin = dp(6);
+            titleWrap.addView(tagView, tagParams);
         }
 
         topLine.addView(titleWrap, new LinearLayout.LayoutParams(

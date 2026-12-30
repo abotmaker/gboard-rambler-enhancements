@@ -73,6 +73,7 @@ public final class RamblerUiPolishTest {
         RamblerTextPipeline.clearForTesting();
         RamblerDictationStats.clearForTesting();
         RamblerEnhancementsSettings.writeUiLanguage(app, RamblerEnhancementsSettings.UI_LANGUAGE_SYSTEM);
+        RamblerEnhancementsSettings.writeUiAccentColor(app, RamblerEnhancementsSettings.UI_ACCENT_SYSTEM);
     }
 
     private static ActivityController<RamblerEnhancementsActivity> openSection(String section) {
@@ -555,6 +556,66 @@ public final class RamblerUiPolishTest {
         assertTrue(RamblerWidgetThemeHelper.contrastRatio(darkBadge[0], darkBadge[1]) >= 3.5);
         assertTrue(RamblerWidgetThemeHelper.relativeLuminance(lightBadge[0]) > 0.65);
         assertTrue(RamblerWidgetThemeHelper.contrastRatio(lightBadge[0], lightBadge[1]) >= 3.5);
+    }
+
+    @Test
+    public void uiAccentColorSupportsPresetsCustomHexContrastBackupAndHubPicker() {
+        Context app = RuntimeEnvironment.getApplication();
+        assertEquals(
+                RamblerEnhancementsSettings.UI_ACCENT_SYSTEM,
+                RamblerEnhancementsSettings.readUiAccentColor(app));
+
+        // Normalization accepts curated presets and 6-digit hex, rejects invalid input
+        assertEquals("teal", RamblerEnhancementsSettings.normalizeUiAccentColor(" TEAL "));
+        assertEquals("#4DB6AC", RamblerEnhancementsSettings.normalizeUiAccentColor("4db6ac"));
+        assertEquals("#4DB6AC", RamblerEnhancementsSettings.normalizeUiAccentColor("#4db6ac"));
+        assertEquals("system", RamblerEnhancementsSettings.normalizeUiAccentColor("not-a-color"));
+
+        // Every preset + extreme custom hexes (#000000, #FFFFFF) preserve >= 4.5 contrast in dark & light
+        String[] choices = {"blue", "teal", "emerald", "violet", "rose", "amber", "monochrome", "#000000", "#FFFFFF", "#4DB6AC"};
+        RamblerWaveformDialogs.Palette darkBase = RamblerWaveformDialogs.staticPalette(true);
+        RamblerWaveformDialogs.Palette lightBase = RamblerWaveformDialogs.staticPalette(false);
+        for (String choice : choices) {
+            RamblerWaveformDialogs.Palette dp = RamblerWaveformDialogs.applyUiAccentOverride(darkBase, choice);
+            RamblerWaveformDialogs.Palette lp = RamblerWaveformDialogs.applyUiAccentOverride(lightBase, choice);
+            assertTrue("dark contrast for " + choice,
+                    RamblerWidgetThemeHelper.contrastRatio(dp.accent, dp.surface) >= 4.5);
+            assertTrue("light contrast for " + choice,
+                    RamblerWidgetThemeHelper.contrastRatio(lp.accent, lp.surface) >= 4.5);
+            assertTrue("dark onAccent contrast for " + choice,
+                    RamblerWidgetThemeHelper.contrastRatio(dp.onAccent, dp.accent) >= 4.5);
+            assertTrue("light onAccent contrast for " + choice,
+                    RamblerWidgetThemeHelper.contrastRatio(lp.onAccent, lp.accent) >= 4.5);
+        }
+
+        // Hub accent picker opens, applies preset and custom hex, and round-trips through backup/defaults
+        ActivityController<RamblerEnhancementsActivity> ctrl = openSection(null);
+        RamblerEnhancementsActivity hub = ctrl.get();
+        View accentRow = hub.findRegisteredRowForTesting(RamblerSettingsCatalog.KEY_UI_ACCENT_COLOR);
+        assertNotNull(accentRow);
+        accentRow.performClick();
+
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        View dialogView = Shadows.shadowOf(dialog).getView();
+        ViewGroup presetChips = dialogView.findViewWithTag("ui_accent_preset_chips");
+        assertNotNull(presetChips);
+        // Index 2 = Teal
+        presetChips.getChildAt(2).performClick();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertEquals(RamblerEnhancementsSettings.UI_ACCENT_TEAL,
+                RamblerEnhancementsSettings.readUiAccentColor(app));
+
+        // Backup & default restore round-trip
+        String backup = RamblerBackupManager.exportJson(app);
+        assertTrue(RamblerDefaultSettings.restore(app));
+        assertEquals(RamblerEnhancementsSettings.UI_ACCENT_SYSTEM,
+                RamblerEnhancementsSettings.readUiAccentColor(app));
+        assertTrue(RamblerBackupManager.importJson(app, backup).success);
+        assertEquals(RamblerEnhancementsSettings.UI_ACCENT_TEAL,
+                RamblerEnhancementsSettings.readUiAccentColor(app));
+
+        ctrl.pause().stop().destroy();
     }
 
     private static List<String> collectTaggedTexts(View root, String tag) {

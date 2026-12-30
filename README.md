@@ -129,6 +129,7 @@ Turn it on under **Rambler Enhancements → Dictating → Live transcription pre
 - **From Gboard:** open **Gboard Settings** and tap **Rambler Enhancements** at the top.
 - **From the keyboard:** tap the **Rambler** icon on the toolbar.
 - **Can't find something?** Describe it in the search bar, such as "stop adding periods" or "hold space to talk". It works offline and also finds your saved words, prompts and past dictations.
+- **Want another color?** Tap **Accent color** in the **Help** section. Pick one of seven colors, enter your own, or let it follow your phone.
 - **Want to start over?** **Backup & restore → Restore default settings** resets the options and keeps your words, prompts and history.
 
 <p align="center">

@@ -23,6 +23,7 @@ final class RamblerDefaultSettings {
             RamblerEnhancementsSettings.PREF_KEY_PAUSE_TRANSCRIPT_PEEK,
             RamblerEnhancementsSettings.PREF_KEY_POST_ACTION_BAR_COUNTDOWN,
             RamblerEnhancementsSettings.PREF_KEY_SEARCH_TIP_DISMISSED,
+            RamblerEnhancementsSettings.PREF_KEY_UI_ACCENT_COLOR,
             RamblerEnhancementsSettings.PREF_KEY_MAX_SESSION_SECONDS,
             RamblerEnhancementsSettings.PREF_KEY_STRIP_TRAILING_PERIOD,
             RamblerEnhancementsSettings.PREF_KEY_VOICE_SEND_ENABLED,

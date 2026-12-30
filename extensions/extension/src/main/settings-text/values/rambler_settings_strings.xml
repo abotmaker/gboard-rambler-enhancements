@@ -615,7 +615,7 @@
         <item quantity="one">Applied custom instruction to %1$d app.</item>
         <item quantity="other">Applied custom instruction to %1$d apps.</item>
     </plurals>
-    <string name="rambler_ci_badge_experimental">EXPERIMENTAL</string>
+    <string name="rambler_ci_badge_experimental">Experimental</string>
     <string name="rambler_ci_sec_app_rules">For each app</string>
     <string name="rambler_ci_overrides_only">(Settings only)</string>
     <string name="rambler_ci_mode_plus_default"> · + all apps</string>
@@ -772,7 +772,7 @@
     <string name="rambler_prod_toast_snippet_added">Shortcut added.</string>
     <string name="rambler_prod_sec_autolearn">Learn from your fixes (Beta)</string>
     <string name="rambler_prod_autolearn_title">Auto-learn from my fixes</string>
-    <string name="rambler_prod_badge_beta">BETA</string>
+    <string name="rambler_prod_badge_beta">Beta</string>
     <string name="rambler_prod_autolearn_summary">Watches for your corrections for 60 seconds. Fix a word twice and it is remembered. Never in password fields.</string>
     <string name="rambler_prod_autolearn_toast_title">Tell me when a fix is learned</string>
     <string name="rambler_prod_autolearn_toast_summary">Shows a short message each time.</string>
@@ -1262,4 +1262,22 @@
     <string name="rambler_pause_peek_summary">Show the last words you said (or word count when live preview is on) inside the paused bar.</string>
     <string name="rambler_pause_peek_sample_status">Paused · 00:24</string>
     <string name="rambler_pause_peek_sample_tail">…roll out the backup option before Friday</string>
+
+    <!-- UI accent color selector -->
+    <string name="rambler_ui_accent_title">Accent color</string>
+    <string name="rambler_ui_accent_summary">Accent color for Rambler settings</string>
+    <string name="rambler_ui_accent_dialog_title">Choose accent color</string>
+    <string name="rambler_ui_accent_system">System (Material You)</string>
+    <string name="rambler_ui_accent_blue">Blue</string>
+    <string name="rambler_ui_accent_teal">Teal</string>
+    <string name="rambler_ui_accent_emerald">Emerald</string>
+    <string name="rambler_ui_accent_violet">Violet</string>
+    <string name="rambler_ui_accent_rose">Rose</string>
+    <string name="rambler_ui_accent_amber">Amber</string>
+    <string name="rambler_ui_accent_monochrome">Monochrome</string>
+    <string name="rambler_ui_accent_custom_label">Custom hex color</string>
+    <string name="rambler_ui_accent_custom_hint">e.g. #4DB6AC</string>
+    <string name="rambler_ui_accent_err_hex">Enter a 6-digit hex color (e.g. #4DB6AC)</string>
+    <string name="rambler_ui_accent_err_save">Couldn\'t save the accent color. Please try again.</string>
+    <string name="rambler_ui_accent_toast_changed">Accent color: %1$s</string>
 </resources>

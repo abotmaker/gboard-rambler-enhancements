@@ -83,8 +83,8 @@ final class RamblerStatsCardView {
 
         TextView titleView = new TextView(context);
         titleView.setText(RamblerText.get(context, R.string.rambler_stats_card_title));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleView.setTypeface(RamblerUiKit.FONT_MEDIUM);
         titleView.setTextColor(pal.primary);
         headerRow.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -96,11 +96,9 @@ final class RamblerStatsCardView {
                         ? RamblerText.get(context, R.string.rambler_stats_badge_private_local)
                         : RamblerDictationStats.formatSpeedBadge(context, multiplier));
         badgeView.setText(badgeText);
-        badgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        badgeView.setTypeface(Typeface.DEFAULT_BOLD);
-        badgeView.setTextColor(trackingOn ? pal.accent : pal.secondary);
-        badgeView.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
-        badgeView.setBackground(pillBackground(context, pal));
+        badgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        badgeView.setTypeface(RamblerUiKit.FONT_MEDIUM);
+        badgeView.setTextColor(trackingOn && !stats.isEmpty() ? pal.accent : pal.secondary);
         headerRow.addView(badgeView);
         card.addView(headerRow);
 
@@ -116,8 +114,8 @@ final class RamblerStatsCardView {
 
         TextView heroLabel = new TextView(context);
         heroLabel.setText(RamblerText.get(context, R.string.rambler_stats_hero_label));
-        heroLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        heroLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        heroLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        heroLabel.setTypeface(RamblerUiKit.FONT_MEDIUM);
         heroLabel.setTextColor(pal.secondary);
         heroLeft.addView(heroLabel);
 
@@ -134,7 +132,7 @@ final class RamblerStatsCardView {
         TextView heroValue = new TextView(context);
         heroValue.setText(RamblerDictationStats.formatTimeSaved(savedMs, !stats.isEmpty()));
         heroValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        heroValue.setTypeface(Typeface.DEFAULT_BOLD);
+        heroValue.setTypeface(RamblerUiKit.FONT_MEDIUM);
         heroValue.setTextColor(stats.isEmpty() ? pal.secondary : pal.accent);
         LinearLayout.LayoutParams heroValParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -303,15 +301,15 @@ final class RamblerStatsCardView {
         row.setOnClickListener(v -> onClick.run());
 
         LinearLayout.LayoutParams iconParams =
-                new LinearLayout.LayoutParams(dp(context, 18), dp(context, 18));
-        iconParams.setMarginEnd(dp(context, 10));
+                new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
+        iconParams.setMarginEnd(dp(context, 12));
         row.addView(new RamblerUiKit.VectorIconView(
-                context, RamblerUiKit.IconType.HISTORY, pal.accent), iconParams);
+                context, RamblerUiKit.IconType.HISTORY, pal.secondary), iconParams);
 
         TextView title = new TextView(context);
         title.setText(RamblerText.get(context, R.string.rambler_section_history_list));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        title.setTypeface(RamblerUiKit.FONT_REGULAR);
         title.setTextColor(pal.primary);
         row.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -325,18 +323,21 @@ final class RamblerStatsCardView {
         } else {
             state.setText(RamblerText.quantity(context, R.plurals.rambler_count_saved, saved));
         }
-        state.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        state.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        state.setTypeface(RamblerUiKit.FONT_REGULAR);
         state.setTextColor(pal.secondary);
         LinearLayout.LayoutParams stateParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         stateParams.setMarginStart(dp(context, 8));
         row.addView(state, stateParams);
 
+        RamblerUiKit.VectorIconView chevron = new RamblerUiKit.VectorIconView(
+                context, RamblerUiKit.IconType.CHEVRON, pal.secondary);
+        chevron.setAlpha(0.55f);
         LinearLayout.LayoutParams chevronParams =
                 new LinearLayout.LayoutParams(dp(context, 16), dp(context, 16));
         chevronParams.setMarginStart(dp(context, 4));
-        row.addView(new RamblerUiKit.VectorIconView(
-                context, RamblerUiKit.IconType.CHEVRON, pal.secondary), chevronParams);
+        row.addView(chevron, chevronParams);
 
         LinearLayout.LayoutParams rowParams = matchWrap();
         rowParams.topMargin = dp(context, 10);
@@ -388,8 +389,8 @@ final class RamblerStatsCardView {
 
         TextView title = new TextView(context);
         title.setText(RamblerText.get(context, R.string.rambler_stats_7day_title));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        title.setTypeface(RamblerUiKit.FONT_MEDIUM);
         title.setTextColor(pal.primary);
         top.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -399,11 +400,9 @@ final class RamblerStatsCardView {
             streakBadge.setTag("stats_7day_streak");
             streakBadge.setText(RamblerText.format(
                     context, R.string.rambler_stats_streak_days, Integer.valueOf(streak)));
-            streakBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            streakBadge.setTypeface(Typeface.DEFAULT_BOLD);
+            streakBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            streakBadge.setTypeface(RamblerUiKit.FONT_MEDIUM);
             streakBadge.setTextColor(pal.accent);
-            streakBadge.setPadding(dp(context, 8), dp(context, 2), dp(context, 8), dp(context, 2));
-            streakBadge.setBackground(pillBackground(context, pal));
             top.addView(streakBadge);
         }
         box.addView(top);
@@ -522,7 +521,7 @@ final class RamblerStatsCardView {
         TextView valView = new TextView(context);
         valView.setText(value);
         valView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        valView.setTypeface(Typeface.DEFAULT_BOLD);
+        valView.setTypeface(RamblerUiKit.FONT_MEDIUM);
         valView.setTextColor(pal.primary);
         tile.addView(valView);
 
@@ -545,8 +544,8 @@ final class RamblerStatsCardView {
         TextView btn = new TextView(context);
         btn.setText(label);
         btn.setGravity(Gravity.CENTER);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btn.setTypeface(RamblerUiKit.FONT_MEDIUM);
         btn.setTextColor(enabled ? pal.accent : pal.secondary);
         btn.setPadding(dp(context, 10), dp(context, 9), dp(context, 10), dp(context, 9));
         btn.setBackground(chipBackground(context, pal));
@@ -568,20 +567,11 @@ final class RamblerStatsCardView {
         return d;
     }
 
-    private static Drawable pillBackground(
-            Context context, RamblerWaveformDialogs.Palette pal) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(pal.selected);
-        d.setCornerRadius(dp(context, 999));
-        return d;
-    }
-
     private static Drawable chipBackground(
             Context context, RamblerWaveformDialogs.Palette pal) {
         GradientDrawable content = new GradientDrawable();
         content.setColor(pal.surfaceAlt);
         content.setCornerRadius(dp(context, 12));
-        content.setStroke(dp(context, 1), pal.stroke);
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);
         mask.setCornerRadius(dp(context, 12));

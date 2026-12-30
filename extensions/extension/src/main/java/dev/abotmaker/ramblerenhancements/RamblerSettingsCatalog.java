@@ -13,6 +13,7 @@ import java.util.List;
 final class RamblerSettingsCatalog {
     static final String KEY_TRY_SANDBOX = "try_sandbox";
     static final String KEY_UI_LANGUAGE = "ui_language";
+    static final String KEY_UI_ACCENT_COLOR = "ui_accent_color";
     static final String KEY_REPORT_PROBLEM = "report_problem";
 
     static final class WaveformPreset {
@@ -204,6 +205,14 @@ final class RamblerSettingsCatalog {
                 RamblerText.get(context, R.string.rambler_ui_language_summary),
                 RamblerText.get(context, R.string.rambler_ui_language_search_keywords),
                 RamblerUiKit.IconType.LANGUAGE));
+
+        items.add(new SettingSearchItem(
+                KEY_UI_ACCENT_COLOR, null, null, hubLabel,
+                RamblerText.get(context, R.string.rambler_ui_accent_title),
+                RamblerText.get(context, R.string.rambler_ui_accent_summary),
+                "accent color theme colour palette material you monet hex monochrome blue teal violet rose amber "
+                        + "цвет акцента тема палитра колір акценту 強調色 主題顏色",
+                RamblerUiKit.IconType.PALETTE));
 
         items.add(new SettingSearchItem(
                 KEY_REPORT_PROBLEM, null, null, hubLabel,

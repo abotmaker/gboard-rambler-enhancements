@@ -645,7 +645,7 @@
         <item quantity="many">Застосовано власну інструкцію до %1$d додатків.</item>
         <item quantity="other">Застосовано власну інструкцію до %1$d додатків.</item>
     </plurals>
-    <string name="rambler_ci_badge_experimental">ЕКСПЕРИМЕНТАЛЬНО</string>
+    <string name="rambler_ci_badge_experimental">Експериментально</string>
     <string name="rambler_ci_sec_app_rules">Для окремих додатків</string>
     <string name="rambler_ci_overrides_only">(Лише налаштування)</string>
     <string name="rambler_ci_mode_plus_default"> · + для всіх</string>
@@ -806,7 +806,7 @@
     <string name="rambler_prod_toast_snippet_added">Скорочення додано.</string>
     <string name="rambler_prod_sec_autolearn">Навчання на виправленнях (бета)</string>
     <string name="rambler_prod_autolearn_title">Вчитися на моїх виправленнях</string>
-    <string name="rambler_prod_badge_beta">БЕТА</string>
+    <string name="rambler_prod_badge_beta">Бета</string>
     <string name="rambler_prod_autolearn_summary">60 секунд стежить за виправленнями. Виправте слово двічі, і воно запам\'ятається. Не в полях паролів.</string>
     <string name="rambler_prod_autolearn_toast_title">Повідомляти про нові виправлення</string>
     <string name="rambler_prod_autolearn_toast_summary">Щоразу показує коротке повідомлення.</string>
@@ -1310,4 +1310,22 @@
     <string name="rambler_pause_peek_summary">Показувати останні сказані слова (або кількість слів, якщо увімкнено попередній перегляд) на панелі паузи.</string>
     <string name="rambler_pause_peek_sample_status">Пауза · 00:24</string>
     <string name="rambler_pause_peek_sample_tail">…додамо резервний варіант до п\'ятниці</string>
+
+    <!-- UI accent color selector -->
+    <string name="rambler_ui_accent_title">Колір акценту</string>
+    <string name="rambler_ui_accent_summary">Колір акценту налаштувань Rambler</string>
+    <string name="rambler_ui_accent_dialog_title">Виберіть колір акценту</string>
+    <string name="rambler_ui_accent_system">Системний (Material You)</string>
+    <string name="rambler_ui_accent_blue">Синій</string>
+    <string name="rambler_ui_accent_teal">Бірюзовий</string>
+    <string name="rambler_ui_accent_emerald">Смарагдовий</string>
+    <string name="rambler_ui_accent_violet">Фіолетовий</string>
+    <string name="rambler_ui_accent_rose">Рожевий</string>
+    <string name="rambler_ui_accent_amber">Бурштиновий</string>
+    <string name="rambler_ui_accent_monochrome">Монохромний</string>
+    <string name="rambler_ui_accent_custom_label">Власний HEX-колір</string>
+    <string name="rambler_ui_accent_custom_hint">напр. #4DB6AC</string>
+    <string name="rambler_ui_accent_err_hex">Введіть 6-значний HEX-колір (напр. #4DB6AC)</string>
+    <string name="rambler_ui_accent_err_save">Не вдалося зберегти колір акценту. Спробуйте ще раз.</string>
+    <string name="rambler_ui_accent_toast_changed">Колір акценту: %1$s</string>
 </resources>

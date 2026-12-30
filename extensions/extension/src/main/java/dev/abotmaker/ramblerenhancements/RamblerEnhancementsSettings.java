@@ -143,6 +143,15 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_auto_sync_contacts";
     public static final String PREF_KEY_UI_LANGUAGE = "pref_rambler_ui_language";
     public static final String UI_LANGUAGE_SYSTEM = "system";
+    public static final String PREF_KEY_UI_ACCENT_COLOR = "pref_rambler_ui_accent_color";
+    public static final String UI_ACCENT_SYSTEM = "system";
+    public static final String UI_ACCENT_BLUE = "blue";
+    public static final String UI_ACCENT_TEAL = "teal";
+    public static final String UI_ACCENT_EMERALD = "emerald";
+    public static final String UI_ACCENT_VIOLET = "violet";
+    public static final String UI_ACCENT_ROSE = "rose";
+    public static final String UI_ACCENT_AMBER = "amber";
+    public static final String UI_ACCENT_MONOCHROME = "monochrome";
     public static final String PREF_KEY_SEEDED_CONTACTS =
             "pref_rambler_contacts_seeded_names";
     public static final String PREF_KEY_LAST_NATIVE_BIASING_OVERRIDE =
@@ -1070,6 +1079,60 @@ public final class RamblerEnhancementsSettings {
                 ? UI_LANGUAGE_SYSTEM
                 : languageTag.trim();
         return prefs.edit().putString(PREF_KEY_UI_LANGUAGE, normalized).commit();
+    }
+
+    public static String normalizeUiAccentColor(String value) {
+        if (value == null) {
+            return UI_ACCENT_SYSTEM;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return UI_ACCENT_SYSTEM;
+        }
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        if (UI_ACCENT_SYSTEM.equals(lower)
+                || UI_ACCENT_BLUE.equals(lower)
+                || UI_ACCENT_TEAL.equals(lower)
+                || UI_ACCENT_EMERALD.equals(lower)
+                || UI_ACCENT_VIOLET.equals(lower)
+                || UI_ACCENT_ROSE.equals(lower)
+                || UI_ACCENT_AMBER.equals(lower)
+                || UI_ACCENT_MONOCHROME.equals(lower)) {
+            return lower;
+        }
+        String hex = trimmed.startsWith("#") ? trimmed.substring(1) : trimmed;
+        if (hex.length() == 6) {
+            for (int i = 0; i < 6; i++) {
+                char c = hex.charAt(i);
+                boolean ok = (c >= '0' && c <= '9')
+                        || (c >= 'a' && c <= 'f')
+                        || (c >= 'A' && c <= 'F');
+                if (!ok) {
+                    return UI_ACCENT_SYSTEM;
+                }
+            }
+            return "#" + hex.toUpperCase(java.util.Locale.ROOT);
+        }
+        return UI_ACCENT_SYSTEM;
+    }
+
+    public static String readUiAccentColor(Context context) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return UI_ACCENT_SYSTEM;
+        }
+        return normalizeUiAccentColor(
+                prefs.getString(PREF_KEY_UI_ACCENT_COLOR, UI_ACCENT_SYSTEM));
+    }
+
+    public static boolean writeUiAccentColor(Context context, String value) {
+        SharedPreferences prefs = preferencesOrNull(context);
+        if (prefs == null) {
+            return false;
+        }
+        return prefs.edit()
+                .putString(PREF_KEY_UI_ACCENT_COLOR, normalizeUiAccentColor(value))
+                .commit();
     }
 
     public static boolean writeVoiceSendEnabled(Context context, boolean enabled) {

@@ -111,4 +111,20 @@
     <string name="rambler_hub_search_ai_header">由 %1$s 找到</string>
     <string name="rambler_hub_search_ai_empty">%1$s 找不到相符的設定。</string>
     <string name="rambler_hub_search_ai_privacy">只會傳送設定名稱，絕不包含你的文字或資料</string>
+    <string name="rambler_ui_accent_title">強調色</string>
+    <string name="rambler_ui_accent_summary">Rambler 設定頁面的強調色</string>
+    <string name="rambler_ui_accent_dialog_title">選擇強調色</string>
+    <string name="rambler_ui_accent_system">系統預設 (Material You)</string>
+    <string name="rambler_ui_accent_blue">藍色</string>
+    <string name="rambler_ui_accent_teal">青綠色</string>
+    <string name="rambler_ui_accent_emerald">翠綠色</string>
+    <string name="rambler_ui_accent_violet">紫羅蘭</string>
+    <string name="rambler_ui_accent_rose">玫瑰紅</string>
+    <string name="rambler_ui_accent_amber">琥珀黃</string>
+    <string name="rambler_ui_accent_monochrome">單色</string>
+    <string name="rambler_ui_accent_custom_label">自訂十六進位色碼</string>
+    <string name="rambler_ui_accent_custom_hint">例如 #4DB6AC</string>
+    <string name="rambler_ui_accent_err_hex">請輸入 6 位數十六進位色碼（例如 #4DB6AC）</string>
+    <string name="rambler_ui_accent_err_save">無法儲存強調色，請再試一次。</string>
+    <string name="rambler_ui_accent_toast_changed">強調色：%1$s</string>
 </resources>
