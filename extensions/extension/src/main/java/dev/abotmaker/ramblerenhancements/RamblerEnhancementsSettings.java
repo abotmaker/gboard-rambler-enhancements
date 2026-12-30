@@ -193,7 +193,7 @@ public final class RamblerEnhancementsSettings {
     public static final int MAX_CUSTOM_SESSION_SECONDS = 3600;
     public static final boolean DEFAULT_STRIP_TRAILING_PERIOD = false;
     public static final boolean DEFAULT_VOICE_SEND_ENABLED = false;
-    public static final String DEFAULT_VOICE_SEND_TRIGGERS = "hit send, send it";
+    public static final String DEFAULT_VOICE_SEND_TRIGGERS = "hit send, send it, send message";
     public static final boolean DEFAULT_VOICE_SEARCH_ENABLED = false;
     public static final String DEFAULT_VOICE_SEARCH_TRIGGERS = "hit search, search it";
     public static final boolean DEFAULT_SEARCH_STRIP_TRAILING_PERIOD = true;

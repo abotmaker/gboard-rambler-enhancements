@@ -31,6 +31,7 @@
     <string name="rambler_pd_chips_toast_sensitive">密碼欄位已停用快捷動作。</string>
     <string name="rambler_pd_chips_toast_empty">請先輸入或選取文字。</string>
     <string name="rambler_pd_chips_toast_too_long">文字過長（請選取最多 2,500 個字元）。</string>
+    <string name="rambler_prod_toast_send_unavailable">未傳送：此輸入框沒有傳送鍵。部分應用程式有「按 Enter 傳送」設定。</string>
     <string name="rambler_pd_chips_custom_cd">自訂提示</string>
     <string name="rambler_pd_chips_custom_label">自訂提示</string>
     <string name="rambler_pd_chips_custom_hint">描述你要的修改…</string>

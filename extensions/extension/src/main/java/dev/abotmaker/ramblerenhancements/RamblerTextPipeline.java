@@ -134,15 +134,24 @@ public final class RamblerTextPipeline {
         public final String text;
         public final int imeActionToTrigger; // 0 = none, IME_ACTION_SEND (4), IME_ACTION_SEARCH (3)
         public final String textBeforeLearnedFixes;
+        /** True when a send phrase was spoken in a text box that has no Send key. */
+        public final boolean sendUnavailable;
 
         public ProcessedCommit(String text, int imeActionToTrigger) {
             this(text, imeActionToTrigger, text);
         }
 
         public ProcessedCommit(String text, int imeActionToTrigger, String textBeforeLearnedFixes) {
+            this(text, imeActionToTrigger, textBeforeLearnedFixes, false);
+        }
+
+        ProcessedCommit(
+                String text, int imeActionToTrigger, String textBeforeLearnedFixes,
+                boolean sendUnavailable) {
             this.text = text == null ? "" : text;
             this.imeActionToTrigger = imeActionToTrigger;
             this.textBeforeLearnedFixes = textBeforeLearnedFixes == null ? this.text : textBeforeLearnedFixes;
+            this.sendUnavailable = sendUnavailable;
         }
     }
 
@@ -158,6 +167,7 @@ public final class RamblerTextPipeline {
     private static volatile Method cachedPcnEditorInfoMethod;
     private static volatile Method cachedPcnPerformActionMethod;
     private static volatile ActionDispatcher actionDispatcherOverrideForTesting;
+    private static volatile RamblerLearnedFixesTracker.ToastNotifier messageOverrideForTesting;
 
     private RamblerTextPipeline() {
     }
@@ -170,6 +180,11 @@ public final class RamblerTextPipeline {
         cachedPcnEditorInfoMethod = null;
         cachedPcnPerformActionMethod = null;
         actionDispatcherOverrideForTesting = null;
+        messageOverrideForTesting = null;
+    }
+
+    static void setMessageForTesting(RamblerLearnedFixesTracker.ToastNotifier notifier) {
+        messageOverrideForTesting = notifier;
     }
 
     static void setActionDispatcherForTesting(ActionDispatcher dispatcher) {
@@ -273,6 +288,9 @@ public final class RamblerTextPipeline {
             if (!deferredByByok && result.imeActionToTrigger != 0 && pcn != null) {
                 dispatchImeAction(pcn, result.imeActionToTrigger);
             }
+            if (result.sendUnavailable) {
+                showSendUnavailable(ctx);
+            }
             return result.text;
         } catch (Throwable throwable) {
             logWarningSafely("processCommitText failed; preserving stock text", throwable);
@@ -287,6 +305,7 @@ public final class RamblerTextPipeline {
         }
         String text = rawText;
         int matchedAction = 0;
+        boolean sendUnavailable = false;
 
         // 1. Hands-free Voice Send / Search suffix detection (strictly gated on EditorInfo action).
         int supportedAction = supportedDirectAction(editorInfo);
@@ -307,6 +326,23 @@ public final class RamblerTextPipeline {
             if (stripped != null) {
                 text = stripped;
                 matchedAction = EditorInfo.IME_ACTION_SEARCH;
+            }
+        } else if (supportedAction == 0
+                && editorInfo != null
+                && !isSearchBarField(editorInfo)
+                && !RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)
+                && RamblerEnhancementsSettings.readVoiceSendEnabled(context)) {
+            List<String> triggers = parseTriggerPhrases(
+                    RamblerEnhancementsSettings.readVoiceSendTriggers(context));
+            String stripped = stripMatchingSuffix(text, triggers);
+            if (stripped != null) {
+                // The phrase leaves the text only when it is a sentence of its own after other
+                // text. "Please check it and send it" is a normal sentence and stays as it is.
+                boolean ownSentence = endsSentence(stripped);
+                sendUnavailable = ownSentence || stripped.isEmpty() || isAfterComma(text, stripped);
+                if (ownSentence) {
+                    text = stripped;
+                }
             }
         }
 
@@ -361,7 +397,37 @@ public final class RamblerTextPipeline {
             }
         }
 
-        return new ProcessedCommit(text, matchedAction, textBeforeLearnedFixes);
+        return new ProcessedCommit(
+                text, matchedAction, textBeforeLearnedFixes, sendUnavailable);
+    }
+
+    private static boolean endsSentence(String text) {
+        return !text.isEmpty()
+                && ".!?\u2026\u3002\uFF01\uFF1F".indexOf(text.charAt(text.length() - 1)) >= 0;
+    }
+
+    /** True when a comma or similar pause, not only a space, separates the phrase from the text. */
+    private static boolean isAfterComma(String text, String prefix) {
+        for (int i = prefix.length(); i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (",;:-\u2014\uFF0C\n".indexOf(c) >= 0) {
+                return true;
+            }
+            if (!Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static void showSendUnavailable(Context context) {
+        String message = RamblerText.get(context, R.string.rambler_prod_toast_send_unavailable);
+        RamblerLearnedFixesTracker.ToastNotifier override = messageOverrideForTesting;
+        if (override != null) {
+            override.showToast(context, message);
+        } else {
+            RamblerKeyboardMessage.show(context, message);
+        }
     }
 
     public static boolean shouldStripTrailingPeriod(Context context, String packageName) {

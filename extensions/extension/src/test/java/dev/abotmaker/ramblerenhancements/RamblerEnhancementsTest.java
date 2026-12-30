@@ -46,6 +46,7 @@ import java.util.Locale;
 public final class RamblerEnhancementsTest {
     @After
     public void tearDown() {
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = false;
         RamblerWaveformRuntime.clearForTesting();
         RamblerFlagRuntime.clearForTesting();
         RamblerPreferenceLauncher.clearForTesting();
@@ -1063,6 +1064,70 @@ public final class RamblerEnhancementsTest {
         assertEquals(5, RamblerTextPipeline.readHistory(context).size());
         assertTrue(RamblerTextPipeline.clearHistory(context));
         assertTrue(RamblerTextPipeline.readHistory(context).isEmpty());
+    }
+
+    @Test
+    public void sendPhraseWithoutSendKeyExplainsItself() {
+        Context context = RuntimeEnvironment.getApplication();
+        RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
+        RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
+        RamblerFlagRuntime.seedApplicationContext(context);
+        final int[] shown = {0};
+        RamblerTextPipeline.setMessageForTesting((c, message) -> {
+            assertFalse(message.trim().isEmpty());
+            shown[0]++;
+        });
+        try {
+            android.view.inputmethod.EditorInfo chat = new android.view.inputmethod.EditorInfo();
+            chat.packageName = "com.example.chat";
+            chat.inputType = android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+            FakePcn pcn = new FakePcn(chat);
+
+            // Off: nothing changes.
+            assertEquals("On my way. Send it.",
+                    RamblerTextPipeline.processCommitText(pcn, "On my way. Send it."));
+            assertEquals(0, shown[0]);
+
+            RamblerEnhancementsSettings.writeVoiceSendEnabled(context, true);
+            // Its own sentence: the phrase is removed. "send message" works by default.
+            assertEquals("On my way.",
+                    RamblerTextPipeline.processCommitText(pcn, "On my way. Send it."));
+            assertEquals("Are you free?",
+                    RamblerTextPipeline.processCommitText(pcn, "Are you free? Send message."));
+            assertEquals(2, shown[0]);
+            // Could be meant as text: explained, but no word is lost.
+            assertEquals("On my way, send it.",
+                    RamblerTextPipeline.processCommitText(pcn, "On my way, send it."));
+            assertEquals("Send it.", RamblerTextPipeline.processCommitText(pcn, "Send it."));
+            assertEquals(4, shown[0]);
+            // A normal sentence: left alone, no message.
+            assertEquals("Please check it and send it.",
+                    RamblerTextPipeline.processCommitText(pcn, "Please check it and send it."));
+            assertEquals(4, shown[0]);
+            // The user's own phrases count, not a fixed list.
+            RamblerEnhancementsSettings.writeVoiceSendTriggers(context, "off you go");
+            assertEquals("Done.", RamblerTextPipeline.processCommitText(pcn, "Done. Off you go."));
+            assertEquals("Done. Send it.",
+                    RamblerTextPipeline.processCommitText(pcn, "Done. Send it."));
+            assertEquals(5, shown[0]);
+            assertEquals(0, pcn.lastPerformedAction);
+
+            // Search bars, password boxes and boxes with a Send key never show it.
+            chat.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH;
+            RamblerTextPipeline.processCommitText(pcn, "Done. Off you go.");
+            chat.imeOptions = 0;
+            chat.inputType = android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;
+            RamblerTextPipeline.processCommitText(pcn, "Done. Off you go.");
+            chat.inputType = android.text.InputType.TYPE_CLASS_TEXT;
+            chat.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND;
+            assertEquals("Done.", RamblerTextPipeline.processCommitText(pcn, "Done. Off you go."));
+            assertEquals(5, shown[0]);
+        } finally {
+            RamblerTextPipeline.clearForTesting();
+            RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
+        }
     }
 
     @Test

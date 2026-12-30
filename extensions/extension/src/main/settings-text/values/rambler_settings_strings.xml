@@ -742,6 +742,7 @@
     <string name="rambler_prod_send_triggers_dialog">Send phrases</string>
     <string name="rambler_prod_send_triggers_hint">Separate with commas (e.g. hit send, send it)</string>
     <string name="rambler_prod_toast_send_triggers_saved">Send phrases saved.</string>
+    <string name="rambler_prod_toast_send_unavailable">Not sent: this text box has no Send key. Some apps have an “Enter sends” setting.</string>
     <string name="rambler_prod_voice_search_title">Search by voice</string>
     <string name="rambler_prod_voice_search_summary">Say your search phrase at the end to search. If nothing happens, try Search automatically below.</string>
     <string name="rambler_prod_search_triggers_title">Search phrases</string>

@@ -774,6 +774,7 @@
     <string name="rambler_prod_send_triggers_dialog">Фрази для надсилання</string>
     <string name="rambler_prod_send_triggers_hint">Через кому (напр., надіслати, відправ)</string>
     <string name="rambler_prod_toast_send_triggers_saved">Фрази для надсилання збережено.</string>
+    <string name="rambler_prod_toast_send_unavailable">Не надіслано: тут немає кнопки надсилання. У деяких застосунках є налаштування «Enter надсилає».</string>
     <string name="rambler_prod_voice_search_title">Пошук голосом</string>
     <string name="rambler_prod_voice_search_summary">Скажіть фразу пошуку наприкінці, щоб виконати пошук. Якщо нічого не відбувається, увімкніть автоматичний пошук нижче.</string>
     <string name="rambler_prod_search_triggers_title">Фрази для пошуку</string>

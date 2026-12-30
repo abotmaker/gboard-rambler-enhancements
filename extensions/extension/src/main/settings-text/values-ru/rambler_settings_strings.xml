@@ -774,6 +774,7 @@
     <string name="rambler_prod_send_triggers_dialog">Фразы для отправки</string>
     <string name="rambler_prod_send_triggers_hint">Через запятую (напр. отправить, отослать)</string>
     <string name="rambler_prod_toast_send_triggers_saved">Фразы для отправки сохранены.</string>
+    <string name="rambler_prod_toast_send_unavailable">Не отправлено: здесь нет кнопки отправки. В некоторых приложениях есть настройка «Ввод — отправить».</string>
     <string name="rambler_prod_voice_search_title">Поиск голосом</string>
     <string name="rambler_prod_voice_search_summary">Скажите фразу поиска в конце, чтобы выполнить поиск. Если ничего не происходит, включите автоматический поиск ниже.</string>
     <string name="rambler_prod_search_triggers_title">Фразы для поиска</string>
