@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.3.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0...v4.3.0-dev.1) (2026-12-30)
+
+**This is a test version with a calmer look for the settings.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Accent color:** Pick the color of the settings screens. Choose one of seven colors, enter your own, or let it follow your phone like before. A few small details on the keyboard, such as the translation label in the live preview, use it too
+* **How to enable:** Open **Rambler Enhancements** and tap **Accent color** in the **Help** section
+
+### ✨ Improvements
+
+* **Calmer settings:** Cards have no outlines, titles are less bold and icons are simpler. Buttons and labels that only repeated the title are gone
+* **Tidier AI service window:** Showing your key, backup services and advanced options take up less space, and the **Save** button in every window has a normal shape again
+
 ## [4.2.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.1.0...v4.2.0) (2026-12-29)
 
 **Describe the setting you want, see more while you dictate, and enjoy cleaner settings.** Your settings stay the same when you update. It's still a good idea to save a backup first under **Backup & restore**.
