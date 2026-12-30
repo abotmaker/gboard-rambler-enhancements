@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.3.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.1...v4.3.0-dev.2) (2026-12-30)
+
+**This test version shows what an AI edit changed in your text.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **See what changed:** After a quick action like **Polish**, tap the small arrow on its button. Removed words are crossed out and new ones are underlined. After a translation or a big rewrite, you see your original text instead
+* **How to enable:** The arrow appears by itself when you use **Quick actions**. They need your own AI service and are off at first. Turn them on with **Show quick actions**
+
+### ✨ Improvements
+
+* **Your last action stays in view:** With many quick actions, the row no longer jumps back to the start after an edit
+
 ## [4.3.0-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0...v4.3.0-dev.1) (2026-12-30)
 
 **This is a test version with a calmer look for the settings.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
