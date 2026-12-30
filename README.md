@@ -212,4 +212,5 @@ English, Russian, Ukrainian (both by `@MANCrimSon`) and part of Traditional Chin
 This is an unofficial project, not affiliated with Google.
 
 - Waveforms & Auto-Learn From Fixes ported from [Hex by Anomaly](https://github.com/anomalyco/hex); Dictation Sounds concept & style themes inspired by Hex (MIT, see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md))
+- Offline dictation by [Telegram's TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0) with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT)
 - Rambler patches adapted from [`nl-morphe-patches`](https://gitlab.com/johninnld/nl-morphe-patches) · Built for [Morphe](https://morphe.software) & [GboardWu](https://github.com/jasonwu1994/Gboard-patches) · **[GPL v3.0](LICENSE)**
