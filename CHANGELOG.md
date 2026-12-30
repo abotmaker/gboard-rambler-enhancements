@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.3.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.2...v4.3.0-dev.3) (2026-12-30)
+
+**This test version adds dictation that works without internet.** Some settings also have new names and places, but your choices stay the same. It was tried on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Offline dictation:** Dictate without internet, using Telegram's small TinyASR models. Your phone turns your voice into text, so your voice isn't sent anywhere. It supports more than 70 languages, and each download is about 30 to 40 MB
+* **Google, your phone, or automatic:** Choose who does the work. **Automatic** uses Google Rambler when you're online and your phone when you're not. The mic on your keyboard shows which one is on
+* **Works with your other features:** Pause, live preview, shortcuts, replacements, history and saved words work offline too. Translation, prompts and quick actions use your own AI service, so they still need internet. Writing styles and Rambler's cleanup need Google Rambler
+* **How to enable:** Keep the new **Rambler Offline Dictation** patch on when you patch. Then open **Rambler Enhancements**, tap **Online or offline**, choose **Automatic** or **On this phone**, and download your language. Google Rambler stays on until you change it
+
+### ✨ Improvements
+
+* **Clearer settings:** Many settings have simpler names and are easier to find. For example, **Voice dictionary & contacts** is now **Names, words and fixes**
+* **Settings that fit your patches:** You only see settings for the patches you chose
+* **Better problem reports:** Reports now also show your keyboard language, free space, microphone permission, and whether you're online or using a VPN. They still never include what you typed or dictated, and nothing is sent until you choose
+* **Calmer delete buttons:** They are no longer red
+
+### 🐛 Bug Fixes
+
+* **Send by voice:** If a text box has no Send key, you now see a message that explains it. Before, nothing happened. Some apps have an "Enter sends" setting that adds the key. "Send message" now works as a send phrase too, unless you chose your own phrases ([#36](https://github.com/abotmaker/gboard-rambler-enhancements/issues/36))
+
 ## [4.3.0-dev.2](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.1...v4.3.0-dev.2) (2026-12-30)
 
 **This test version shows what an AI edit changed in your text.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
