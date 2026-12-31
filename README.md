@@ -19,14 +19,14 @@ Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.goo
 
 - **Unlock it:** Rambler and AI Rewrite work on other Android phones too.
 - **Give you control:** choose how you start, how your text is written in each app, and which names it knows.
-- **Add more:** Quick actions, translation, pause, send by voice, shortcuts, custom waveforms and stats.
+- **Add more:** dictation without internet, Quick actions, translation, pause, send by voice, shortcuts, custom waveforms and stats.
 
 ## Get it
 
 **You need**
 
 - Android 12L or newer (Android 13 or newer for the custom waveforms)
-- An internet connection
+- An internet connection. You can also [dictate without one](#dictate-without-internet) once you have downloaded your language
 - **No AI key** for voice typing or AI Rewrite
 
 **Steps**
@@ -61,6 +61,7 @@ Google [offers Rambler only on Pixel 10 and Pixel 11 phones](https://support.goo
 | **Hold and slide** | Hold the space bar to talk. Slide up to go hands-free, or left to cancel | |
 | **Pause** | Stop for a moment and carry on without losing what you said. The bar can show your last words | Last words off at first |
 | **Live preview** | Shows your words above the keyboard while you talk, with small badges if translation or a writing style is on. [See it](#see-your-words-as-you-talk) | Experimental, off at first |
+| **Offline dictation** | Dictate without internet. Your phone turns your voice into text, so it isn't sent anywhere. [See it](#dictate-without-internet) | More than 70 languages, off at first |
 | **Send by voice** | Say "send it" and your message is sent | Needs a Send key on the keyboard, off at first |
 
 ### ✏️ Edit and translate
@@ -113,14 +114,29 @@ Turn it on under **Rambler Enhancements → Dictating → Live transcription pre
   </p>
 </details>
 
+### Dictate without internet
+
+<p align="center">
+  <img src="assets/rambler-settings-offline.webp" alt="Three screens of offline dictation. The Online or offline page with Google Rambler, Automatic and On this phone, and English and Hindi downloaded. The EN button on the keyboard that switches the language while you talk. The Retry in Hindi button after a dictation in the wrong language" width="840" />
+</p>
+
+Open **Rambler Enhancements → Online or offline**, choose **Automatic** or **On this phone**, and download your language once. A download is about 30 to 40 MB.
+
+- **Automatic** uses Google Rambler when you're online and your phone when you're not. The mic on your keyboard shows which one is on.
+- **Speak more than one language?** Pick up to 4 and switch with a button while you talk.
+- **Said it in the wrong one?** Tap **Retry in Hindi**, or another of your languages. You don't have to say it again.
+
+Your phone writes down what you say as it is. Rambler's cleanup and your writing styles need Google Rambler.
+
 ## Do I need an AI key?
 
 | What you use | AI key? | Who does the work |
 |---|---|---|
 | Voice typing, AI Rewrite | **No** | Google |
+| Offline dictation | **No** | Your phone |
 | Translation, Quick actions, custom prompts | **Yes** | The AI service you pick |
 
-- **What goes where:** your voice always goes to Google. If you add an AI service, the text you translate or edit with it goes to that service. You can also ask it to find a setting. Then it only gets your search and the names and descriptions of settings.
+- **What goes where:** your voice goes to Google. With offline dictation it stays on your phone. If you add an AI service, the text you translate or edit with it goes to that service. You can also ask it to find a setting. Then it only gets your search and the names and descriptions of settings.
 - **Free keys** from **Groq**, **Gemini** and **OpenRouter** work. So do **OpenAI** and your own server, such as Ollama. The app links you to the page where you get a key.
 - **Your key** is stored encrypted on your phone and is never part of a backup.
 
@@ -129,7 +145,7 @@ Turn it on under **Rambler Enhancements → Dictating → Live transcription pre
 - **From Gboard:** open **Gboard Settings** and tap **Rambler Enhancements** at the top.
 - **From the keyboard:** tap the **Rambler** icon on the toolbar.
 - **Can't find something?** Describe it in the search bar, such as "stop adding periods" or "hold space to talk". It works offline and also finds your saved words, prompts and past dictations.
-- **Want another color?** Tap **Accent color** in the **Help** section. Pick one of seven colors, enter your own, or let it follow your phone.
+- **Want another color?** Tap **Accent color** in the **App settings** section. Pick one of seven colors, enter your own, or let it follow your phone.
 - **Want to start over?** **Backup & restore → Restore default settings** resets the options and keeps your words, prompts and history.
 
 <p align="center">
@@ -137,12 +153,12 @@ Turn it on under **Rambler Enhancements → Dictating → Live transcription pre
 </p>
 
 <details>
-  <summary>More pictures: AI tools, waveforms, writing style and voice actions</summary>
+  <summary>More pictures: AI tools, voice animation, writing style and voice commands</summary>
   <p align="center">
     <img src="assets/rambler-settings-ai.webp" alt="AI Rewrite with saved prompts, the AI service window with two keys and backup services, and Translate &amp; AI actions" width="840" />
   </p>
   <p align="center">
-    <img src="assets/rambler-settings-voice.webp" alt="Waveform animation, Writing style by app, and Voice actions and replacements" width="840" />
+    <img src="assets/rambler-settings-voice.webp" alt="Voice animation, Writing style by app, and Voice commands and shortcuts" width="840" />
   </p>
 </details>
 
@@ -166,7 +182,7 @@ The settings are then at the top of GboardWu's **Patches** page. Please don't al
 1. Read the **[FAQ & Troubleshooting Guide](TROUBLESHOOTING.md)**. It covers AI Rewrite, AI keys, slow dictation, languages and work apps like Microsoft Teams.
 2. Still stuck? Open **Rambler Enhancements → Help → Something not working?** and attach the report to an [issue](https://github.com/abotmaker/gboard-rambler-enhancements/issues). It never includes your text.
 
-**Can I get Rambler in any language or country?** The patches don't add languages. Google runs the voice typing, so [its languages](https://support.google.com/gboard/answer/17468539?hl=en) and usage limits apply, and Google can change them.
+**Can I get Rambler in any language or country?** Google runs Rambler, so [its languages](https://support.google.com/gboard/answer/17468539?hl=en) and usage limits apply, and Google can change them. [Offline dictation](#dictate-without-internet) runs on your phone and has its own list of more than 70 languages.
 
 Ideas are welcome in the issues too, and a ⭐ helps others find this.
 
@@ -180,7 +196,7 @@ Ideas are welcome in the issues too, and a ⭐ helps others find this.
 | **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service, more than one key, backup services in your order, and a different service for each prompt |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
 | **Productivity Tools** | Space bar and toolbar button, hands-free, pause, live preview *(experimental)*, minimize button, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
-| **Offline Dictation** | Dictation that runs on your phone and works without internet, using Telegram's TinyASR. Always, or only when you're offline. You download your language once. Works by itself; pause, history, shortcuts and live preview come from Productivity Tools |
+| **Offline Dictation** | Dictation that runs on your phone and works without internet, using Telegram's TinyASR. Always, or only when you're offline. You download your language once, and can switch between up to 4 while you talk. Works by itself; pause, history, shortcuts and live preview come from Productivity Tools |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |
 | **Personal Dictionary** | Names and words Rambler should spell correctly, with `.txt` import and export |
 | **Contact Names** | Up to 1,000 contact names in the dictionary *(needs Personal Dictionary)* |
