@@ -1362,9 +1362,8 @@ final class RamblerPostDictationUndoChip {
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setFillViewport(true);
-        if (RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx)) {
-            attachTouchPauseAndSwipeDismiss(scroll, density);
-        }
+        scroll.pausesTimerAndSwipesAway =
+                RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx);
 
         LinearLayout itemsRow = new LinearLayout(uiCtx);
         itemsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1998,7 +1997,7 @@ final class RamblerPostDictationUndoChip {
             RamblerWidgetThemeHelper.ToolbarChipPalette pal,
             float density,
             long timeoutMs) {
-        clearCountdownHairline();
+        clearCountdownVisual();
         if (uiCtx == null || wrapper == null
                 || !RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx)) {
             return;
@@ -2031,7 +2030,7 @@ final class RamblerPostDictationUndoChip {
             RamblerWidgetThemeHelper.ToolbarChipPalette pal,
             float density,
             long timeoutMs) {
-        clearCountdownHairline();
+        clearCountdownVisual();
         if (uiCtx == null || targetView == null
                 || !RamblerEnhancementsSettings.readPostActionBarCountdown(uiCtx)) {
             return;
@@ -2136,6 +2135,11 @@ final class RamblerPostDictationUndoChip {
         activeCountdownPaused = false;
         activeCountdownRemainingMs = 0L;
         activeCountdownStartedAtMs = 0L;
+        clearCountdownVisual();
+    }
+
+    /** Removes the line only: the time that is left still counts. */
+    private static void clearCountdownVisual() {
         if (activeCountdownAnimator != null) {
             try {
                 activeCountdownAnimator.cancel();
@@ -2212,37 +2216,6 @@ final class RamblerPostDictationUndoChip {
                 canvas.drawRoundRect(rect, r, r, paint);
             }
         }
-    }
-
-    private static void attachTouchPauseAndSwipeDismiss(View scrollView, float density) {
-        final float swipeThresholdPx = 26f * density;
-        final float[] startPos = {0f, 0f};
-        final boolean[] tracking = {false};
-        scrollView.setOnTouchListener((v, event) -> {
-            if (event == null) {
-                return false;
-            }
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                startPos[0] = event.getRawX();
-                startPos[1] = event.getRawY();
-                tracking[0] = true;
-                pauseCountdownForInteraction();
-            } else if (action == MotionEvent.ACTION_MOVE && tracking[0]) {
-                float dx = Math.abs(event.getRawX() - startPos[0]);
-                float dy = event.getRawY() - startPos[1];
-                if (dy >= swipeThresholdPx && dy > dx * 1.4f) {
-                    tracking[0] = false;
-                    performTick(v);
-                    dismissOnMain(true, true);
-                    return true;
-                }
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                tracking[0] = false;
-                resumeCountdownAfterInteraction();
-            }
-            return false;
-        });
     }
 
     private static final class CountdownHairlineDrawable extends Drawable {
@@ -2436,10 +2409,56 @@ final class RamblerPostDictationUndoChip {
 
     private static final class BalanceScrollView extends HorizontalScrollView {
         private final int balanceRightPadPx;
+        private final float swipeAwayPx;
+        boolean pausesTimerAndSwipesAway;
+        private float downX;
+        private float downY;
+        private boolean swipedAway;
 
         BalanceScrollView(Context context, int balanceRightPadPx) {
             super(context);
             this.balanceRightPadPx = Math.max(0, balanceRightPadPx);
+            swipeAwayPx = 26f * safeDensity(context);
+        }
+
+        /** Here and not in a touch listener, which never hears about touches on a button. */
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            if (!pausesTimerAndSwipesAway) {
+                return super.dispatchTouchEvent(event);
+            }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                downX = event.getRawX();
+                downY = event.getRawY();
+                swipedAway = false;
+                pauseCountdownForInteraction();
+                super.dispatchTouchEvent(event);
+                return true;
+            }
+            if (swipedAway) {
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = Math.abs(event.getRawX() - downX);
+                float dy = event.getRawY() - downY;
+                if (dy >= swipeAwayPx && dy > dx * 1.4f) {
+                    swipedAway = true;
+                    // So the button under the finger isn't pressed as well.
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    performTick(this);
+                    dismissOnMain(true, true);
+                    return true;
+                }
+            }
+            boolean handled = super.dispatchTouchEvent(event);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                resumeCountdownAfterInteraction();
+            }
+            return handled;
         }
 
         @Override

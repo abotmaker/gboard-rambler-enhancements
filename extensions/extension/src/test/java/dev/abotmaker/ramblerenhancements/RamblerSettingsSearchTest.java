@@ -295,6 +295,7 @@ public class RamblerSettingsSearchTest {
 
         RamblerEnhancementsActivity hub = openPage(null);
         assertEquals("Kubernetes", byKey(hub, "kubernetes", "stored_words").shown);
+        assertEquals("Kubernetes", byKey(hub, "please kubernetes", "stored_words").shown);
         assertEquals("claud → claude", byKey(hub, "claud", "learned_fixes").shown);
         RamblerSettingsSearch.Match snippet = first(hub, "birmingham");
         assertTrue(snippet.entry.title, snippet.entry.title.contains("my reply"));

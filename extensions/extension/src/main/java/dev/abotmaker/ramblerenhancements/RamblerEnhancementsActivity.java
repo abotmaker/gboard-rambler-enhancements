@@ -6077,9 +6077,12 @@ public final class RamblerEnhancementsActivity extends Activity {
             int shown = 0;
             String unknownApp = RamblerText.get(this, R.string.rambler_prod_history_unknown_app);
 
-            long nowMs = System.currentTimeMillis();
+            long nowMs = RamblerDictationStats.currentWallTimeMs();
             int todayDay = calendarDayOrdinal(nowMs);
-            int yesterdayDay = todayDay - 1;
+            Calendar yesterday = Calendar.getInstance();
+            yesterday.setTimeInMillis(nowMs);
+            yesterday.add(Calendar.DAY_OF_YEAR, -1);
+            int yesterdayDay = calendarDayOrdinal(yesterday.getTimeInMillis());
             String lastGroupBucket = null;
 
             for (int idx = 0; idx < entries.size(); idx++) {

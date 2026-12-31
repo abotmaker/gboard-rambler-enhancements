@@ -373,6 +373,50 @@ public final class RamblerUiPolishTest {
     }
 
     @Test
+    public void newYearsEveIsYesterdayOnNewYearsDay() {
+        Context app = RuntimeEnvironment.getApplication();
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.set(2026, java.util.Calendar.DECEMBER, 30, 20, 0, 0);
+        RamblerTextPipeline.recordHistory(app, "com.example", "two days ago", day.getTimeInMillis());
+        day.add(java.util.Calendar.DAY_OF_YEAR, 1);
+        RamblerTextPipeline.recordHistory(app, "com.example", "new year's eve", day.getTimeInMillis());
+        day.set(2027, java.util.Calendar.JANUARY, 1, 10, 0, 0);
+        RamblerTextPipeline.recordHistory(app, "com.example", "new year", day.getTimeInMillis());
+        long now = day.getTimeInMillis();
+        RamblerDictationStats.setClockForTesting(new RamblerDictationStats.Clock() {
+            @Override
+            public long elapsedRealtime() {
+                return 0L;
+            }
+
+            @Override
+            public long currentTimeMillis() {
+                return now;
+            }
+        });
+
+        List<String> texts = new ArrayList<>();
+        collectTexts(openSection(RamblerEnhancementsActivity.SECTION_HISTORY_LIST).get()
+                .getContentContainerForTesting().findViewWithTag("history_list_box"), texts);
+        List<String> wanted = Arrays.asList(
+                RamblerText.get(app, R.string.rambler_hist_group_today), "new year",
+                RamblerText.get(app, R.string.rambler_hist_group_yesterday), "new year's eve",
+                RamblerText.get(app, R.string.rambler_hist_group_earlier), "two days ago");
+        texts.retainAll(wanted);
+        assertEquals(wanted, texts);
+    }
+
+    private static void collectTexts(View view, List<String> out) {
+        if (view instanceof TextView) {
+            out.add(((TextView) view).getText().toString());
+        } else if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                collectTexts(((ViewGroup) view).getChildAt(i), out);
+            }
+        }
+    }
+
+    @Test
     public void optInKeyboardUxSettingsDefaultOffAndRoundTripInBackupAndDefaults() {
         Context app = RuntimeEnvironment.getApplication();
         assertFalse(RamblerEnhancementsSettings.readLivePreviewActiveBadges(app));

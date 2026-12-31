@@ -212,7 +212,9 @@ final class RamblerSettingsSearch {
         String[] closestTokens = !contentList.isEmpty()
                 ? contentList.toArray(new String[0])
                 : tokens;
-        List<Match> closest = (closestTokens.length > 1 || RamblerSmartSearch.containsCjk(query))
+        // One real word can be left of several, as in "please kubernetes".
+        List<Match> closest = (tokens.length > 1 || closestTokens.length > 1
+                || RamblerSmartSearch.containsCjk(query))
                 ? findClosest(entries, closestTokens)
                 : Collections.<Match>emptyList();
 
