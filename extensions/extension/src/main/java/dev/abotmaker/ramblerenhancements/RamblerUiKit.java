@@ -44,6 +44,7 @@ import java.util.List;
  * segmented controls, inline choice chips, and starter template chips.
  */
 final class RamblerUiKit {
+    static final String NEW_LABEL_TAG = "new_label";
     static final Typeface FONT_REGULAR = Typeface.create("sans-serif", Typeface.NORMAL);
     static final Typeface FONT_MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
@@ -542,6 +543,39 @@ final class RamblerUiKit {
         }
         Object tag = card.getTag(R_TAG_CARD_POSITION);
         return tag instanceof CardPosition ? (CardPosition) tag : CardPosition.SINGLE;
+    }
+
+    /** The title with a small "New" after it, or the title itself. */
+    static View withNewLabel(TextView title, boolean isNew, RamblerWaveformDialogs.Palette pal) {
+        if (!isNew) {
+            return title;
+        }
+        Context context = title.getContext();
+        TextView label = new TextView(context);
+        label.setTag(NEW_LABEL_TAG);
+        label.setText(RamblerText.get(context, R.string.rambler_new_label));
+        label.setSingleLine(true);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        label.setTypeface(FONT_MEDIUM);
+        label.setTextColor(pal.surface);
+        label.setIncludeFontPadding(false);
+        label.setPadding(dp(context, 7), dp(context, 3), dp(context, 7), dp(context, 3));
+        label.setBackground(roundedBackground(context, 99, pal.accent, 0, 0));
+
+        // Only as wide as its text, so the label follows the title and a long title wraps.
+        LinearLayout line = new LinearLayout(context);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        labelLp.setMarginStart(dp(context, 8));
+        line.addView(label, labelLp);
+        FrameLayout holder = new FrameLayout(context);
+        holder.addView(line, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return holder;
     }
 
     static Drawable pillBackground(

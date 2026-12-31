@@ -19,15 +19,16 @@ import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.InputMethodSubtype;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Offline dictation with Telegram's TinyASR, with pause and resume and its own control bar
@@ -45,8 +46,18 @@ public final class RamblerTinyAsrRuntime {
     private static final String TAG = "RamblerTinyAsr";
     private static final int SAMPLE_RATE_HZ = 16000;
     private static final int READ_SAMPLES = 512; // 32 ms, as Gboard reads for Rambler
-    private static final int CHUNK_SAMPLES = 1600; // 100 ms
-    private static final int MAX_QUEUED_CHUNKS = 120; // 12 s
+    private static final int CHUNK_SAMPLES = RamblerTinyAsrAudio.CHUNK_SAMPLES;
+    private static final int CHUNKS_PER_SECOND = SAMPLE_RATE_HZ / CHUNK_SAMPLES;
+    /** Up to 5 minutes, about 10 MB. Longer dictations can't be written again in another language. */
+    private static final int MAX_KEPT_CHUNKS = 300 * CHUNKS_PER_SECOND;
+    /** Anyone who switches the language this soon only noticed the wrong one. */
+    private static final int REDO_CHUNKS = 3 * CHUNKS_PER_SECOND;
+    private static final int BEAM = 4;
+    /** Checked with recordings of 5 seconds. Any less and it is wrong more often. */
+    private static final int CHECKED_SPEECH_SAMPLES = 5 * SAMPLE_RATE_HZ;
+    private static final int CHECKED_CHUNKS = 15 * CHUNKS_PER_SECOND;
+    /** How much more it has to sound like another language before that is said. */
+    private static final float SOUNDS_LIKE_FACTOR = 3f;
     private static final long IDLE_UNLOAD_DELAY_MS = 90_000L;
     /** Used unless the user chose a "Maximum length". Hands-free would never stop otherwise. */
     static final int DEFAULT_MAX_SECONDS = 300;
@@ -70,9 +81,38 @@ public final class RamblerTinyAsrRuntime {
         void start(Part part);
     }
 
+    /** What only works with the models. Tests replace it too. */
+    interface Listener {
+        /** Writes the recording down in another language. Null if that failed. */
+        void readAgain(RamblerTinyAsrTake take, RamblerTinyAsrModels.ResolvedModel model,
+                Consumer<String> done);
+
+        /** Names the user's language that it sounds like more than the one used, or null. */
+        void checkLanguage(Context context, RamblerTinyAsrTake take, Consumer<String> done);
+    }
+
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Recorder REAL_RECORDER = RamblerTinyAsrRuntime::startRecording;
+    private static final Listener REAL_LISTENER = new Listener() {
+        @Override
+        public void readAgain(RamblerTinyAsrTake take, RamblerTinyAsrModels.ResolvedModel model,
+                Consumer<String> done) {
+            WORKER.execute(() -> {
+                String text = readAgainOnWorker(take, model);
+                MAIN.post(() -> done.accept(text));
+            });
+        }
+
+        @Override
+        public void checkLanguage(Context context, RamblerTinyAsrTake take, Consumer<String> done) {
+            WORKER.execute(() -> {
+                String language = soundsLikeOnWorker(context, take);
+                MAIN.post(() -> done.accept(language));
+            });
+        }
+    };
     private static Recorder recorder = REAL_RECORDER;
+    private static Listener listener = REAL_LISTENER;
 
     private static volatile State state = State.IDLE;
     private static volatile Part activePart;
@@ -81,6 +121,9 @@ public final class RamblerTinyAsrRuntime {
     /** The finished parts of a dictation that was paused. */
     private static final List<String> SEGMENTS = new ArrayList<String>();
     private static long spokenMs;
+    /** What was heard in those parts, and the languages it was written down in. */
+    private static final List<RamblerTinyAsrAudio> RECORDINGS = new ArrayList<RamblerTinyAsrAudio>();
+    private static final Set<String> LANGUAGES_USED = new LinkedHashSet<String>();
     private static boolean resumeAfterPause;
     private static boolean commitAfterPause;
     /** Dictation was started again while the last one was still being written out. */
@@ -127,7 +170,8 @@ public final class RamblerTinyAsrRuntime {
     /** One stretch of listening, up to a pause or the end. */
     static final class Part {
         final Context appContext;
-        final RamblerTinyAsrModels.ResolvedModel resolved;
+        /** What to listen for. The user can switch it at any time. */
+        volatile RamblerTinyAsrModels.ResolvedModel resolved;
         final String biasingWords;
         /** What was said before the last pause. */
         final String earlierWords;
@@ -137,10 +181,15 @@ public final class RamblerTinyAsrRuntime {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         /** Ended by a problem, not by the user. */
         volatile boolean failed;
-        final ArrayBlockingQueue<float[]> audioQueue =
-                new ArrayBlockingQueue<float[]>(MAX_QUEUED_CHUNKS);
+        final RamblerTinyAsrAudio audio = new RamblerTinyAsrAudio();
+        /** How much of the audio may stay in memory after it was written down. */
+        final int keptChunks;
         volatile AudioRecord audioRecord;
+        /** Words in the language that is listened for now, and those from before it was switched. */
         final StringBuilder committed = new StringBuilder();
+        String before = "";
+        /** The languages with any words. */
+        final Set<String> languages = new LinkedHashSet<String>();
         private long stopElapsedMs;
 
         Part(
@@ -148,12 +197,18 @@ public final class RamblerTinyAsrRuntime {
                 RamblerTinyAsrModels.ResolvedModel resolved,
                 String biasingWords,
                 String earlierWords,
-                long earlierMs) {
+                long earlierMs,
+                int keptChunks) {
             this.appContext = appContext;
             this.resolved = resolved;
             this.biasingWords = biasingWords;
             this.earlierWords = earlierWords;
             this.earlierMs = earlierMs;
+            this.keptChunks = keptChunks;
+        }
+
+        String words() {
+            return joinPreview(before, committed.toString());
         }
 
         void stopRecording() {
@@ -187,7 +242,12 @@ public final class RamblerTinyAsrRuntime {
     }
 
     static void resetForTesting(Recorder testRecorder) {
+        resetForTesting(testRecorder, null);
+    }
+
+    static void resetForTesting(Recorder testRecorder, Listener testListener) {
         recorder = testRecorder == null ? REAL_RECORDER : testRecorder;
+        listener = testListener == null ? REAL_LISTENER : testListener;
         MAIN.removeCallbacks(IDLE_UNLOAD_TASK);
         MAIN.removeCallbacks(LEAVE_AFTER_SWITCH);
         leavePending = false;
@@ -288,8 +348,8 @@ public final class RamblerTinyAsrRuntime {
                 : context;
         appContext = app;
 
-        String wanted = RamblerEnhancementsSettings.readLocalAsrLanguage(app);
         String keyboardLocale = resolveActiveLocaleTag(app);
+        String wanted = RamblerTinyAsrModels.languageToUse(app, keyboardLocale);
         RamblerTinyAsrModels.ResolvedModel resolved =
                 RamblerTinyAsrModels.resolveReadyModel(app, wanted, keyboardLocale);
         if (resolved == null) {
@@ -321,7 +381,14 @@ public final class RamblerTinyAsrRuntime {
         fieldLeft = false;
         startOrientation = orientation(app);
         String earlier = RamblerPauseResumeRuntime.joinSegments(SEGMENTS, null);
-        final Part part = new Part(app, resolved, collectBiasingWords(app), earlier, spokenMs);
+        int kept = 0;
+        for (RamblerTinyAsrAudio audio : RECORDINGS) {
+            kept += audio.size();
+        }
+        final Part part = new Part(
+                app, resolved, collectBiasingWords(app), earlier, spokenMs,
+                RamblerTinyAsrModels.spokenLanguages(app).isEmpty()
+                        ? 0 : Math.max(0, MAX_KEPT_CHUNKS - kept));
         activePart = part;
         state = State.LISTENING;
         RamblerLog.i(TAG, (resuming ? "resume" : "start")
@@ -345,6 +412,38 @@ public final class RamblerTinyAsrRuntime {
     private static boolean showsLivePreview(Context context) {
         return RamblerDynamicConfig.FEATURE_LIVE_PREVIEW
                 && RamblerEnhancementsSettings.readLivePreviewEnabled(context);
+    }
+
+    /**
+     * The language button: on to the user's next language. What was said before stays as it is,
+     * unless that was only a moment ago.
+     */
+    static void switchLanguage() {
+        if (appContext == null || state == State.IDLE || state == State.FINISHING) {
+            return;
+        }
+        List<String> spoken = RamblerTinyAsrModels.spokenLanguages(appContext);
+        if (spoken.isEmpty()) {
+            return;
+        }
+        String next = RamblerTinyAsrModels.nextLanguage(spoken, currentLanguage(appContext));
+        RamblerTinyAsrModels.ResolvedModel model =
+                RamblerTinyAsrModels.resolveReadyModel(appContext, next, next);
+        if (model == null) {
+            return;
+        }
+        RamblerTinyAsrModels.useLanguage(appContext, next, resolveActiveLocaleTag(appContext));
+        Part part = activePart;
+        if (part != null && state == State.LISTENING) {
+            part.resolved = model;
+        }
+        RamblerLog.i(TAG, "language switched to " + next + " state=" + state);
+        RamblerDictationHaptics.playDetentCue(appContext);
+        RamblerTinyAsrBar.onLanguageChanged();
+    }
+
+    static String currentLanguage(Context context) {
+        return RamblerEnhancementsSettings.readLocalAsrLanguage(context);
     }
 
     private static void startRecording(Part part) {
@@ -423,7 +522,7 @@ public final class RamblerTinyAsrRuntime {
         if (part != null) {
             part.cancelled.set(true);
             part.stopRecording();
-            part.audioQueue.clear();
+            part.audio.clear();
         }
         restartAfterFinish = false;
         endDictation();
@@ -505,7 +604,12 @@ public final class RamblerTinyAsrRuntime {
         spokenMs = part.totalMs();
         if (text != null && !text.trim().isEmpty()) {
             SEGMENTS.add(text.trim());
+            if (part.languages.isEmpty()) {
+                LANGUAGES_USED.add(part.resolved.languageCode);
+            }
+            LANGUAGES_USED.addAll(part.languages);
         }
+        RECORDINGS.add(part.audio);
         if (state == State.PAUSING && !commitAfterPause) {
             boolean resume = resumeAfterPause;
             if (!resume && !fieldLeft && pointlessIfEmpty && SEGMENTS.isEmpty()) {
@@ -554,6 +658,8 @@ public final class RamblerTinyAsrRuntime {
     private static void commitSegments() {
         Context ctx = appContext;
         List<String> words = new ArrayList<String>(SEGMENTS);
+        List<RamblerTinyAsrAudio> recordings = new ArrayList<RamblerTinyAsrAudio>(RECORDINGS);
+        List<String> languages = new ArrayList<String>(LANGUAGES_USED);
         long length = spokenMs;
         boolean restart = restartAfterFinish;
         restartAfterFinish = false;
@@ -566,9 +672,11 @@ public final class RamblerTinyAsrRuntime {
                         ctx, RamblerText.get(ctx, R.string.rambler_local_asr_toast_nothing_heard));
                 RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.ERROR);
             }
-        } else if (fieldLeft || !insert(ctx, words)) {
+        } else if (fieldLeft || !insert(ctx, words, takeOf(ctx, recordings, languages, restart))) {
             RamblerLog.w(TAG, "could not insert, keeping the words: fieldLeft=" + fieldLeft);
             SEGMENTS.addAll(words);
+            RECORDINGS.addAll(recordings);
+            LANGUAGES_USED.addAll(languages);
             spokenMs = length;
             enterPaused();
             if (!fieldLeft) {
@@ -579,6 +687,58 @@ public final class RamblerTinyAsrRuntime {
         }
         if (restart) {
             startPart(ctx, false);
+        }
+    }
+
+    /** The recording, if there is another language to write it in and all of it was kept. */
+    private static RamblerTinyAsrTake takeOf(
+            Context context, List<RamblerTinyAsrAudio> recordings, List<String> languages,
+            boolean restarting) {
+        List<String> spoken = RamblerTinyAsrModels.spokenLanguages(context);
+        if (spoken.isEmpty() || restarting) {
+            return null;
+        }
+        List<RamblerTinyAsrAudio> heard = new ArrayList<RamblerTinyAsrAudio>();
+        for (RamblerTinyAsrAudio audio : recordings) {
+            if (audio.size() == 0) {
+                continue;
+            }
+            if (!audio.isWhole()) {
+                return null;
+            }
+            heard.add(audio);
+        }
+        return heard.isEmpty() ? null : new RamblerTinyAsrTake(
+                heard, spoken, languages.size() == 1 ? languages.get(0) : null,
+                collectBiasingWords(context));
+    }
+
+    /**
+     * Writes a dictation down again in another language.
+     *
+     * @param done gets the words on the main thread, empty if there were none, null on a problem
+     */
+    static void readAgain(
+            Context context, RamblerTinyAsrTake take, String language, Consumer<String> done) {
+        RamblerTinyAsrModels.ResolvedModel model =
+                RamblerTinyAsrModels.resolveReadyModel(context, language, language);
+        if (model == null) {
+            done.accept(null);
+            return;
+        }
+        MAIN.removeCallbacks(IDLE_UNLOAD_TASK);
+        listener.readAgain(take, model, text -> {
+            if (state == State.IDLE || state == State.PAUSED) {
+                scheduleUnload();
+            }
+            done.accept(text);
+        });
+    }
+
+    /** Finds out if a dictation sounds like another of the user's languages, if they want that. */
+    static void checkLanguage(Context context, RamblerTinyAsrTake take, Consumer<String> done) {
+        if (take.firstLanguage != null && RamblerTinyAsrModels.suggestsLanguage(context)) {
+            listener.checkLanguage(context, take, done);
         }
     }
 
@@ -599,6 +759,8 @@ public final class RamblerTinyAsrRuntime {
 
     private static void clearDictation() {
         SEGMENTS.clear();
+        RECORDINGS.clear();
+        LANGUAGES_USED.clear();
         spokenMs = 0L;
         resumeAfterPause = false;
         commitAfterPause = false;
@@ -758,7 +920,7 @@ public final class RamblerTinyAsrRuntime {
             long samplesLeft = maxSeconds() * (long) SAMPLE_RATE_HZ
                     - part.earlierMs * SAMPLE_RATE_HZ / 1000L;
             short[] pcm16 = new short[READ_SAMPLES];
-            float[] batch = new float[CHUNK_SAMPLES];
+            short[] batch = new short[CHUNK_SAMPLES];
             int batchPos = 0;
             SpeechLevel speechLevel = new SpeechLevel();
             while (part.recording.get() && !part.cancelled.get()) {
@@ -770,15 +932,11 @@ public final class RamblerTinyAsrRuntime {
                     continue;
                 }
                 for (int i = 0; i < read; i++) {
-                    float f = pcm16[i] / 32768.0f;
-                    batch[batchPos++] = f;
+                    batch[batchPos++] = pcm16[i];
                     if (batchPos == CHUNK_SAMPLES) {
-                        float[] ready = batch.clone();
+                        part.audio.add(batch);
+                        batch = new short[CHUNK_SAMPLES];
                         batchPos = 0;
-                        if (!part.audioQueue.offer(ready)) {
-                            part.audioQueue.poll();
-                            part.audioQueue.offer(ready);
-                        }
                     }
                 }
                 int level = speechLevel.next(pcm16, read);
@@ -791,9 +949,7 @@ public final class RamblerTinyAsrRuntime {
                 }
             }
             if (batchPos > 0 && !part.cancelled.get()) {
-                float[] tail = new float[batchPos];
-                System.arraycopy(batch, 0, tail, 0, batchPos);
-                part.audioQueue.offer(tail);
+                part.audio.add(Arrays.copyOf(batch, batchPos));
             }
         } catch (Throwable err) {
             RamblerLog.w(TAG, "Audio capture error", err);
@@ -843,42 +999,59 @@ public final class RamblerTinyAsrRuntime {
     }
 
     private static void runInference(Part part) {
+        RamblerTinyAsrModels.ResolvedModel using = null;
         long session = 0L;
+        int next = 0;
+        int usingSince = 0;
         try {
-            if (part.cancelled.get() || !loadModel(part)) {
-                return;
-            }
-            String[] errOut = new String[1];
-            session = RamblerTinyAsrNative.nativeSessionNew(
-                    cachedModelsHandle, part.resolved.languageCode, 4, false, errOut);
-            if (session == 0L) {
-                RamblerLog.w(TAG, "Session init failed lang=" + part.resolved.languageCode);
-                failPart(part, R.string.rambler_local_asr_toast_load_failed);
-                return;
-            }
-            if (part.biasingWords != null) {
-                RamblerTinyAsrNative.nativeSessionSetContext(
-                        session, null, part.biasingWords, null, CONTEXT_BIASING_SCORE);
-            }
             while (!part.cancelled.get()) {
-                float[] chunk = part.audioQueue.poll(80L, TimeUnit.MILLISECONDS);
+                RamblerTinyAsrModels.ResolvedModel wanted = part.resolved;
+                if (wanted != using) {
+                    if (session != 0L) {
+                        if (next - usingSince > REDO_CHUNKS) {
+                            finishWords(part, session, using);
+                        } else {
+                            part.committed.setLength(0);
+                            next = usingSince;
+                        }
+                        RamblerTinyAsrNative.nativeSessionFree(session);
+                        session = 0L;
+                    }
+                    if (!loadModel(wanted)) {
+                        failPart(part, R.string.rambler_local_asr_toast_load_failed);
+                        return;
+                    }
+                    session = RamblerTinyAsrNative.nativeSessionNew(
+                            cachedModelsHandle, wanted.languageCode, BEAM, false, new String[1]);
+                    if (session == 0L) {
+                        RamblerLog.w(TAG, "Session init failed lang=" + wanted.languageCode);
+                        failPart(part, R.string.rambler_local_asr_toast_load_failed);
+                        return;
+                    }
+                    if (part.biasingWords != null) {
+                        RamblerTinyAsrNative.nativeSessionSetContext(
+                                session, null, part.biasingWords, null, CONTEXT_BIASING_SCORE);
+                    }
+                    using = wanted;
+                    usingSince = next;
+                }
+                // The recording thread hands over its last samples before it lets go.
+                boolean recorded = !part.recording.get() && part.audioRecord == null;
+                float[] chunk = part.audio.get(next, recorded ? 0L : 80L);
                 if (chunk != null) {
+                    next++;
+                    if (next > part.keptChunks) {
+                        part.audio.freeBefore(next - REDO_CHUNKS);
+                    }
                     String json = RamblerTinyAsrNative.nativeSessionPush(
                             session, chunk, 0, chunk.length);
                     showPreview(part, RamblerTinyAsrNative.extractEvents(json, part.committed));
-                } else if (!part.recording.get() && part.audioRecord == null) {
-                    // The recording thread hands over its last samples before it lets go.
-                    if (part.audioQueue.isEmpty()) {
-                        break;
-                    }
+                } else if (recorded && part.resolved == using) {
+                    break;
                 }
             }
             if (!part.cancelled.get()) {
-                long started = System.nanoTime();
-                RamblerTinyAsrNative.extractEvents(
-                        RamblerTinyAsrNative.nativeSessionFinish(session), part.committed);
-                RamblerLog.i(TAG, "finish ms=" + (System.nanoTime() - started) / 1_000_000L
-                        + " chars=" + part.committed.length());
+                finishWords(part, session, using);
             }
         } catch (Throwable err) {
             RamblerLog.w(TAG, "TinyASR inference error", err);
@@ -888,22 +1061,142 @@ public final class RamblerTinyAsrRuntime {
                 RamblerTinyAsrNative.nativeSessionFree(session);
             }
             // Also after an error: the words up to then are still good.
-            String text = part.committed.toString();
+            String text = part.words();
             MAIN.post(() -> onPartDone(part, text));
         }
     }
 
-    private static boolean loadModel(Part part) {
+    private static void finishWords(
+            Part part, long session, RamblerTinyAsrModels.ResolvedModel using) {
+        long started = System.nanoTime();
+        RamblerTinyAsrNative.extractEvents(
+                RamblerTinyAsrNative.nativeSessionFinish(session), part.committed);
+        RamblerLog.i(TAG, "finish ms=" + (System.nanoTime() - started) / 1_000_000L
+                + " chars=" + part.committed.length());
+        if (part.committed.toString().trim().isEmpty()) {
+            return;
+        }
+        part.languages.add(using.languageCode);
+        part.before = part.words();
+        part.committed.setLength(0);
+    }
+
+    private static String readAgainOnWorker(
+            RamblerTinyAsrTake take, RamblerTinyAsrModels.ResolvedModel model) {
+        try {
+            if (take.isReleased() || !loadModel(model)) {
+                return null;
+            }
+            long started = System.nanoTime();
+            List<String> segments = new ArrayList<String>();
+            for (RamblerTinyAsrAudio audio : take.recording) {
+                segments.add(readFile(take, audio, model.languageCode));
+            }
+            String text = RamblerPauseResumeRuntime.joinSegments(segments, null);
+            RamblerLog.i(TAG, "read again lang=" + model.languageCode
+                    + " ms=" + (System.nanoTime() - started) / 1_000_000L
+                    + " chars=" + text.length());
+            return take.isReleased() ? null : text;
+        } catch (Throwable err) {
+            RamblerLog.w(TAG, "Reading again failed", err);
+            return null;
+        }
+    }
+
+    private static String readFile(
+            RamblerTinyAsrTake take, RamblerTinyAsrAudio audio, String language) throws Exception {
+        long file = RamblerTinyAsrNative.nativeFileNew(
+                cachedModelsHandle, language, BEAM, new String[1]);
+        if (file == 0L) {
+            throw new IllegalStateException("no file for lang=" + language);
+        }
+        try {
+            if (take.biasingWords != null) {
+                RamblerTinyAsrNative.nativeFileSetContext(
+                        file, take.biasingWords, CONTEXT_BIASING_SCORE);
+            }
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; !take.isReleased(); i++) {
+                float[] chunk = audio.get(i, 0L);
+                if (chunk == null) {
+                    RamblerTinyAsrNative.nativeFileFinish(file);
+                } else {
+                    RamblerTinyAsrNative.nativeFilePush(file, chunk);
+                }
+                String words;
+                while ((words = RamblerTinyAsrNative.nativeFileNext(file)) != null) {
+                    RamblerTinyAsrNative.appendFileWords(words, text);
+                }
+                if (chunk == null) {
+                    break;
+                }
+            }
+            return text.toString();
+        } finally {
+            RamblerTinyAsrNative.nativeFileFree(file);
+        }
+    }
+
+    private static String soundsLikeOnWorker(Context context, RamblerTinyAsrTake take) {
+        try {
+            if (take.isReleased() || !RamblerTinyAsrNative.ensureLoaded()) {
+                return null;
+            }
+            long started = System.nanoTime();
+            float[] pcm = new float[CHECKED_CHUNKS * CHUNK_SAMPLES];
+            int length = 0;
+            for (RamblerTinyAsrAudio audio : take.recording) {
+                float[] chunk;
+                for (int i = 0; (chunk = audio.get(i, 0L)) != null
+                        && length + chunk.length <= pcm.length; i++) {
+                    System.arraycopy(chunk, 0, pcm, length, chunk.length);
+                    length += chunk.length;
+                }
+            }
+            float[] scores = RamblerTinyAsrNative.nativeLanguageScores(
+                    RamblerTinyAsrModels.packFile(
+                            context, RamblerTinyAsrModels.LANGUAGE_CHECK).getAbsolutePath(),
+                    RamblerTinyAsrModels.vadFile(context).getAbsolutePath(),
+                    Arrays.copyOf(pcm, length), SAMPLE_RATE_HZ, CHECKED_SPEECH_SAMPLES,
+                    take.languages.toArray(new String[0]));
+            String language = soundsLike(take.languages, scores, take.firstLanguage);
+            RamblerLog.i(TAG, "language check ms=" + (System.nanoTime() - started) / 1_000_000L
+                    + " used=" + take.firstLanguage + " sounds like=" + language);
+            return language;
+        } catch (Throwable err) {
+            RamblerLog.w(TAG, "Language check failed", err);
+            return null;
+        }
+    }
+
+    /** The language it clearly sounds more like than the one that was used, or null. */
+    static String soundsLike(List<String> languages, float[] scores, String used) {
+        int usedAt = languages.indexOf(used);
+        if (scores == null || scores.length != languages.size() || usedAt < 0
+                || scores[usedAt] <= 0f) {
+            return null; // Also when it doesn't know the language that was used.
+        }
+        int best = usedAt;
+        for (int i = 0; i < scores.length; i++) {
+            if (scores[i] > scores[best]) {
+                best = i;
+            }
+        }
+        return scores[best] >= SOUNDS_LIKE_FACTOR * scores[usedAt] && best != usedAt
+                ? languages.get(best) : null;
+    }
+
+    /** Loads what {@code resolved} needs, in place of the pack loaded before. */
+    private static boolean loadModel(RamblerTinyAsrModels.ResolvedModel resolved) {
         if (!RamblerTinyAsrNative.ensureLoaded()) {
             RamblerLog.w(TAG, "Native library failed to load: " + RamblerTinyAsrNative.getLoadError());
-            failPart(part, R.string.rambler_local_asr_toast_load_failed);
             return false;
         }
         if (!workerPinned) {
             workerBigCores = RamblerTinyAsrNative.nativePinToBigCores();
             workerPinned = true;
         }
-        String packId = part.resolved.pack.id;
+        String packId = resolved.pack.id;
         if (cachedModelsHandle != 0L && packId.equals(cachedPackId)) {
             return true;
         }
@@ -912,12 +1205,11 @@ public final class RamblerTinyAsrRuntime {
         }
         long started = System.nanoTime();
         long loaded = RamblerTinyAsrNative.nativeLoadModels(
-                part.resolved.asrFile.getAbsolutePath(),
-                part.resolved.vadFile.getAbsolutePath(),
+                resolved.asrFile.getAbsolutePath(),
+                resolved.vadFile.getAbsolutePath(),
                 new String[1]);
         if (loaded == 0L) {
             RamblerLog.w(TAG, "Model load failed pack=" + packId);
-            failPart(part, R.string.rambler_local_asr_toast_load_failed);
             return false;
         }
         int threads = workerBigCores > 0 ? Math.min(workerBigCores, 2) : 2;
@@ -934,7 +1226,7 @@ public final class RamblerTinyAsrRuntime {
                 || !showsLivePreview(part.appContext)) {
             return;
         }
-        String soFar = joinPreview(part.earlierWords, part.committed.toString().trim());
+        String soFar = joinPreview(part.earlierWords, part.words());
         MAIN.post(() -> {
             if (part == activePart && state == State.LISTENING) {
                 RamblerLivePreviewOverlay.update(soFar, partial);
@@ -950,7 +1242,8 @@ public final class RamblerTinyAsrRuntime {
     }
 
     /** @return false if nothing was inserted, so the words can be kept. */
-    private static boolean insert(Context context, List<String> segments) {
+    private static boolean insert(
+            Context context, List<String> segments, RamblerTinyAsrTake take) {
         InputMethodService ims = RamblerPostDictationByok.activeImeServiceOrNull();
         InputConnection ic = ims == null ? null : ims.getCurrentInputConnection();
         if (ic == null) {
@@ -962,7 +1255,8 @@ public final class RamblerTinyAsrRuntime {
         }
         // The parts never repeat what is already in the text box, as cloud ones can.
         return RamblerTextPipeline.commitFromLocalAsr(
-                context, ic, editorInfo, RamblerPauseResumeRuntime.joinSegments(segments, null));
+                context, ic, editorInfo, RamblerPauseResumeRuntime.joinSegments(segments, null),
+                take);
     }
 
     /**

@@ -15,6 +15,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 
 import java.lang.ref.WeakReference;
@@ -31,13 +32,81 @@ public final class RamblerMicIcon {
     private static final String TAG = "RamblerMicIcon";
     /** Gboard's mark for the mic that starts Rambler. Its other mics are plain voice typing. */
     static final int FLAG_RAMBLER_MIC = 0x40;
+    /** Icons are compared at this many pixels a side. */
+    private static final int PICTURE_SIZE = 48;
 
     /** One mic on the toolbar: Gboard's icon, and ours while it is shown instead. */
     private static final class Shown {
+        /** Gboard's Rambler icon, or null while the view shows some other icon. */
         Drawable original;
         MicDrawable ours;
+        /** The last icon that was not Rambler's, so it is compared once and not on every frame. */
+        Drawable other;
         WeakReference<View> key;
         boolean described;
+        Watcher watcher;
+    }
+
+    /**
+     * Gboard sometimes puts its own icon back on the same mic without saying so, such as when the
+     * next app's text box is opened. This notices before the frame with it is drawn. It goes on
+     * watching while the view shows another icon, because Rambler's can come back just as quietly.
+     */
+    private static final class Watcher
+            implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+        private final WeakReference<ImageView> iconRef;
+        private ViewTreeObserver observer;
+
+        Watcher(ImageView icon) {
+            iconRef = new WeakReference<ImageView>(icon);
+            icon.addOnAttachStateChangeListener(this);
+            if (icon.isAttachedToWindow()) {
+                onViewAttachedToWindow(icon);
+            }
+        }
+
+        @Override
+        public void onViewAttachedToWindow(View view) {
+            stopObserving();
+            observer = view.getViewTreeObserver();
+            observer.addOnPreDrawListener(this);
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(View view) {
+            stopObserving();
+        }
+
+        @Override
+        public boolean onPreDraw() {
+            ImageView icon = iconRef.get();
+            Shown shown = icon == null ? null : SHOWN.get(icon);
+            if (shown != null && isReplaced(icon, shown)) {
+                try {
+                    follow(icon, shown,
+                            RamblerEnhancementsSettings.readVoiceEngine(icon.getContext()));
+                } catch (Throwable t) {
+                    forget(icon);
+                    RamblerLog.w(TAG, "Mic icon left as it is", t);
+                }
+            }
+            return true;
+        }
+
+        private void stopObserving() {
+            if (observer != null && observer.isAlive()) {
+                observer.removeOnPreDrawListener(this);
+            }
+            observer = null;
+        }
+
+        void stop() {
+            stopObserving();
+            ImageView icon = iconRef.get();
+            if (icon != null) {
+                icon.removeOnAttachStateChangeListener(this);
+            }
+        }
     }
 
     // Main thread only.
@@ -49,45 +118,46 @@ public final class RamblerMicIcon {
     /** Called by Gboard's voice button each time its view is bound. */
     public static void onMicShown(View key, Object provider) {
         try {
-            if (key == null) {
-                return;
-            }
-            if (!startsRambler(provider)) {
-                giveBack(key);
-                return;
-            }
-            ImageView icon = findIcon(key);
+            ImageView icon = key == null ? null : findIcon(key);
             if (icon == null) {
                 return;
             }
-            Drawable current = icon.getDrawable();
             Shown shown = SHOWN.get(icon);
             if (shown == null) {
                 shown = new Shown();
                 SHOWN.put(icon, shown);
-            }
-            if (current != shown.ours) {
-                shown.original = current;
-                shown.ours = null;
+                shown.watcher = new Watcher(icon);
             }
             shown.key = new WeakReference<View>(key);
-            apply(icon, shown, RamblerEnhancementsSettings.readVoiceEngine(key.getContext()));
+            Drawable current = icon.getDrawable();
+            if (current != shown.ours) {
+                // Gboard's flag can still be off here while its Rambler icon is already back.
+                take(icon, shown, current, startsRambler(provider));
+            }
+            if (shown.original != null) {
+                apply(icon, shown, RamblerEnhancementsSettings.readVoiceEngine(key.getContext()));
+            }
         } catch (Throwable t) {
             RamblerLog.w(TAG, "Mic icon left as it is", t);
         }
     }
 
-    /** Gboard uses the same view again for its plain voice typing. */
-    private static void giveBack(View key) {
-        ImageView icon = SHOWN.isEmpty() ? null : findIcon(key);
-        Shown shown = icon == null ? null : SHOWN.remove(icon);
-        if (shown == null) {
-            return;
+    /** Remembers the icon Gboard just set, as Rambler's or as another one that is left alone. */
+    private static void take(ImageView icon, Shown shown, Drawable current, boolean flagged) {
+        boolean rambler = isRamblerIcon(current, shown, flagged);
+        shown.ours = null;
+        shown.original = rambler ? current : null;
+        shown.other = rambler ? null : current;
+        if (!rambler) {
+            describe(icon, shown, 0);
         }
-        if (shown.ours != null && icon.getDrawable() == shown.ours) {
-            icon.setImageDrawable(shown.original);
-        }
-        describe(icon, shown, 0);
+    }
+
+    private static boolean isRamblerIcon(Drawable current, Shown shown, boolean flagged) {
+        return flagged
+                || looksLike(current, new MicDrawable(
+                        RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER, Color.BLACK, 1, 1))
+                || shown.original != null && looksLike(current, shown.original);
     }
 
     /** Follows a change of the engine setting on the mics that are still on the toolbar. */
@@ -99,21 +169,39 @@ public final class RamblerMicIcon {
             String engine = RamblerEnhancementsSettings.readVoiceEngine(context);
             for (Map.Entry<ImageView, Shown> entry
                     : new ArrayList<Map.Entry<ImageView, Shown>>(SHOWN.entrySet())) {
-                ImageView icon = entry.getKey();
-                Shown shown = entry.getValue();
-                if (icon == null) {
-                    continue;
+                if (entry.getKey() != null) {
+                    follow(entry.getKey(), entry.getValue(), engine);
                 }
-                Drawable current = icon.getDrawable();
-                if (current == null || current != shown.original && current != shown.ours) {
-                    // Gboard put something else there, so this view is no longer ours to change.
-                    SHOWN.remove(icon);
-                    continue;
-                }
-                apply(icon, shown, engine);
             }
         } catch (Throwable t) {
             RamblerLog.w(TAG, "Mic icon not refreshed", t);
+        }
+    }
+
+    private static void forget(ImageView icon) {
+        Shown shown = SHOWN.remove(icon);
+        if (shown != null && shown.watcher != null) {
+            shown.watcher.stop();
+            shown.watcher = null;
+        }
+    }
+
+    private static boolean isReplaced(ImageView icon, Shown shown) {
+        Drawable current = icon.getDrawable();
+        // Gboard empties the view for a moment before it sets the next icon.
+        return current != null && current != shown.other
+                && current != (shown.ours != null ? shown.ours : shown.original);
+    }
+
+    private static void follow(ImageView icon, Shown shown, String engine) {
+        if (icon.getDrawable() == null) {
+            return;
+        }
+        if (isReplaced(icon, shown)) {
+            take(icon, shown, icon.getDrawable(), false);
+        }
+        if (shown.original != null) {
+            apply(icon, shown, engine);
         }
     }
 
@@ -151,7 +239,18 @@ public final class RamblerMicIcon {
 
     /** The colour Gboard's icon is really drawn in, so ours matches any keyboard theme. */
     private static int colorOf(Drawable drawable, ImageView icon) {
-        int size = 48;
+        int best = 0;
+        for (int pixel : pixelsOf(drawable)) {
+            if (Color.alpha(pixel) > Color.alpha(best)) {
+                best = pixel;
+            }
+        }
+        return Color.alpha(best) >= 64
+                ? best : RamblerWidgetThemeHelper.resolveControlColor(icon);
+    }
+
+    private static int[] pixelsOf(Drawable drawable) {
+        int size = PICTURE_SIZE;
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Rect bounds = drawable.copyBounds();
         try {
@@ -160,18 +259,43 @@ public final class RamblerMicIcon {
         } finally {
             drawable.setBounds(bounds);
         }
-        int best = 0;
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                int pixel = bitmap.getPixel(x, y);
-                if (Color.alpha(pixel) > Color.alpha(best)) {
-                    best = pixel;
+        int[] pixels = new int[size * size];
+        bitmap.getPixels(pixels, 0, size, 0, 0, size, size);
+        bitmap.recycle();
+        return pixels;
+    }
+
+    /**
+     * The same picture, in whatever colour and up to a pixel aside, as Gboard rounds the size of
+     * its icon. The plain mic has no sparkle and sits further left.
+     */
+    private static boolean looksLike(Drawable a, Drawable b) {
+        int[] first = pixelsOf(a);
+        int[] second = pixelsOf(b);
+        return unmatched(first, second) + unmatched(second, first) <= first.length / 100;
+    }
+
+    private static int unmatched(int[] pixels, int[] others) {
+        int count = 0;
+        for (int i = 0; i < pixels.length; i++) {
+            if (Color.alpha(pixels[i]) >= 64 && !isDrawnNear(others, i)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean isDrawnNear(int[] pixels, int index) {
+        int column = index % PICTURE_SIZE;
+        int row = index / PICTURE_SIZE;
+        for (int y = Math.max(0, row - 1); y <= Math.min(PICTURE_SIZE - 1, row + 1); y++) {
+            for (int x = Math.max(0, column - 1); x <= Math.min(PICTURE_SIZE - 1, column + 1); x++) {
+                if (Color.alpha(pixels[y * PICTURE_SIZE + x]) >= 64) {
+                    return true;
                 }
             }
         }
-        bitmap.recycle();
-        return Color.alpha(best) >= 64
-                ? best : RamblerWidgetThemeHelper.resolveControlColor(icon);
+        return false;
     }
 
     private static int engineName(String engine) {

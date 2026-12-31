@@ -1,6 +1,7 @@
 package dev.abotmaker.ramblerenhancements;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -75,6 +76,29 @@ public final class RamblerTinyAsrNative {
 
     public static native void nativeSessionFree(long sessionHandle);
 
+    /** Reads a finished recording as a whole. Faster than a session, and as good. */
+    public static native long nativeFileNew(
+            long modelsHandle, String lang, int beam, String[] errOut);
+
+    public static native void nativeFileSetContext(long fileHandle, String words, float score);
+
+    public static native void nativeFilePush(long fileHandle, float[] pcm);
+
+    public static native void nativeFileFinish(long fileHandle);
+
+    /** The next words as JSON, or null until more audio is pushed. */
+    public static native String nativeFileNext(long fileHandle);
+
+    public static native void nativeFileFree(long fileHandle);
+
+    /**
+     * How likely each language is spoken in a recording, judged by up to {@code maxSpeech} samples
+     * of speech in it. Null if there are less than {@code minSpeech}, or on a problem.
+     */
+    public static native float[] nativeLanguageScores(
+            String lidPath, String vadPath, float[] pcm, int minSpeech, int maxSpeech,
+            String[] languages);
+
     /**
      * Parses TinyASR JSON event arrays ({@code commit}, {@code replace}, {@code partial}) and
      * updates {@code committedOut}. Returns the latest partial string if a {@code partial} event
@@ -111,6 +135,11 @@ public final class RamblerTinyAsrNative {
         } catch (Throwable ignored) {
         }
         return latestPartial;
+    }
+
+    /** Adds the words of {@link #nativeFileNext}. */
+    static void appendFileWords(String wordsJson, StringBuilder out) throws JSONException {
+        appendWords(new JSONArray(wordsJson), out);
     }
 
     private static void appendWords(JSONArray words, StringBuilder out) {

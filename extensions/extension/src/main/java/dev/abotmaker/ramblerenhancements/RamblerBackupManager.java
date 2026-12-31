@@ -17,7 +17,8 @@ import java.util.Set;
  * actions, dictation behavior/reliability/session settings, and MUSE_STATS voice dictionary words)
  * as a single portable JSON file.
  *
- * <p>Intentionally excludes local dictation history entries from exports to protect privacy.</p>
+ * <p>Dictation statistics are only numbers, so they are included. The dictation history and API keys
+ * are left out on purpose.</p>
  */
 public final class RamblerBackupManager {
     private static final String TAG = "RamblerEnhancements";
@@ -174,6 +175,10 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readVoiceEngine(context));
             behavior.put("offlineLanguage",
                     RamblerEnhancementsSettings.readLocalAsrLanguage(context));
+            behavior.put("offlineLanguages",
+                    new JSONArray(RamblerEnhancementsSettings.readLocalAsrLanguages(context)));
+            behavior.put("offlineSuggestLanguage",
+                    RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions
@@ -282,6 +287,11 @@ public final class RamblerBackupManager {
                     wordsArr.put(word);
                 }
                 root.put("voiceDictionaryWords", wordsArr);
+            }
+
+            JSONObject stats = RamblerDictationStats.exportForBackup(context);
+            if (stats != null) {
+                root.put("stats", stats);
             }
 
             return root.toString(2) + "\n";
@@ -628,6 +638,18 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.writeLocalAsrLanguage(
                             context, behavior.optString("offlineLanguage"));
                 }
+                JSONArray offlineLanguages = behavior.optJSONArray("offlineLanguages");
+                if (offlineLanguages != null) {
+                    List<String> codes = new ArrayList<String>();
+                    for (int i = 0; i < offlineLanguages.length(); i++) {
+                        codes.add(offlineLanguages.optString(i));
+                    }
+                    RamblerEnhancementsSettings.writeLocalAsrLanguages(context, codes);
+                }
+                if (behavior.has("offlineSuggestLanguage")) {
+                    RamblerEnhancementsSettings.writeLocalAsrSuggestLanguage(
+                            context, behavior.optBoolean("offlineSuggestLanguage"));
+                }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(
                             context,
@@ -847,6 +869,10 @@ public final class RamblerBackupManager {
                             writingToolsObj.optString("byokBaseUrl", existingByok.baseUrl),
                             writingToolsObj.optString("byokModel", existingByok.model));
                 }
+                restoredSections++;
+            }
+
+            if (RamblerDictationStats.restoreFromBackup(context, root.optJSONObject("stats"))) {
                 restoredSections++;
             }
 

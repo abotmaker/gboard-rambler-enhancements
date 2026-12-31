@@ -308,6 +308,13 @@ public final class RamblerTextPipeline {
      */
     public static boolean commitFromLocalAsr(
             Context context, InputConnection ic, EditorInfo editorInfo, String rawText) {
+        return commitFromLocalAsr(context, ic, editorInfo, rawText, null);
+    }
+
+    /** @param take the recording, to offer the text in the user's other languages, or null */
+    static boolean commitFromLocalAsr(
+            Context context, InputConnection ic, EditorInfo editorInfo, String rawText,
+            RamblerTinyAsrTake take) {
         if (context == null || ic == null || rawText == null || rawText.trim().isEmpty()) {
             return false;
         }
@@ -360,6 +367,8 @@ public final class RamblerTextPipeline {
                     + " out=" + result.text.length() + " pkg=" + packageName
                     + " imeAction=" + result.imeActionToTrigger);
             if (!tools) {
+                RamblerPostDictationByok.offerLanguages(
+                        context, ic, editorInfo, packageName, result.text, take, false);
                 return true;
             }
 
@@ -388,7 +397,10 @@ public final class RamblerTextPipeline {
                     packageName,
                     result.text,
                     result.imeActionToTrigger);
-            if (!deferredByByok && result.imeActionToTrigger != 0) {
+            if (result.imeActionToTrigger == 0) {
+                RamblerPostDictationByok.offerLanguages(
+                        context, ic, editorInfo, packageName, result.text, take, deferredByByok);
+            } else if (!deferredByByok) {
                 dispatchImeAction(ic, result.imeActionToTrigger);
             }
             if (result.sendUnavailable) {
@@ -1073,6 +1085,27 @@ public final class RamblerTextPipeline {
             return prefs.edit()
                     .putString(PREF_KEY_HISTORY_JSON, serializeHistoryJson(list))
                     .commit();
+        }
+    }
+
+    /** The user had a dictation written down again, so the first try doesn't belong there. */
+    static void replaceInHistory(Context context, String from, String to) {
+        if (from == null || to == null || to.trim().isEmpty()) {
+            return;
+        }
+        synchronized (HISTORY_LOCK) {
+            SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+            if (prefs == null) {
+                return;
+            }
+            List<HistoryEntry> list = new ArrayList<HistoryEntry>(
+                    parseHistoryJson(prefs.getString(PREF_KEY_HISTORY_JSON, null)));
+            HistoryEntry latest = list.isEmpty() ? null : list.get(0);
+            if (latest != null && latest.text.equals(from.trim())) {
+                list.set(0, new HistoryEntry(
+                        latest.id, latest.timestampMs, latest.packageName, to.trim()));
+                prefs.edit().putString(PREF_KEY_HISTORY_JSON, serializeHistoryJson(list)).commit();
+            }
         }
     }
 

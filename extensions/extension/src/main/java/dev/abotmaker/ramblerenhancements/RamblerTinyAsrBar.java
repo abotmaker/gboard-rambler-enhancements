@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.drawable.InsetDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
@@ -51,6 +52,13 @@ final class RamblerTinyAsrBar {
     private static final float PHONE_SIGN_GAP_DP = 4f;
     /** A shorter wave says less than the sign does. */
     private static final float MIN_WAVE_DP = 56f;
+
+    private static final float LANGUAGE_HEIGHT_DP = 28f;
+    private static final float LANGUAGE_PADDING_DP = 10f;
+    /** Around the button, but still part of what can be touched. */
+    private static final float LANGUAGE_MARGIN_DP = 4f;
+    private static final float LANGUAGE_TEXT_DP = 13f;
+    private static final long LANGUAGE_CHANGE_MS = 160L;
 
     enum Mode {
         LISTENING,
@@ -258,6 +266,17 @@ final class RamblerTinyAsrBar {
         }
     }
 
+    static void onLanguageChanged() {
+        runOnMain(() -> {
+            Bar current = bar;
+            if (current != null && current.languageButton != null) {
+                current.showLanguage();
+                current.languageButton.setAlpha(0.2f);
+                current.languageButton.animate().alpha(1f).setDuration(LANGUAGE_CHANGE_MS).start();
+            }
+        });
+    }
+
     /** The text is in: the wave sweeps out like Rambler's, and the toolbar comes back. */
     static void finish() {
         runOnMain(() -> {
@@ -318,7 +337,7 @@ final class RamblerTinyAsrBar {
         }
     }
 
-    private static View resolveHeader() {
+    static View resolveHeader() {
         View header = RamblerPostDictationUndoChip.resolveToolbarHeaderView();
         if (header != null) {
             return header;
@@ -405,8 +424,10 @@ final class RamblerTinyAsrBar {
         /** How far Gboard's round button and its touch area reach in from the edge. */
         private final int keyReach;
         private final int touch;
-        /** Where the wave may start, or 0 without the phone sign in front of it. */
+        /** Where the wave may start, or 0 with nothing but the buttons in front of it. */
         private final int signReach;
+        /** Null with one language, or without room for it. */
+        private final TextView languageButton;
         private final View waveView;
         private final LinearLayout pausedView;
         private final TextView statusView;
@@ -497,7 +518,26 @@ final class RamblerTinyAsrBar {
             done.setContentDescription(RamblerText.get(ctx, R.string.rambler_pause_done_cd));
             done.setOnClickListener(v -> RamblerTinyAsrRuntime.stopAndCommit());
 
-            signReach = addPhoneSign(icon);
+            TextView language = languageButton(icon, circleColor, ripple);
+            int languageWidth = language == null ? 0 : language.getLayoutParams().width;
+            int signEnd = addPhoneSign(icon, languageWidth);
+            // The X is much smaller than its touch area, so what comes next can move in a bit.
+            int languageStart = signEnd > 0
+                    ? signEnd
+                    : canSwitchSize ? keyReach + touch - Math.round(8f * d) : keyReach;
+            if (language != null && hasRoomUpTo(languageStart + languageWidth)) {
+                LayoutParams at = (LayoutParams) language.getLayoutParams();
+                at.leftMargin = mirrored
+                        ? width - languageStart - languageWidth : languageStart;
+                at.topMargin = (height - at.height) / 2;
+                addView(language, at);
+                languageButton = language;
+                signReach = languageStart + languageWidth;
+                showLanguage();
+            } else {
+                languageButton = null;
+                signReach = signEnd;
+            }
 
             pausedView = new LinearLayout(ctx);
             pausedView.setOrientation(LinearLayout.VERTICAL);
@@ -522,9 +562,10 @@ final class RamblerTinyAsrBar {
          * With "Automatic" only this tells that Google is not the one listening. Anyone who chose
          * their phone knows, so their bar stays just like Rambler's.
          *
+         * @param next how much has to fit behind it
          * @return where it ends, or 0 if it is not needed or there is no room
          */
-        private int addPhoneSign(int color) {
+        private int addPhoneSign(int color, int next) {
             Context ctx = getContext();
             if (!RamblerEnhancementsSettings.VOICE_ENGINE_AUTO.equals(
                     RamblerEnhancementsSettings.readVoiceEngine(ctx))) {
@@ -533,12 +574,11 @@ final class RamblerTinyAsrBar {
             float scale = PHONE_SIGN_HEIGHT_DP * d / RamblerMicIcon.PHONE_HEIGHT;
             int signWidth = (int) Math.ceil(RamblerMicIcon.PHONE_WIDTH * scale);
             int signHeight = (int) Math.ceil(PHONE_SIGN_HEIGHT_DP * d);
-            // The X is much smaller than its touch area, so the sign can move in a bit.
             int start = canSwitchSize
                     ? keyReach + touch - Math.round(5f * d)
                     : keyReach + Math.round(PHONE_SIGN_GAP_DP * d);
             int end = start + signWidth + Math.round(PHONE_SIGN_GAP_DP * d);
-            if (width - end - keyReach - touch < MIN_WAVE_DP * d) {
+            if (!hasRoomUpTo(end + next)) {
                 return 0;
             }
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -559,6 +599,54 @@ final class RamblerTinyAsrBar {
             at.topMargin = (height - signHeight) / 2;
             addView(sign, at);
             return end;
+        }
+
+        private boolean hasRoomUpTo(int end) {
+            return width - end - keyReach - touch >= MIN_WAVE_DP * d;
+        }
+
+        /** Shows the language that is listened for. A tap goes on to the user's next one. */
+        private TextView languageButton(int color, int background, int ripple) {
+            Context ctx = getContext();
+            List<String> languages = RamblerTinyAsrModels.spokenLanguages(ctx);
+            if (languages.isEmpty()) {
+                return null;
+            }
+            TextView view = new TextView(ctx);
+            view.setSingleLine(true);
+            view.setGravity(Gravity.CENTER);
+            view.setPadding(0, 0, 0, 0);
+            view.setIncludeFontPadding(false);
+            view.setTypeface(RamblerUiKit.FONT_MEDIUM);
+            view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, LANGUAGE_TEXT_DP);
+            view.setTextColor(color);
+            // As wide as the widest one, so nothing moves when it changes.
+            float widest = 0f;
+            for (String language : languages) {
+                widest = Math.max(widest, view.getPaint().measureText(
+                        RamblerTinyAsrModels.languageSign(language)));
+            }
+            int margin = Math.round(LANGUAGE_MARGIN_DP * d);
+            int fullWidth = Math.max(touch, (int) Math.ceil(
+                    widest + 2f * (LANGUAGE_PADDING_DP + LANGUAGE_MARGIN_DP) * d));
+            int fullHeight = Math.min(height, touch);
+            int inset = Math.max(0, Math.round((fullHeight - LANGUAGE_HEIGHT_DP * d) / 2f));
+            view.setBackground(new InsetDrawable(
+                    RamblerPostDictationUndoChip.chipPillBg(background, ripple, 999f * d),
+                    margin, inset, margin, inset));
+            view.setLayoutParams(
+                    new LayoutParams(fullWidth, fullHeight, Gravity.TOP | Gravity.LEFT));
+            view.setOnClickListener(v -> RamblerTinyAsrRuntime.switchLanguage());
+            return view;
+        }
+
+        void showLanguage() {
+            Context ctx = getContext();
+            String language = RamblerTinyAsrRuntime.currentLanguage(ctx);
+            languageButton.setText(RamblerTinyAsrModels.languageSign(language));
+            languageButton.setContentDescription(RamblerText.format(
+                    ctx, R.string.rambler_local_asr_bar_language_cd,
+                    RamblerTinyAsrModels.languageDisplayName(ctx, language)));
         }
 
         private int contentWidth() {
@@ -624,6 +712,12 @@ final class RamblerTinyAsrBar {
                 getChildAt(i).animate().cancel();
                 getChildAt(i).setAlpha(1f);
                 getChildAt(i).setEnabled(true);
+            }
+            if (languageButton != null) {
+                showLanguage();
+                // Too late to switch, but "Retry in" comes right after.
+                languageButton.setEnabled(mode != Mode.FINISHING);
+                languageButton.setAlpha(mode == Mode.FINISHING ? 0.45f : 1f);
             }
             wave.setProcessing(mode == Mode.FINISHING);
             waveView.setVisibility(paused ? GONE : VISIBLE);

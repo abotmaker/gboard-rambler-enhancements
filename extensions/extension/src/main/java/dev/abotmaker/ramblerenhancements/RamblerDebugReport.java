@@ -93,6 +93,10 @@ final class RamblerDebugReport {
                     () -> orNone(String.join(" ", RamblerTinyAsrModels.installedLanguageCodes(c))));
             line(out, "offline spoken language",
                     () -> RamblerEnhancementsSettings.readLocalAsrLanguage(c));
+            line(out, "offline languages to switch between",
+                    () -> orNone(String.join(" ", RamblerTinyAsrModels.spokenLanguages(c))));
+            line(out, "offline language suggestion",
+                    () -> yesNo(RamblerTinyAsrModels.suggestsLanguage(c)));
             line(out, "internet now", () -> yesNo(RamblerTinyAsrRuntime.isNetworkOnline(c))
                     + ", VPN " + (RamblerTinyAsrRuntime.isVpnActive(c) ? "on" : "off"));
         }

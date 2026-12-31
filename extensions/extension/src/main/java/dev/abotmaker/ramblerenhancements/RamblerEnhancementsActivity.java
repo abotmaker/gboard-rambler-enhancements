@@ -43,6 +43,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -61,6 +62,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -266,6 +268,9 @@ public final class RamblerEnhancementsActivity extends Activity {
     private List<RamblerSettingsSearch.Entry> searchIndexInProgress;
     private final ArrayDeque<String> pagesToIndex = new ArrayDeque<>();
     private List<RamblerSettingsSearch.Entry> hubRowsForSearch;
+    /** What was new when this page was opened, so its labels stay until the page is left. */
+    private final Set<String> newOnThisPage = new HashSet<String>();
+    private boolean readingHiddenPage;
     private boolean sandboxExpanded = false;
     private boolean sandboxSearchMode = false;
     private String sandboxDraftText = "";
@@ -328,6 +333,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        RamblerNewSettings.onSettingsOpened(this);
         RamblerFlagRuntime.seedAndRefreshIfNeeded(this);
         RamblerWaveformRuntime.seedApplicationContext(this);
         Intent launchIntent = getIntent();
@@ -680,6 +686,18 @@ public final class RamblerEnhancementsActivity extends Activity {
         }
     }
 
+    /** Whether to label this row as new. Being on the page counts as having seen it. */
+    private boolean showsAsNew(String key) {
+        if (activeSection == null || readingHiddenPage) {
+            return false;
+        }
+        if (RamblerNewSettings.isNew(this, key)) {
+            newOnThisPage.add(key);
+            RamblerNewSettings.markOpened(this, key);
+        }
+        return newOnThisPage.contains(key);
+    }
+
     View findRegisteredRowForTesting(String key) {
         return rowViewsByKey.get(key);
     }
@@ -896,6 +914,7 @@ public final class RamblerEnhancementsActivity extends Activity {
             contentContainer = new LinearLayout(this);
             contentContainer.setOrientation(LinearLayout.VERTICAL);
             activeSection = section;
+            readingHiddenPage = true;
             rowViewsByKey.clear();
             if (!buildSectionPage()) {
                 return Collections.emptyList();
@@ -912,6 +931,7 @@ public final class RamblerEnhancementsActivity extends Activity {
         } finally {
             contentContainer = shownContainer;
             activeSection = shownSection;
+            readingHiddenPage = false;
             previewStage = shownStage;
             rowViewsByKey.clear();
             rowViewsByKey.putAll(shownRows);
@@ -1100,7 +1120,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerText.get(this, R.string.rambler_section_behavior),
                 RamblerText.get(this, dictationSummary()),
                 null,
-                () -> openSection(SECTION_BEHAVIOR));
+                SECTION_BEHAVIOR);
         if (RamblerDynamicConfig.FEATURE_LOCAL_TINYASR) {
             addHubCategoryRow(
                     dictating,
@@ -1108,7 +1128,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, R.string.rambler_section_local_asr),
                     RamblerText.get(this, R.string.rambler_hub_local_asr_summary),
                     formatLocalAsrHubBadge(),
-                    () -> openSection(SECTION_LOCAL_ASR));
+                    SECTION_LOCAL_ASR);
         }
         if (RamblerDynamicConfig.FEATURE_WAVEFORM) {
             RamblerWaveformSettings.SettingsSnapshot snap =
@@ -1120,7 +1140,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, R.string.rambler_section_waveform),
                     RamblerText.get(this, R.string.rambler_hub_waveform_summary),
                     displayListening(snap.getListeningStyle()),
-                    () -> openSection(SECTION_WAVEFORM));
+                    SECTION_WAVEFORM);
         }
         if (RamblerDynamicConfig.FEATURE_LIVE_PREVIEW) {
             addHubCategoryRow(
@@ -1129,7 +1149,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, R.string.rambler_section_live_preview),
                     RamblerText.get(this, R.string.rambler_hub_live_preview_summary),
                     formatLivePreviewHubBadge(),
-                    () -> openSection(SECTION_LIVE_PREVIEW));
+                    SECTION_LIVE_PREVIEW);
         }
         addHubGroup(hubBodyContainer, R.string.rambler_hub_group_voice, dictating);
 
@@ -1146,7 +1166,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     totalRules > 0
                             ? RamblerText.quantity(this, R.plurals.rambler_count_rule, totalRules)
                             : null,
-                    () -> openSection(SECTION_CUSTOM_INSTRUCTIONS));
+                    SECTION_CUSTOM_INSTRUCTIONS);
         }
         if (RamblerDynamicConfig.FEATURE_PERSONAL_DICTIONARY
                 || RamblerDynamicConfig.FEATURE_CONTACT_NAMES
@@ -1164,7 +1184,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, R.string.rambler_section_dictionary),
                     RamblerText.get(this, wordsSummary()),
                     badge,
-                    () -> openSection(SECTION_DICTIONARY));
+                    SECTION_DICTIONARY);
         }
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             addHubCategoryRow(
@@ -1173,7 +1193,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, R.string.rambler_section_productivity),
                     RamblerText.get(this, R.string.rambler_hub_actions_summary),
                     null,
-                    () -> openSection(SECTION_PRODUCTIVITY));
+                    SECTION_PRODUCTIVITY);
         }
         addHubGroup(hubBodyContainer, R.string.rambler_hub_group_behavior, words);
 
@@ -1208,7 +1228,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                             : RamblerText.quantity(
                                     this, R.plurals.rambler_count_saved_prompts, saved),
                     null,
-                    () -> openSection(SECTION_WRITING_TOOLS));
+                    SECTION_WRITING_TOOLS);
         }
         if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             boolean on = RamblerEnhancementsSettings.readVoiceTranslateEnabled(this)
@@ -1222,7 +1242,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerText.get(this, on
                             ? R.string.rambler_prod_badge_active
                             : R.string.rambler_hub_post_ai_badge_off),
-                    () -> openSection(SECTION_POST_AI));
+                    SECTION_POST_AI);
         }
         addHubGroup(hubBodyContainer, R.string.rambler_hub_group_ai, ai);
 
@@ -1237,7 +1257,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerEnhancementsSettings.readHistoryEnabled(this)
                             ? null
                             : RamblerText.get(this, R.string.rambler_hub_hist_off),
-                    () -> openSection(SECTION_HISTORY));
+                    SECTION_HISTORY);
         }
         addHubCategoryRow(
                 data,
@@ -1245,7 +1265,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerText.get(this, R.string.rambler_hub_backup_title),
                 RamblerText.get(this, R.string.rambler_hub_backup_summary),
                 null,
-                () -> openSection(SECTION_BACKUP));
+                SECTION_BACKUP);
         addHubGroup(hubBodyContainer, R.string.rambler_hub_group_data, data);
 
         // App settings
@@ -1274,6 +1294,7 @@ public final class RamblerEnhancementsActivity extends Activity {
                 RamblerText.get(this, R.string.rambler_ui_accent_title),
                 displayNameForUiAccent(currentUiAccent),
                 uiAccentBadge,
+                RamblerNewSettings.isNew(this, RamblerSettingsCatalog.KEY_UI_ACCENT_COLOR),
                 this::showUiAccentDialog);
         uiAccentRow.setTag("hub_ui_accent_row");
         View accentDot = new View(this);
@@ -1743,6 +1764,7 @@ public final class RamblerEnhancementsActivity extends Activity {
     }
 
     private void showUiAccentDialog() {
+        RamblerNewSettings.markOpened(this, RamblerSettingsCatalog.KEY_UI_ACCENT_COLOR);
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         String current = RamblerEnhancementsSettings.readUiAccentColor(this);
         String[] presetValues = {
@@ -2350,12 +2372,36 @@ public final class RamblerEnhancementsActivity extends Activity {
         mainHandler.postDelayed(scroll, KEYBOARD_OPEN_MS);
     }
 
+    /** A row that opens a page. With something new on that page it says so and leads there. */
     private LinearLayout addHubCategoryRow(
             LinearLayout group,
             RamblerUiKit.IconType iconType,
             CharSequence title,
             CharSequence summary,
             CharSequence badgeValue,
+            String section) {
+        return addHubCategoryRow(group, iconType, title, summary, badgeValue,
+                RamblerNewSettings.firstNewIn(this, section) != null,
+                () -> openSection(section, RamblerNewSettings.rowToShow(this, section), null));
+    }
+
+    private LinearLayout addHubCategoryRow(
+            LinearLayout group,
+            RamblerUiKit.IconType iconType,
+            CharSequence title,
+            CharSequence summary,
+            CharSequence badgeValue,
+            Runnable onClick) {
+        return addHubCategoryRow(group, iconType, title, summary, badgeValue, false, onClick);
+    }
+
+    private LinearLayout addHubCategoryRow(
+            LinearLayout group,
+            RamblerUiKit.IconType iconType,
+            CharSequence title,
+            CharSequence summary,
+            CharSequence badgeValue,
+            boolean isNew,
             Runnable onClick) {
         RamblerWaveformDialogs.Palette pal = RamblerWaveformDialogs.palette(this);
         LinearLayout card = new LinearLayout(this);
@@ -2386,8 +2432,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
-        titleLine.addView(titleView, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        titleLine.addView(RamblerUiKit.withNewLabel(titleView, isNew, pal),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         if (!TextUtils.isEmpty(badgeValue)) {
             TextView badge = new TextView(this);
@@ -6493,19 +6539,62 @@ public final class RamblerEnhancementsActivity extends Activity {
             registerRowKey("local_asr_language", languages);
         } else {
             LinearLayout spoken = RamblerUiKit.createCardGroup(this, false);
+            List<String> switchable = RamblerTinyAsrModels.spokenLanguages(this);
             String chosen = RamblerEnhancementsSettings.readLocalAsrLanguage(this);
             addGroupRow(
                     spoken,
                     "local_asr_language",
                     RamblerText.get(this, R.string.rambler_local_asr_lang_title),
                     RamblerText.get(this, R.string.rambler_local_asr_lang_summary),
-                    RamblerEnhancementsSettings.LOCAL_ASR_LANG_AUTO.equalsIgnoreCase(chosen)
-                            ? RamblerText.get(this, R.string.rambler_local_asr_lang_auto)
-                            : RamblerTinyAsrModels.languageDisplayName(this, chosen),
+                    !switchable.isEmpty()
+                            ? localAsrLanguageSigns(switchable)
+                            : RamblerEnhancementsSettings.LOCAL_ASR_LANG_AUTO
+                                            .equalsIgnoreCase(chosen)
+                                    ? RamblerText.get(this, R.string.rambler_local_asr_lang_auto)
+                                    : RamblerTinyAsrModels.languageDisplayName(this, chosen),
                     true,
                     this::showLocalAsrLanguagePicker);
+            if (!switchable.isEmpty()) {
+                addLocalAsrSuggestRow(spoken);
+            }
             addGroupToParent(offline, spoken);
         }
+    }
+
+    private static String localAsrLanguageSigns(List<String> codes) {
+        List<String> signs = new ArrayList<String>();
+        for (String code : codes) {
+            signs.add(RamblerTinyAsrModels.languageSign(code));
+        }
+        return TextUtils.join(" / ", signs);
+    }
+
+    private void addLocalAsrSuggestRow(LinearLayout group) {
+        RamblerTinyAsrModels.ModelPack check = RamblerTinyAsrModels.LANGUAGE_CHECK;
+        int percent = RamblerTinyAsrModels.downloadPercent(check);
+        boolean downloading = percent != RamblerTinyAsrModels.NOT_DOWNLOADING;
+        boolean installed = RamblerTinyAsrModels.isPackInstalled(this, check);
+        RamblerTinyAsrModels.DownloadError error = RamblerTinyAsrModels.downloadError(check);
+        String summary = downloading
+                ? localAsrProgressText(percent)
+                : error != null && !installed
+                        ? RamblerText.get(this, localAsrErrorText(error))
+                        : RamblerText.format(this, R.string.rambler_local_asr_suggest_summary,
+                                check.approxDownloadMb);
+        LinearLayout row = addGroupToggleRow(
+                group,
+                "local_asr_suggest",
+                RamblerText.get(this, R.string.rambler_local_asr_suggest_title),
+                null,
+                summary,
+                downloading || (installed
+                        && RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(this)),
+                on -> {
+                    RamblerTinyAsrModels.setSuggestsLanguage(this, on);
+                    refreshUiPreservingScroll();
+                });
+        // The summary is the last line.
+        localAsrProgressViews.put(check.id, (TextView) row.getChildAt(row.getChildCount() - 1));
     }
 
     /** What works while the phone does the dictation, naming only what was patched in. */
@@ -6601,6 +6690,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
+        // Offline dictation is a new page as a whole, so its main choice needs no label of its own.
+        showsAsNew(rowKey);
         texts.addView(titleView, matchWrap());
         TextView summaryView = new TextView(this);
         summaryView.setId(android.R.id.summary);
@@ -6816,26 +6907,49 @@ public final class RamblerEnhancementsActivity extends Activity {
         RamblerUiKit.showM3Dialog(dialog);
     }
 
+    /** None is the keyboard's language, one is always that, and several get a button to switch. */
     private void showLocalAsrLanguagePicker() {
         List<String> codes = RamblerTinyAsrModels.installedLanguageCodes(this);
-        final String[] values = new String[codes.size() + 1];
-        final String[] labels = new String[codes.size() + 1];
-        values[0] = RamblerEnhancementsSettings.LOCAL_ASR_LANG_AUTO;
-        labels[0] = RamblerText.get(this, R.string.rambler_local_asr_lang_auto);
+        final LinkedHashSet<String> picked =
+                new LinkedHashSet<String>(RamblerTinyAsrModels.spokenLanguages(this));
         String current = RamblerEnhancementsSettings.readLocalAsrLanguage(this);
-        int checked = 0;
+        if (picked.isEmpty() && codes.contains(current)) {
+            picked.add(current);
+        }
+        String[] labels = new String[codes.size() + 1];
+        boolean[] checked = new boolean[labels.length];
+        labels[0] = RamblerText.get(this, R.string.rambler_local_asr_lang_auto);
+        checked[0] = picked.isEmpty();
         for (int i = 0; i < codes.size(); i++) {
-            values[i + 1] = codes.get(i);
             labels[i + 1] = RamblerTinyAsrModels.languageDisplayName(this, codes.get(i));
-            if (codes.get(i).equalsIgnoreCase(current)) {
-                checked = i + 1;
-            }
+            checked[i + 1] = picked.contains(codes.get(i));
         }
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(RamblerText.get(this, R.string.rambler_local_asr_lang_title))
-                .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    RamblerEnhancementsSettings.writeLocalAsrLanguage(this, values[which]);
-                    d.dismiss();
+                .setMultiChoiceItems(labels, checked, (d, which, on) -> {
+                    ListView list = ((AlertDialog) d).getListView();
+                    if (which == 0) {
+                        picked.clear();
+                    } else if (!on) {
+                        picked.remove(codes.get(which - 1));
+                    } else if (picked.size() < RamblerTinyAsrModels.MAX_SPOKEN_LANGUAGES) {
+                        picked.add(codes.get(which - 1));
+                    } else {
+                        showToast(RamblerText.format(this, R.string.rambler_local_asr_toast_lang_max,
+                                RamblerTinyAsrModels.MAX_SPOKEN_LANGUAGES));
+                    }
+                    for (int i = 0; i < checked.length; i++) {
+                        checked[i] = i == 0
+                                ? picked.isEmpty() : picked.contains(codes.get(i - 1));
+                        list.setItemChecked(i, checked[i]);
+                    }
+                })
+                .setPositiveButton(RamblerText.get(this, R.string.rambler_common_save), (d, which) -> {
+                    List<String> chosen = new ArrayList<String>(codes);
+                    chosen.retainAll(picked);
+                    if (!RamblerTinyAsrModels.pickLanguages(this, chosen)) {
+                        showToast(RamblerText.get(this, R.string.rambler_local_asr_toast_lang_failed));
+                    }
                     refreshUiPreservingScroll();
                 })
                 .setNegativeButton(RamblerText.get(this, R.string.rambler_common_cancel), null)
@@ -7017,7 +7131,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
-        textCol.addView(titleView, matchWrap());
+        textCol.addView(
+                RamblerUiKit.withNewLabel(titleView, showsAsNew(rowKey), pal), matchWrap());
 
         TextView summaryView = new TextView(this);
         summaryView.setText(summary);
@@ -7590,8 +7705,8 @@ public final class RamblerEnhancementsActivity extends Activity {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
-        topLine.addView(titleView, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        topLine.addView(RamblerUiKit.withNewLabel(titleView, showsAsNew(rowKey), pal),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         TextView valueView = null;
         if (badgeValue != null) {
@@ -7652,8 +7767,9 @@ public final class RamblerEnhancementsActivity extends Activity {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleView.setTypeface(RamblerUiKit.FONT_REGULAR);
         titleView.setTextColor(pal.primary);
-        titleWrap.addView(titleView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        titleWrap.addView(RamblerUiKit.withNewLabel(titleView, showsAsNew(rowKey), pal),
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (tagBadge != null && !tagBadge.isEmpty()) {
             TextView tagView = new TextView(this);

@@ -103,7 +103,7 @@
         <item quantity="many">%1$s диктовок</item>
         <item quantity="other">%1$s диктовки</item>
     </plurals>
-    <string name="rambler_stats_footer_private">Хранится на телефоне, не попадает в резервные копии</string>
+    <string name="rambler_stats_footer_private">Хранится на телефоне и в резервных копиях</string>
     <string name="rambler_stats_footer_peak"> · Пик %1$d слов/мин</string>
     <string name="rambler_stats_footer_last"> · Последний: %1$s</string>
     <string name="rambler_stats_footer_tap_details"> · Нажмите для подробностей</string>
@@ -930,7 +930,7 @@
     <string name="rambler_hist_toast_restored">Диктовка восстановлена.</string>
     <string name="rambler_backup_sec_header">Файл резервной копии</string>
     <string name="rambler_backup_export_title">Сохранить настройки в файл</string>
-    <string name="rambler_backup_export_summary">Сохраняет настройки, правила и слова в файл. Ключи и история не входят.</string>
+    <string name="rambler_backup_export_summary">Сохраняет настройки, правила, слова и статистику в файл. Ключи и история не входят.</string>
     <string name="rambler_backup_export_badge">Сохранить</string>
     <string name="rambler_backup_import_title">Восстановить из файла</string>
     <string name="rambler_backup_import_summary">Восстанавливает из файла копии.</string>
@@ -1375,9 +1375,14 @@
     <string name="rambler_local_asr_pack_delete_title">Удалить язык: %1$s?</string>
     <string name="rambler_local_asr_pack_delete_msg">Из офлайн-диктовки будет удалено: %1$s. Потом можно скачать снова.</string>
     <string name="rambler_local_asr_pack_delete_cd">Удалить: %1$s</string>
-    <string name="rambler_local_asr_lang_title">Язык, на котором вы говорите</string>
+    <string name="rambler_local_asr_lang_title">Языки, на которых вы говорите</string>
     <string name="rambler_local_asr_lang_auto">Как на клавиатуре</string>
-    <string name="rambler_local_asr_lang_summary">Для офлайн-диктовки. Как на клавиатуре или всегда один язык.</string>
+    <string name="rambler_local_asr_lang_summary">Выберите до 4 языков и переключайте их кнопкой во время офлайн-диктовки. Если выбран один, используется всегда он.</string>
+    <string name="rambler_new_label">Новое</string>
+    <string name="rambler_local_asr_suggest_title">Подсказывать нужный язык</string>
+    <string name="rambler_local_asr_suggest_summary">После офлайн-диктовки сообщает, если речь похожа на другой ваш язык. Сам язык не меняет. Загрузка: %1$d МБ.</string>
+    <string name="rambler_local_asr_retry_in">Повторить: %1$s</string>
+    <string name="rambler_local_asr_heard_language">Похоже на: %1$s. Сменить?</string>
     <string name="rambler_local_asr_credit">Офлайн-распознавание речи: Telegram TinyASR.</string>
     <string name="rambler_local_asr_toast_no_pack">Язык ещё не скачан: %1$s. Его можно скачать в Улучшениях Rambler, в разделе «Онлайн или офлайн».</string>
     <string name="rambler_local_asr_toast_downloading">Язык ещё скачивается: %1$s.</string>
@@ -1389,7 +1394,10 @@
     <string name="rambler_local_asr_toast_nothing_heard">Не удалось расслышать. Попробуйте ещё раз.</string>
     <string name="rambler_local_asr_toast_kept">Ваш текст сохранён. Нажмите ✓, чтобы вставить его.</string>
     <string name="rambler_local_asr_toast_max_length">Достигнута максимальная длина.</string>
+    <string name="rambler_local_asr_toast_lang_max">Можно выбрать не больше %1$d языков.</string>
+    <string name="rambler_local_asr_toast_lang_failed">Не удалось сохранить языки. Попробуйте ещё раз.</string>
     <string name="rambler_local_asr_bar_minimize_cd">Свернуть клавиатуру</string>
     <string name="rambler_local_asr_bar_expand_cd">Показать всю клавиатуру</string>
     <string name="rambler_local_asr_bar_cancel_cd">Отменить диктовку</string>
+    <string name="rambler_local_asr_bar_language_cd">Язык: %1$s. Нажмите, чтобы сменить.</string>
 </resources>

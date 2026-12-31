@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.NumberFormat;
@@ -33,7 +34,7 @@ import java.util.regex.Pattern;
  * and estimated time saved versus typing.</p>
  *
  * <p>Stores only aggregate numeric counters in local {@link SharedPreferences} — never stores
- * dictated text and is intentionally excluded from JSON settings backups.</p>
+ * dictated text. They are part of settings backups, so they survive a reinstall.</p>
  */
 public final class RamblerDictationStats {
     private static final String TAG = "RamblerEnhancements";
@@ -774,6 +775,36 @@ public final class RamblerDictationStats {
             lastCommittedText = null;
             SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
             return prefs != null && prefs.edit().remove(PREF_KEY_STATS_JSON).commit();
+        }
+    }
+
+    /** The numbers for a backup file, or null while there are none. */
+    static JSONObject exportForBackup(Context context) throws JSONException {
+        StatsSnapshot stats = readSnapshot(context);
+        return stats.isEmpty() ? null : new JSONObject(serializeJson(stats));
+    }
+
+    /**
+     * Puts the numbers from a backup file back, unless this phone already counted as many words.
+     * The two are never added up, as the file usually holds the same dictations.
+     *
+     * @return whether the numbers from the file are now in use
+     */
+    static boolean restoreFromBackup(Context context, JSONObject saved) {
+        StatsSnapshot restored = saved == null
+                ? StatsSnapshot.empty()
+                : parseJson(saved.toString());
+        if (restored.isEmpty()) {
+            return false;
+        }
+        synchronized (STATS_LOCK) {
+            SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
+            if (prefs == null) {
+                return false;
+            }
+            StatsSnapshot current = parseJson(prefs.getString(PREF_KEY_STATS_JSON, null));
+            return restored.totalWords > current.totalWords
+                    && prefs.edit().putString(PREF_KEY_STATS_JSON, serializeJson(restored)).commit();
         }
     }
 

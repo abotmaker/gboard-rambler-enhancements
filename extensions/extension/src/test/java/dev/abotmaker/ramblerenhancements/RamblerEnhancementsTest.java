@@ -1414,7 +1414,7 @@ public final class RamblerEnhancementsTest {
     }
 
     @Test
-    public void onDeviceDictationStatsTrackWordsWpmLatencyTimeSavedPrivacyAndCardRender() {
+    public void onDeviceDictationStatsTrackWordsWpmLatencyTimeSavedPrivacyAndCardRender() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
@@ -1499,13 +1499,13 @@ public final class RamblerEnhancementsTest {
         assertEquals(50L, RamblerDictationStats.readSnapshot(context).totalWords);
         assertEquals(2L, RamblerDictationStats.readSnapshot(context).totalSessions);
 
-        // JSON backup preserves typingBaselineWpm & statsEnabled but NEVER exports private counters!
+        // JSON backup has typingBaselineWpm, statsEnabled and the counters, but no dictated words.
         RamblerEnhancementsSettings.writeStatsEnabled(context, true);
         RamblerEnhancementsSettings.writeTypingBaselineWpm(context, 50);
         String backup = RamblerBackupManager.exportJson(context);
         assertTrue(backup.contains("\"typingBaselineWpm\": 50"));
-        assertFalse("Private stats counters must not be exported", backup.contains("totalSpeakingMs"));
-        assertFalse("Private stats counters must not be exported", backup.contains("latencySamples"));
+        assertEquals(50, new org.json.JSONObject(backup).getJSONObject("stats").getInt("totalWords"));
+        assertFalse("Dictated words must not be exported", backup.contains("ignored words"));
 
         // Compact & full stats cards inflate cleanly in Robolectric with non-empty child views.
         android.widget.LinearLayout compactCard =

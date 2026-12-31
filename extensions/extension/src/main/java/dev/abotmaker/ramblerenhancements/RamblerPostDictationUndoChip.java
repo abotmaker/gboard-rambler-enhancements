@@ -105,20 +105,33 @@ final class RamblerPostDictationUndoChip {
         final boolean changesOpen;
         /** True for a result without a button of its own, listed only to open its changes. */
         final boolean onlyForChanges;
+        /** Stays marked for as long as it is what the text box shows. */
+        final boolean selected;
 
         ChipItem(String id, String label) {
-            this(id, label, null, null, false, false);
+            this(id, label, false);
+        }
+
+        ChipItem(String id, String label, boolean selected) {
+            this(id, label, null, null, false, false, selected);
         }
 
         ChipItem(
                 String id, String label, String before, String after,
                 boolean changesOpen, boolean onlyForChanges) {
+            this(id, label, before, after, changesOpen, onlyForChanges, false);
+        }
+
+        private ChipItem(
+                String id, String label, String before, String after,
+                boolean changesOpen, boolean onlyForChanges, boolean selected) {
             this.id = id;
             this.label = label == null ? "" : label;
             this.before = before;
             this.after = after;
             this.changesOpen = changesOpen;
             this.onlyForChanges = onlyForChanges;
+            this.selected = selected;
         }
 
         boolean hasChanges() {
@@ -787,6 +800,10 @@ final class RamblerPostDictationUndoChip {
         cancelThemeRefresh();
         cancelChipHighlightRelease();
         View toolbarHeader = resolveToolbarHeaderView();
+        if (toolbarHeader == null && offersLanguages(chips)) {
+            // The user may have dictated without touching a key first.
+            toolbarHeader = RamblerTinyAsrBar.resolveHeader();
+        }
         if (toolbarHeader == null) {
             View existing = activeChipRef != null ? activeChipRef.get() : null;
             View tracked = pickAttachedView(trackedHeaderRef);
@@ -877,6 +894,18 @@ final class RamblerPostDictationUndoChip {
                     chips, activeId, showOriginal, autoResumeLabel, callback, onDismiss,
                     false, customPromptCallback);
         }
+    }
+
+    private static boolean offersLanguages(List<ChipItem> chips) {
+        if (chips != null) {
+            for (ChipItem chip : chips) {
+                if (chip != null && chip.id != null
+                        && chip.id.startsWith(RamblerPostDictationByok.LANGUAGE_CHIP_PREFIX)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static int computeStackedSideInsetPx(View toolbarHeader, float density) {
@@ -1393,8 +1422,9 @@ final class RamblerPostDictationUndoChip {
                 // Only the bar above the toolbar has room to open the changes.
                 boolean hasChanges = isStacked && !anyBusy && chip.hasChanges();
                 boolean keepHighlight = hasChanges && chip.changesOpen;
-                boolean isActive = !isBusy && (highlightDurationMs > 0L || keepHighlight)
-                        && chip.id != null && chip.id.equals(activeId);
+                boolean isActive = !isBusy && (chip.selected
+                        || ((highlightDurationMs > 0L || keepHighlight)
+                                && chip.id != null && chip.id.equals(activeId)));
                 if (isBusy) {
                     itemsRow.addView(
                             createBusyChipPill(
@@ -1426,7 +1456,8 @@ final class RamblerPostDictationUndoChip {
                                         : R.string.rambler_pd_changes_show_cd,
                                 chip.label));
                     }
-                    if (isActive && !keepHighlight) {
+                    chipBtn.setSelected(chip.selected);
+                    if (isActive && !keepHighlight && !chip.selected) {
                         highlightedChip = chipBtn;
                     }
                     itemsRow.addView(chipBtn, new LinearLayout.LayoutParams(
@@ -2391,7 +2422,7 @@ final class RamblerPostDictationUndoChip {
         return d > 0f ? d : 1f;
     }
 
-    private static RippleDrawable chipPillBg(int fillColor, int rippleColor, float radiusPx) {
+    static RippleDrawable chipPillBg(int fillColor, int rippleColor, float radiusPx) {
         GradientDrawable content = new GradientDrawable();
         content.setShape(GradientDrawable.RECTANGLE);
         content.setCornerRadius(radiusPx);

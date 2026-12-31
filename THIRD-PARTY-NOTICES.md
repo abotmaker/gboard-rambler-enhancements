@@ -89,7 +89,8 @@ Built with the **Morphe Patcher** toolchain and designed for **Morphe Manager**:
 **Rambler Offline Dictation** uses the TinyASR speech recognition library. It is included as
 `libtinyasr_jni.so`, built from that library together with this repository's own bridge
 code (`native/tinyasr-jni/`). The speech models are not included. The app downloads them from
-Telegram's Hugging Face page when you choose a language.
+Telegram's Hugging Face page when you choose a language, and their small language detection model
+(`tinylid`) if you turn on "Suggest the right language".
 
 - Repository: https://github.com/dkaraush/tinyasr
 - Models: https://huggingface.co/TelegramMessenger/TinyASR

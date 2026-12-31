@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "tinyasr.h"
+#include "tinylid.h"
 
 static void write_err_out(JNIEnv *env, jobjectArray err_out, const char *msg) {
     if (err_out == NULL || msg == NULL) {
@@ -257,4 +258,209 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionFree(
     if (session_handle != 0) {
         tinyasr_session_free((tinyasr_session *)(uintptr_t)session_handle);
     }
+}
+
+/* A finished recording, read again as a whole: far faster than live, for the same quality. */
+JNIEXPORT jlong JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileNew(
+    JNIEnv *env, jclass clazz, jlong models_handle, jstring j_lang, jint beam, jobjectArray err_out) {
+    (void)clazz;
+    if (models_handle == 0 || j_lang == NULL) {
+        write_err_out(env, err_out, "modelsHandle and lang must be valid");
+        return 0;
+    }
+    const char *lang = (*env)->GetStringUTFChars(env, j_lang, NULL);
+    if (lang == NULL) {
+        write_err_out(env, err_out, "failed to read lang string");
+        return 0;
+    }
+    char err[512];
+    err[0] = '\0';
+    tinyasr_file *file = tinyasr_file_new(
+        (const tinyasr_models *)(uintptr_t)models_handle,
+        lang,
+        beam >= 0 ? (uint32_t)beam : 0,
+        err,
+        sizeof(err));
+    (*env)->ReleaseStringUTFChars(env, j_lang, lang);
+    if (file == NULL) {
+        write_err_out(env, err_out, err[0] != '\0' ? err : "tinyasr_file_new failed");
+        return 0;
+    }
+    return (jlong)(uintptr_t)file;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileSetContext(
+    JNIEnv *env, jclass clazz, jlong file_handle, jstring j_words, jfloat score) {
+    (void)clazz;
+    if (file_handle == 0 || j_words == NULL) {
+        return;
+    }
+    const char *words = (*env)->GetStringUTFChars(env, j_words, NULL);
+    if (words != NULL) {
+        tinyasr_file_set_context(
+            (tinyasr_file *)(uintptr_t)file_handle, NULL, words, NULL, (float)score);
+        (*env)->ReleaseStringUTFChars(env, j_words, words);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFilePush(
+    JNIEnv *env, jclass clazz, jlong file_handle, jfloatArray j_pcm) {
+    (void)clazz;
+    if (file_handle == 0 || j_pcm == NULL) {
+        return;
+    }
+    jsize length = (*env)->GetArrayLength(env, j_pcm);
+    jfloat *buf = (*env)->GetFloatArrayElements(env, j_pcm, NULL);
+    if (buf != NULL) {
+        tinyasr_file_push((tinyasr_file *)(uintptr_t)file_handle, buf, (size_t)length);
+        (*env)->ReleaseFloatArrayElements(env, j_pcm, buf, JNI_ABORT);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileFinish(
+    JNIEnv *env, jclass clazz, jlong file_handle) {
+    (void)env;
+    (void)clazz;
+    if (file_handle != 0) {
+        tinyasr_file_finish((tinyasr_file *)(uintptr_t)file_handle);
+    }
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileNext(
+    JNIEnv *env, jclass clazz, jlong file_handle) {
+    (void)clazz;
+    if (file_handle == 0) {
+        return NULL;
+    }
+    const char *json = tinyasr_file_next((tinyasr_file *)(uintptr_t)file_handle);
+    return json != NULL ? (*env)->NewStringUTF(env, json) : NULL;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileFree(
+    JNIEnv *env, jclass clazz, jlong file_handle) {
+    (void)env;
+    (void)clazz;
+    if (file_handle != 0) {
+        tinyasr_file_free((tinyasr_file *)(uintptr_t)file_handle);
+    }
+}
+
+static uint8_t *read_file(JNIEnv *env, jstring j_path, size_t *len_out) {
+    const char *path = j_path != NULL ? (*env)->GetStringUTFChars(env, j_path, NULL) : NULL;
+    if (path == NULL) {
+        return NULL;
+    }
+    FILE *f = fopen(path, "rb");
+    (*env)->ReleaseStringUTFChars(env, j_path, path);
+    if (f == NULL) {
+        return NULL;
+    }
+    uint8_t *data = NULL;
+    long len = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (len > 0 && fseek(f, 0, SEEK_SET) == 0) {
+        data = malloc((size_t)len);
+        if (data != NULL && fread(data, 1, (size_t)len, f) != (size_t)len) {
+            free(data);
+            data = NULL;
+        }
+    }
+    fclose(f);
+    *len_out = data != NULL ? (size_t)len : 0;
+    return data;
+}
+
+static TinylidModel *load_lid(JNIEnv *env, jstring j_lid_path, jstring j_vad_path) {
+    TinylidModel *lid = NULL;
+    size_t len = 0;
+    uint8_t *data = read_file(env, j_lid_path, &len);
+    if (data != NULL) {
+        lid = tinylid_load(data, len);
+        free(data);
+    }
+    if (lid == NULL) {
+        return NULL;
+    }
+    data = read_file(env, j_vad_path, &len);
+    int ready = data != NULL && tinylid_set_vad(lid, data, len) == 0;
+    free(data);
+    if (!ready) {
+        tinylid_free(lid);
+        return NULL;
+    }
+    return lid;
+}
+
+/*
+ * How likely each of `langs` is spoken in 16 kHz mono audio, from its first max_speech samples of
+ * speech; 0 for a language the model doesn't know. NULL when the files can't be used or there is
+ * less than min_speech samples of speech. The model is only in memory during the call.
+ */
+JNIEXPORT jfloatArray JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLanguageScores(
+    JNIEnv *env,
+    jclass clazz,
+    jstring j_lid_path,
+    jstring j_vad_path,
+    jfloatArray j_pcm,
+    jint min_speech,
+    jint max_speech,
+    jobjectArray j_langs) {
+    (void)clazz;
+    if (j_pcm == NULL || j_langs == NULL || min_speech <= 0 || max_speech < min_speech) {
+        return NULL;
+    }
+    TinylidModel *lid = load_lid(env, j_lid_path, j_vad_path);
+    if (lid == NULL) {
+        return NULL;
+    }
+    jfloatArray result = NULL;
+    jsize length = (*env)->GetArrayLength(env, j_pcm);
+    uint32_t known = tinylid_num_languages(lid);
+    float *speech = length > 0 ? malloc((size_t)length * sizeof(float)) : NULL;
+    float *probs = malloc((known > 0 ? known : 1) * sizeof(float));
+    int64_t heard = -1;
+    if (speech != NULL && probs != NULL) {
+        jfloat *pcm = (*env)->GetFloatArrayElements(env, j_pcm, NULL);
+        if (pcm != NULL) {
+            heard = tinylid_speech(lid, pcm, (size_t)length, speech);
+            (*env)->ReleaseFloatArrayElements(env, j_pcm, pcm, JNI_ABORT);
+        }
+    }
+    if (heard > max_speech) {
+        heard = max_speech;
+    }
+    if (heard >= min_speech
+            && tinylid_predict(lid, speech, (size_t)heard, 16000, 0, probs) == 0) {
+        jsize count = (*env)->GetArrayLength(env, j_langs);
+        result = (*env)->NewFloatArray(env, count);
+        for (jsize i = 0; result != NULL && i < count; i++) {
+            jstring j_lang = (jstring)(*env)->GetObjectArrayElement(env, j_langs, i);
+            const char *lang =
+                j_lang != NULL ? (*env)->GetStringUTFChars(env, j_lang, NULL) : NULL;
+            jfloat score = 0.0f;
+            for (uint32_t k = 0; lang != NULL && k < known; k++) {
+                const char *code = tinylid_language(lid, k);
+                if (code != NULL && strcmp(code, lang) == 0) {
+                    score = probs[k];
+                }
+            }
+            (*env)->SetFloatArrayRegion(env, result, i, 1, &score);
+            if (lang != NULL) {
+                (*env)->ReleaseStringUTFChars(env, j_lang, lang);
+            }
+            if (j_lang != NULL) {
+                (*env)->DeleteLocalRef(env, j_lang);
+            }
+        }
+    }
+    free(speech);
+    free(probs);
+    tinylid_free(lid);
+    return result;
 }

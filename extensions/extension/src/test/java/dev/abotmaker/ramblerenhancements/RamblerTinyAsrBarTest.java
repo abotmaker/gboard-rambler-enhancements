@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -26,6 +27,8 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowChoreographer;
 
+import java.io.File;
+import java.io.RandomAccessFile;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -156,6 +159,80 @@ public class RamblerTinyAsrBarTest {
             assertEquals(View.VISIBLE, button("On this phone").getVisibility());
         } finally {
             RamblerEnhancementsSettings.preferencesOrNull(activity).edit().clear().commit();
+        }
+    }
+
+    private void speakEnglishAndHindi() throws Exception {
+        RamblerTinyAsrModels.modelsDir(activity).mkdirs();
+        for (String id : new String[]{"en-es-it-pt", "hi-mr-ur"}) {
+            write(RamblerTinyAsrModels.packFile(activity, RamblerTinyAsrModels.findPackById(id)));
+        }
+        write(RamblerTinyAsrModels.vadFile(activity));
+        RamblerTinyAsrModels.pickLanguages(activity, List.of("en", "hi"));
+    }
+
+    private static void write(File file) throws Exception {
+        try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
+            f.setLength(2_000_000);
+        }
+    }
+
+    private void forgetLanguages() {
+        for (File file : RamblerTinyAsrModels.modelsDir(activity).listFiles()) {
+            file.delete();
+        }
+        RamblerEnhancementsSettings.preferencesOrNull(activity).edit().clear().commit();
+    }
+
+    @Test
+    public void theLanguageButtonOnlyShowsWithSeveralLanguages() throws Exception {
+        try {
+            listen();
+            assertNull(button("Language: English. Tap to switch."));
+            RamblerTinyAsrBar.dismiss();
+
+            speakEnglishAndHindi();
+            listen();
+            TextView button = (TextView) button("Language: English. Tap to switch.");
+            assertEquals("EN", button.getText().toString());
+            assertTrue(button.getWidth() >= px(44) && button.getHeight() >= px(44));
+            assertTrue(button.getLeft() / D > middle(button("Cancel dictation")) + 9f);
+            int left = button.getLeft();
+            int width = button.getWidth();
+
+            RamblerTinyAsrModels.useLanguage(activity, "hi", "en-US");
+            RamblerTinyAsrBar.onLanguageChanged();
+            pass(200);
+            assertEquals("HI", button.getText().toString());
+            assertEquals(left, button.getLeft());
+            assertEquals(width, button.getWidth());
+
+            RamblerTinyAsrBar.showFinishing(activity);
+            pass(20);
+            assertFalse(button.isEnabled());
+            RamblerTinyAsrBar.showPaused(activity, 1_000L, "");
+            pass(20);
+            assertTrue(button.isEnabled());
+            assertEquals(1f, button.getAlpha(), 0f);
+        } finally {
+            forgetLanguages();
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h800dp-night-xxhdpi")
+    public void onANarrowScreenTheLanguageMattersMoreThanThePhoneSign() throws Exception {
+        try {
+            speakEnglishAndHindi();
+            RamblerEnhancementsSettings.writeVoiceEngine(activity, "auto");
+            header.getLayoutParams().width = px(290);
+            header.requestLayout();
+            pass(50);
+            listen();
+            assertNotNull(button("Language: English. Tap to switch."));
+            assertNull(button("On this phone"));
+        } finally {
+            forgetLanguages();
         }
     }
 

@@ -63,7 +63,10 @@ final class RamblerDefaultSettings {
             RamblerWritingToolsPrompts.PREF_KEY_HIDDEN_BUILTIN_STYLES,
             RamblerWritingToolsPrompts.PREF_KEY_MAIN_PANEL_PLACEMENT,
             RamblerEnhancementsSettings.PREF_KEY_VOICE_ENGINE,
-            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGE
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGE,
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGES,
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGE_KEYBOARD,
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_SUGGEST_LANGUAGE
     };
 
     private RamblerDefaultSettings() {

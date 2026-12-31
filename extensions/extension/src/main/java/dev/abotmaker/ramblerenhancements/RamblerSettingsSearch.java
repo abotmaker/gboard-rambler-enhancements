@@ -706,6 +706,9 @@ final class RamblerSettingsSearch {
     }
 
     private static void collectTexts(View view, List<TextView> out) {
+        if (RamblerUiKit.NEW_LABEL_TAG.equals(view.getTag())) {
+            return;
+        }
         if (view instanceof TextView) {
             if (!normalize(textOf(view)).isEmpty()) {
                 out.add((TextView) view);

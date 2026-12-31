@@ -174,7 +174,12 @@
     <string name="rambler_local_asr_pack_delete_cd">刪除%1$s</string>
     <string name="rambler_local_asr_lang_title">您說的語言</string>
     <string name="rambler_local_asr_lang_auto">與鍵盤相同</string>
-    <string name="rambler_local_asr_lang_summary">用於離線聽寫。可跟隨鍵盤，或一律使用同一種語言。</string>
+    <string name="rambler_local_asr_lang_summary">最多可選 4 種語言，離線聽寫時用按鈕切換。只選一種時，一律使用該語言。</string>
+    <string name="rambler_new_label">新功能</string>
+    <string name="rambler_local_asr_suggest_title">建議正確的語言</string>
+    <string name="rambler_local_asr_suggest_summary">離線聽寫後，如果聽起來像您的另一種語言，會提醒您。不會自動切換。需下載 %1$d MB。</string>
+    <string name="rambler_local_asr_retry_in">改用%1$s重試</string>
+    <string name="rambler_local_asr_heard_language">聽起來像%1$s，要切換嗎？</string>
     <string name="rambler_local_asr_credit">離線語音辨識由 Telegram TinyASR 提供。</string>
     <string name="rambler_local_asr_toast_no_pack">尚未下載「%1$s」。請到 Rambler 增強功能的「線上或離線」下載。</string>
     <string name="rambler_local_asr_toast_downloading">「%1$s」仍在下載中。</string>
@@ -186,7 +191,10 @@
     <string name="rambler_local_asr_toast_nothing_heard">沒聽清楚，請再試一次。</string>
     <string name="rambler_local_asr_toast_kept">已保留您說的內容，輕觸 ✓ 即可插入。</string>
     <string name="rambler_local_asr_toast_max_length">已達長度上限。</string>
+    <string name="rambler_local_asr_toast_lang_max">最多可選 %1$d 種語言。</string>
+    <string name="rambler_local_asr_toast_lang_failed">無法儲存您的語言，請再試一次。</string>
     <string name="rambler_local_asr_bar_minimize_cd">收合鍵盤</string>
     <string name="rambler_local_asr_bar_expand_cd">顯示完整鍵盤</string>
     <string name="rambler_local_asr_bar_cancel_cd">取消聽寫</string>
+    <string name="rambler_local_asr_bar_language_cd">語言：%1$s。輕觸即可切換。</string>
 </resources>

@@ -7,12 +7,14 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
@@ -20,6 +22,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -99,9 +102,14 @@ public class RamblerMicIconTest {
         RamblerMicIcon.onMicShown(key, new FakeVoiceButton(0x40));
         assertEquals("local", shown());
         assertEquals("On this phone", String.valueOf(key.getStateDescription()));
+        Drawable plain = context.getDrawable(android.R.drawable.ic_menu_search);
+        icon.setImageDrawable(plain);
         RamblerMicIcon.onMicShown(key, new FakeVoiceButton(2));
-        assertSame(stock, icon.getDrawable());
+        assertSame(plain, icon.getDrawable());
         assertNull(key.getStateDescription());
+        choose("auto");
+        RamblerMicIcon.refresh(context);
+        assertSame(plain, icon.getDrawable());
     }
 
     @Test
@@ -119,7 +127,7 @@ public class RamblerMicIconTest {
     public void anIconGboardReplacedIsLeftAlone() {
         choose("auto");
         RamblerMicIcon.onMicShown(key, new FakeVoiceButton(0x40));
-        Drawable other = new ColorDrawable(0xFF00FF00);
+        Drawable other = context.getDrawable(android.R.drawable.ic_menu_search);
         icon.setImageDrawable(other);
         choose("local");
         RamblerMicIcon.refresh(context);
@@ -130,6 +138,82 @@ public class RamblerMicIconTest {
         choose("rambler");
         RamblerMicIcon.refresh(context);
         assertSame(other, icon.getDrawable());
+    }
+
+    /** Switching apps can put Gboard's own icon back without the button being shown again. */
+    @Test
+    public void gboardPuttingItsIconBackDoesNotHideTheEngine() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setContentView(key);
+        icon.setImageDrawable(RamblerMicIcon.forSettings(context, "rambler", 0xFF3366CC));
+        choose("auto");
+        RamblerMicIcon.onMicShown(key, new FakeVoiceButton(0x40));
+        assertEquals("auto", shown());
+
+        Drawable again = RamblerMicIcon.forSettings(context, "rambler", 0xFFEEEEEE);
+        icon.setImageDrawable(again);
+        assertSame(again, icon.getDrawable());
+        key.getViewTreeObserver().dispatchOnPreDraw();
+        assertEquals("auto", shown());
+        assertEquals(0xFFEEEEEE, draw(icon.getDrawable()).getPixel(42, 36));
+
+        // Also after the toolbar was taken off the screen and put back.
+        activity.setContentView(new FrameLayout(context));
+        icon.setImageDrawable(RamblerMicIcon.forSettings(context, "rambler", 0xFFEEEEEE));
+        activity.setContentView(key);
+        key.getViewTreeObserver().dispatchOnPreDraw();
+        assertEquals("auto", shown());
+
+        Drawable plain = context.getDrawable(android.R.drawable.ic_menu_search);
+        icon.setImageDrawable(plain);
+        key.getViewTreeObserver().dispatchOnPreDraw();
+        assertSame(plain, icon.getDrawable());
+        assertNull(key.getStateDescription());
+    }
+
+    /** In a new app Gboard can draw its Rambler icon while its flag for it is still off. */
+    @Test
+    public void aFlagThatComesLateDoesNotHideTheEngine() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setContentView(key);
+        choose("auto");
+        icon.setImageDrawable(RamblerMicIcon.forSettings(context, "rambler", 0xFF3366CC));
+        RamblerMicIcon.onMicShown(key, new FakeVoiceButton(0x40));
+
+        icon.setImageDrawable(RamblerMicIcon.forSettings(context, "rambler", 0xFF3366CC));
+        RamblerMicIcon.onMicShown(key, new FakeVoiceButton(1));
+        assertEquals("auto", shown());
+
+        // A password box shows the plain mic, and Rambler's comes back without a word.
+        Drawable plain = context.getDrawable(android.R.drawable.ic_menu_search);
+        icon.setImageDrawable(plain);
+        RamblerMicIcon.onMicShown(key, new FakeVoiceButton(8));
+        key.getViewTreeObserver().dispatchOnPreDraw();
+        assertSame(plain, icon.getDrawable());
+        assertNull(key.getStateDescription());
+        icon.setImageDrawable(RamblerMicIcon.forSettings(context, "rambler", 0xFF3366CC));
+        key.getViewTreeObserver().dispatchOnPreDraw();
+        assertEquals("auto", shown());
+        assertEquals("Automatic", String.valueOf(key.getStateDescription()));
+    }
+
+    /** A rebuilt keyboard starts with the flag off, and Gboard's real icon is a pixel aside. */
+    @Test
+    public void aNewKeyboardKnowsRamblersIconByItsPicture() {
+        choose("local");
+        icon.setImageDrawable(new InsetDrawable(
+                RamblerMicIcon.forSettings(context, "rambler", 0xFF3366CC), 0.02f, 0f, 0f, 0.02f));
+        RamblerMicIcon.onMicShown(key, new FakeVoiceButton(1));
+        assertEquals("local", shown());
+
+        // The same mic with another mark, or without one, is not Rambler's.
+        for (String mark : new String[] {"auto", "local"}) {
+            Drawable other = new InsetDrawable(
+                    RamblerMicIcon.forSettings(context, mark, 0xFF3366CC), 0f);
+            icon.setImageDrawable(other);
+            RamblerMicIcon.onMicShown(key, new FakeVoiceButton(1));
+            assertSame(other, icon.getDrawable());
+        }
     }
 
     @Test

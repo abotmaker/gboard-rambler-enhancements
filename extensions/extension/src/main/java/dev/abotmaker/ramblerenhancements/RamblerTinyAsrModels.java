@@ -52,19 +52,30 @@ public final class RamblerTinyAsrModels {
         public final String id;
         public final List<String> languages;
         public final int approxDownloadMb;
+        private final String fileType;
+        /** What the file starts with. */
+        private final String header;
 
         ModelPack(String id, int approxDownloadMb, String... languages) {
+            this(id, ".tzf", "TZF", approxDownloadMb, languages);
+        }
+
+        private ModelPack(
+                String id, String fileType, String header, int approxDownloadMb,
+                String... languages) {
             this.id = id;
+            this.fileType = fileType;
+            this.header = header;
             this.approxDownloadMb = approxDownloadMb;
             this.languages = Collections.unmodifiableList(Arrays.asList(languages));
         }
 
         public String localFileName() {
-            return id + ".tzf";
+            return id + fileType;
         }
 
         public String remoteFileName() {
-            return id + ".tzf.gz";
+            return localFileName() + ".gz";
         }
 
         public String downloadUrl() {
@@ -72,35 +83,40 @@ public final class RamblerTinyAsrModels {
         }
 
         public String findMatchingLanguageCode(String languageTag) {
-            if (languageTag == null || languageTag.trim().isEmpty()) {
-                return null;
-            }
-            String norm = languageTag.trim().replace('_', '-').toLowerCase(Locale.ROOT);
-            for (String code : languages) {
-                if (code.equalsIgnoreCase(norm)) {
-                    return code;
-                }
-            }
-            int dash = norm.indexOf('-');
-            String base = dash > 0 ? norm.substring(0, dash) : norm;
-            // Canonicalize legacy Android language codes.
-            if ("iw".equals(base)) {
-                base = "he";
-            } else if ("in".equals(base)) {
-                base = "id";
-            } else if ("nb".equals(base) || "nn".equals(base)) {
-                base = "no";
-            }
-            for (String code : languages) {
-                int codeDash = code.indexOf('-');
-                String codeBase = (codeDash > 0 ? code.substring(0, codeDash) : code)
-                        .toLowerCase(Locale.ROOT);
-                if (codeBase.equals(base)) {
-                    return code;
-                }
-            }
+            return matchLanguage(languages, languageTag);
+        }
+    }
+
+    /** Which of {@code languages} a language tag such as "en-US" stands for, or null. */
+    static String matchLanguage(List<String> languages, String languageTag) {
+        if (languageTag == null || languageTag.trim().isEmpty()) {
             return null;
         }
+        String norm = languageTag.trim().replace('_', '-').toLowerCase(Locale.ROOT);
+        for (String code : languages) {
+            if (code.equalsIgnoreCase(norm)) {
+                return code;
+            }
+        }
+        int dash = norm.indexOf('-');
+        String base = dash > 0 ? norm.substring(0, dash) : norm;
+        // Canonicalize legacy Android language codes.
+        if ("iw".equals(base)) {
+            base = "he";
+        } else if ("in".equals(base)) {
+            base = "id";
+        } else if ("nb".equals(base) || "nn".equals(base)) {
+            base = "no";
+        }
+        for (String code : languages) {
+            int codeDash = code.indexOf('-');
+            String codeBase = (codeDash > 0 ? code.substring(0, codeDash) : code)
+                    .toLowerCase(Locale.ROOT);
+            if (codeBase.equals(base)) {
+                return code;
+            }
+        }
+        return null;
     }
 
     public static final class ResolvedModel {
@@ -132,6 +148,11 @@ public final class RamblerTinyAsrModels {
     static final int NOT_DOWNLOADING = -1;
     static final int WAITING = -2;
     private static final long MIN_FREE_BYTES = 20L * 1024L * 1024L;
+
+    /** Tells which language is spoken, for the optional suggestion. Not a language to dictate in. */
+    static final ModelPack LANGUAGE_CHECK = new ModelPack("tinylid", ".bin", "TLID", 4);
+    /** More buttons don't fit next to each other. */
+    static final int MAX_SPOKEN_LANGUAGES = 4;
 
     public static final List<ModelPack> CATALOG;
 
@@ -272,7 +293,9 @@ public final class RamblerTinyAsrModels {
             return 0L;
         }
         for (File f : files) {
-            if (f.isFile() && (f.getName().endsWith(".tzf") || VAD_FILE_NAME.equals(f.getName()))) {
+            if (f.isFile() && (f.getName().endsWith(".tzf")
+                    || VAD_FILE_NAME.equals(f.getName())
+                    || LANGUAGE_CHECK.localFileName().equals(f.getName()))) {
                 total += f.length();
             }
         }
@@ -289,13 +312,124 @@ public final class RamblerTinyAsrModels {
             return null;
         }
         String wanted = wantedLanguage(chosenLanguage, activeLocaleTag);
+        List<String> spoken = spokenLanguages(context);
+        ModelPack best = null;
+        int bestShared = -1;
         for (ModelPack pack : installedPacks(context)) {
-            String match = pack.findMatchingLanguageCode(wanted);
-            if (match != null) {
-                return new ResolvedModel(pack, packFile(context, pack), vadFile(context), match);
+            if (pack.findMatchingLanguageCode(wanted) == null) {
+                continue;
+            }
+            // Switching is instant when the same pack has the user's other languages too.
+            List<String> shared = new ArrayList<String>(spoken);
+            shared.retainAll(pack.languages);
+            if (shared.size() > bestShared) {
+                best = pack;
+                bestShared = shared.size();
             }
         }
-        return null;
+        return best == null ? null : new ResolvedModel(
+                best, packFile(context, best), vadFile(context),
+                best.findMatchingLanguageCode(wanted));
+    }
+
+    /** The languages the user switches between, or none if they only speak one offline. */
+    static List<String> spokenLanguages(Context context) {
+        List<String> spoken = RamblerEnhancementsSettings.readLocalAsrLanguages(context);
+        if (!spoken.isEmpty()) {
+            spoken.retainAll(installedLanguageCodes(context));
+        }
+        return spoken.size() < 2
+                ? Collections.<String>emptyList()
+                : spoken.subList(0, Math.min(spoken.size(), MAX_SPOKEN_LANGUAGES));
+    }
+
+    /**
+     * What to dictate in now. With several languages that is the last one used, until the user
+     * changes the keyboard to another of them.
+     */
+    static String languageToUse(Context context, String keyboardTag) {
+        String current = RamblerEnhancementsSettings.readLocalAsrLanguage(context);
+        List<String> spoken = spokenLanguages(context);
+        if (spoken.isEmpty()) {
+            return current;
+        }
+        String keyboard = matchLanguage(spoken, keyboardTag);
+        boolean keyboardChanged = !String.valueOf(keyboardTag).equals(
+                RamblerEnhancementsSettings.readLocalAsrLanguageKeyboard(context));
+        if (keyboard != null && (keyboardChanged || !spoken.contains(current))) {
+            current = keyboard;
+        } else if (!spoken.contains(current)) {
+            current = spoken.get(0);
+        }
+        useLanguage(context, current, keyboardTag);
+        return current;
+    }
+
+    /** Remembers the language for the next dictation. */
+    static void useLanguage(Context context, String code, String keyboardTag) {
+        if (!code.equals(RamblerEnhancementsSettings.readLocalAsrLanguage(context))) {
+            RamblerEnhancementsSettings.writeLocalAsrLanguage(context, code);
+        }
+        if (!String.valueOf(keyboardTag).equals(
+                RamblerEnhancementsSettings.readLocalAsrLanguageKeyboard(context))) {
+            RamblerEnhancementsSettings.writeLocalAsrLanguageKeyboard(context, keyboardTag);
+        }
+    }
+
+    static String nextLanguage(List<String> spoken, String current) {
+        return spoken.get((spoken.indexOf(current) + 1) % spoken.size());
+    }
+
+    /** What the user picked in the settings: nothing, one language, or several to switch between. */
+    static boolean pickLanguages(Context context, List<String> codes) {
+        String keyboardTag = RamblerTinyAsrRuntime.resolveActiveLocaleTag(context);
+        String current = RamblerEnhancementsSettings.readLocalAsrLanguage(context);
+        if (codes.isEmpty()) {
+            current = RamblerEnhancementsSettings.LOCAL_ASR_LANG_AUTO;
+        } else if (!codes.contains(current)) {
+            String keyboard = matchLanguage(codes, keyboardTag);
+            current = keyboard != null ? keyboard : codes.get(0);
+        }
+        return RamblerEnhancementsSettings.writeLocalAsrLanguages(
+                        context, codes.size() < 2 ? Collections.<String>emptyList() : codes)
+                && RamblerEnhancementsSettings.writeLocalAsrLanguage(context, current)
+                && RamblerEnhancementsSettings.writeLocalAsrLanguageKeyboard(context, keyboardTag);
+    }
+
+    /** Whether the phone says so when a dictation sounds like another of the user's languages. */
+    static boolean suggestsLanguage(Context context) {
+        return RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(context)
+                && isPackInstalled(context, LANGUAGE_CHECK)
+                && isVadInstalled(context);
+    }
+
+    /** @return false if the choice couldn't be saved */
+    static boolean setSuggestsLanguage(Context context, boolean on) {
+        if (!RamblerEnhancementsSettings.writeLocalAsrSuggestLanguage(context, on)) {
+            return false;
+        }
+        if (!on) {
+            cancelDownload(LANGUAGE_CHECK);
+            deleteFile(packFile(context, LANGUAGE_CHECK));
+        } else if (!isPackInstalled(context, LANGUAGE_CHECK)) {
+            startDownload(context, LANGUAGE_CHECK);
+        }
+        return true;
+    }
+
+    private static void deleteFile(File file) {
+        if (file != null && file.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
+    }
+
+    /** A short sign for a language, such as EN. */
+    static String languageSign(String code) {
+        if ("ku-Kurmanji".equals(code)) {
+            return "KMR";
+        }
+        return "ku-Sorani".equals(code) ? "CKB" : code.toUpperCase(Locale.ROOT);
     }
 
     static String wantedLanguage(String chosenLanguage, String activeLocaleTag) {
@@ -441,16 +575,22 @@ public final class RamblerTinyAsrModels {
         List<ModelPack> left = installedPacks(context);
         // Nothing is left to use it, so storage goes back to 0 MB.
         if (left.isEmpty() && JOBS.isEmpty()) {
-            File vad = vadFile(context);
-            if (vad != null && vad.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                vad.delete();
-            }
+            deleteFile(vadFile(context));
+            deleteFile(packFile(context, LANGUAGE_CHECK));
         }
-        String chosen = RamblerEnhancementsSettings.readLocalAsrLanguage(context);
-        if (deleted && !installedLanguageCodes(context).contains(chosen)) {
-            RamblerEnhancementsSettings.writeLocalAsrLanguage(
-                    context, RamblerEnhancementsSettings.LOCAL_ASR_LANG_AUTO);
+        if (deleted) {
+            List<String> installed = installedLanguageCodes(context);
+            List<String> spoken = RamblerEnhancementsSettings.readLocalAsrLanguages(context);
+            if (spoken.removeIf(code -> pack.languages.contains(code) && !installed.contains(code))) {
+                RamblerEnhancementsSettings.writeLocalAsrLanguages(
+                        context, spoken.size() < 2 ? Collections.<String>emptyList() : spoken);
+            }
+            if (!installed.contains(RamblerEnhancementsSettings.readLocalAsrLanguage(context))) {
+                // A restored backup can name languages that were never downloaded here.
+                spoken.retainAll(installed);
+                RamblerEnhancementsSettings.writeLocalAsrLanguage(context, spoken.isEmpty()
+                        ? RamblerEnhancementsSettings.LOCAL_ASR_LANG_AUTO : spoken.get(0));
+            }
         }
         return deleted;
     }
@@ -517,7 +657,7 @@ public final class RamblerTinyAsrModels {
                 downloadAndGunzip(BASE_DOWNLOAD_URL + VAD_REMOTE_NAME, vadFile(app), null, job, 0, 6);
             }
             downloadAndGunzip(
-                    pack.downloadUrl(), packFile(app, pack), "TZF", job, needVad ? 6 : 0, 100);
+                    pack.downloadUrl(), packFile(app, pack), pack.header, job, needVad ? 6 : 0, 100);
             RamblerLog.i(TAG, "downloaded pack=" + pack.id);
         } catch (CancelledException cancelled) {
             RamblerLog.i(TAG, "download cancelled pack=" + pack.id);
@@ -531,6 +671,12 @@ public final class RamblerTinyAsrModels {
                 ERRORS.put(pack.id, error);
             }
             notifyListeners(pack, true);
+            // Restored from a backup, or all languages were deleted in between.
+            if (error == null && pack != LANGUAGE_CHECK
+                    && RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(app)
+                    && !isPackInstalled(app, LANGUAGE_CHECK)) {
+                startDownload(app, LANGUAGE_CHECK);
+            }
         }
     }
 

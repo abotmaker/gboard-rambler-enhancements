@@ -95,7 +95,7 @@
         <item quantity="one">%1$s dictation</item>
         <item quantity="other">%1$s dictations</item>
     </plurals>
-    <string name="rambler_stats_footer_private">Kept on this phone, not in backups</string>
+    <string name="rambler_stats_footer_private">Kept on this phone and in your backups</string>
     <string name="rambler_stats_footer_peak"> · Peak %1$d WPM</string>
     <string name="rambler_stats_footer_last"> · Last %1$s</string>
     <string name="rambler_stats_footer_tap_details"> · Tap for details</string>
@@ -886,7 +886,7 @@
     <string name="rambler_hist_toast_restored">Restored dictation.</string>
     <string name="rambler_backup_sec_header">Backup file</string>
     <string name="rambler_backup_export_title">Save settings to a file</string>
-    <string name="rambler_backup_export_summary">Saves settings, rules and words to a file. Keys and history are left out.</string>
+    <string name="rambler_backup_export_summary">Saves settings, rules, words and stats to a file. Keys and history are left out.</string>
     <string name="rambler_backup_export_badge">Save</string>
     <string name="rambler_backup_import_title">Restore from a file</string>
     <string name="rambler_backup_import_summary">Restores from a backup file.</string>
@@ -1327,9 +1327,14 @@
     <string name="rambler_local_asr_pack_delete_title">Delete %1$s?</string>
     <string name="rambler_local_asr_pack_delete_msg">This removes %1$s from offline dictation. You can download it again later.</string>
     <string name="rambler_local_asr_pack_delete_cd">Delete %1$s</string>
-    <string name="rambler_local_asr_lang_title">Language you speak</string>
+    <string name="rambler_local_asr_lang_title">Languages you speak</string>
     <string name="rambler_local_asr_lang_auto">Same as keyboard</string>
-    <string name="rambler_local_asr_lang_summary">For offline dictation. Follow the keyboard, or always use one language.</string>
+    <string name="rambler_local_asr_lang_summary">Pick up to 4 to switch between them with a button while you dictate offline. With one, that is always used.</string>
+    <string name="rambler_new_label">New</string>
+    <string name="rambler_local_asr_suggest_title">Suggest the right language</string>
+    <string name="rambler_local_asr_suggest_summary">Tells you after an offline dictation if it sounded like another of your languages. It never switches by itself. Downloads %1$d MB.</string>
+    <string name="rambler_local_asr_retry_in">Retry in %1$s</string>
+    <string name="rambler_local_asr_heard_language">Heard %1$s, switch?</string>
     <string name="rambler_local_asr_credit">Offline speech recognition by Telegram TinyASR.</string>
     <string name="rambler_local_asr_toast_no_pack">%1$s isn\'t downloaded yet. Get it in Rambler Enhancements, under Online or offline.</string>
     <string name="rambler_local_asr_toast_downloading">%1$s is still downloading.</string>
@@ -1341,7 +1346,10 @@
     <string name="rambler_local_asr_toast_nothing_heard">Didn\'t catch that. Try again.</string>
     <string name="rambler_local_asr_toast_kept">Your words are kept. Tap ✓ to insert them.</string>
     <string name="rambler_local_asr_toast_max_length">Maximum length reached.</string>
+    <string name="rambler_local_asr_toast_lang_max">You can pick up to %1$d languages.</string>
+    <string name="rambler_local_asr_toast_lang_failed">Couldn\'t save your languages. Try again.</string>
     <string name="rambler_local_asr_bar_minimize_cd">Minimize keyboard</string>
     <string name="rambler_local_asr_bar_expand_cd">Show full keyboard</string>
     <string name="rambler_local_asr_bar_cancel_cd">Cancel dictation</string>
+    <string name="rambler_local_asr_bar_language_cd">Language: %1$s. Tap to switch.</string>
 </resources>

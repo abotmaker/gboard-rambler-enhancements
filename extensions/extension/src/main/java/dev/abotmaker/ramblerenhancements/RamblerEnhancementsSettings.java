@@ -10,10 +10,12 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -164,6 +166,14 @@ public final class RamblerEnhancementsSettings {
     public static final String PREF_KEY_LOCAL_ASR_LANGUAGE =
             "pref_rambler_local_asr_language";
     public static final String LOCAL_ASR_LANG_AUTO = "auto";
+    /** The languages to switch between while dictating offline. Empty with only one. */
+    public static final String PREF_KEY_LOCAL_ASR_LANGUAGES =
+            "pref_rambler_local_asr_languages";
+    /** The keyboard's language when the spoken one was last chosen. */
+    public static final String PREF_KEY_LOCAL_ASR_LANGUAGE_KEYBOARD =
+            "pref_rambler_local_asr_language_keyboard";
+    public static final String PREF_KEY_LOCAL_ASR_SUGGEST_LANGUAGE =
+            "pref_rambler_local_asr_suggest_language";
 
     private static final String[] LIVE_TOGGLE_KEYS = {
             PREF_KEY_USE_DICTIONARY_WORDS,
@@ -1396,6 +1406,38 @@ public final class RamblerEnhancementsSettings {
                 ? LOCAL_ASR_LANG_AUTO
                 : languageCode.trim();
         return writeDedicatedString(context, PREF_KEY_LOCAL_ASR_LANGUAGE, clean);
+    }
+
+    public static List<String> readLocalAsrLanguages(Context context) {
+        LinkedHashSet<String> codes = new LinkedHashSet<String>();
+        for (String code : readDedicatedString(
+                context, PREF_KEY_LOCAL_ASR_LANGUAGES, "").split(",")) {
+            if (!code.trim().isEmpty()) {
+                codes.add(code.trim());
+            }
+        }
+        return new ArrayList<String>(codes);
+    }
+
+    public static boolean writeLocalAsrLanguages(Context context, Collection<String> codes) {
+        return writeDedicatedString(
+                context, PREF_KEY_LOCAL_ASR_LANGUAGES, String.join(",", codes));
+    }
+
+    public static String readLocalAsrLanguageKeyboard(Context context) {
+        return readDedicatedString(context, PREF_KEY_LOCAL_ASR_LANGUAGE_KEYBOARD, "");
+    }
+
+    public static boolean writeLocalAsrLanguageKeyboard(Context context, String languageTag) {
+        return writeDedicatedString(context, PREF_KEY_LOCAL_ASR_LANGUAGE_KEYBOARD, languageTag);
+    }
+
+    public static boolean readLocalAsrSuggestLanguage(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_LOCAL_ASR_SUGGEST_LANGUAGE, false);
+    }
+
+    public static boolean writeLocalAsrSuggestLanguage(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_LOCAL_ASR_SUGGEST_LANGUAGE, enabled);
     }
 
     private static boolean readDedicatedBoolean(Context context, String key, boolean fallback) {

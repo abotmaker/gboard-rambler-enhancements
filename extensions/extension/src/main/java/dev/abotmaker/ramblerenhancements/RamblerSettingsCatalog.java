@@ -244,7 +244,15 @@ final class RamblerSettingsCatalog {
                     "local_asr_language", "local_asr_engine", sec, secLabel,
                     RamblerText.get(context, R.string.rambler_local_asr_lang_title),
                     RamblerText.get(context, R.string.rambler_local_asr_lang_summary),
-                    "spoken language offline tinyasr auto keyboard locale",
+                    "spoken language offline tinyasr auto keyboard locale switch languages button "
+                            + "bilingual two languages retry wrong language",
+                    RamblerUiKit.IconType.LOCAL_VOICE));
+            items.add(new SettingSearchItem(
+                    "local_asr_suggest", "local_asr_language", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_local_asr_suggest_title),
+                    RamblerText.format(context, R.string.rambler_local_asr_suggest_summary,
+                            RamblerTinyAsrModels.LANGUAGE_CHECK.approxDownloadMb),
+                    "detect language automatically auto-detect recognize spoken language offline",
                     RamblerUiKit.IconType.LOCAL_VOICE));
             items.add(new SettingSearchItem(
                     "local_asr_packs", "local_asr_engine", sec, secLabel,
