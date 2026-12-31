@@ -197,6 +197,8 @@
     <string name="rambler_local_asr_bar_expand_cd">顯示完整鍵盤</string>
     <string name="rambler_local_asr_bar_cancel_cd">取消聽寫</string>
     <string name="rambler_local_asr_bar_language_cd">語言：%1$s。輕觸即可切換。</string>
+    <string name="rambler_stats_metric_avg_wpm">平均速度</string>
+    <string name="rambler_stats_footer_peak"> · 最高 %1$d 字/分</string>
     <string name="rambler_stats_value_wpm">%1$s 字/分</string>
     <string name="rambler_stats_latency_ms">%1$s 毫秒</string>
     <string name="rambler_stats_latency_s">%1$.2f 秒</string>

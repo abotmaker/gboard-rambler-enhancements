@@ -145,6 +145,14 @@ public final class RamblerDictationStats {
         public final Map<String, Long> dailyWords;
         public final int streakDays;
         public final String streakLastDayKey;
+        /** Part of {@link #totalWords}, but changed by voice, which says nothing about speed. */
+        final long editedWords;
+        /** Words that snippets put in on top of what was said, which the user didn't type either. */
+        final long snippetWords;
+        /** How many more characters than words the timed text has, in Chinese and Japanese. */
+        final long timedExtraCharacters;
+        /** Like {@link #bestWpm} in characters, or 0 if it is the same. */
+        final int bestCharactersPerMinute;
 
         public StatsSnapshot(
                 long totalWords,
@@ -199,6 +207,31 @@ public final class RamblerDictationStats {
                 Map<String, Long> dailyWords,
                 int streakDays,
                 String streakLastDayKey) {
+            this(totalWords, totalSessions, timedWords, totalSpeakingMs, totalLatencyMs,
+                    latencySamples, lastLatencyMs, bestWpm, todayKey, todayWords, todaySessions,
+                    firstRecordedMs, dailyWords, streakDays, streakLastDayKey, 0L, 0L, 0L, 0);
+        }
+
+        StatsSnapshot(
+                long totalWords,
+                long totalSessions,
+                long timedWords,
+                long totalSpeakingMs,
+                long totalLatencyMs,
+                long latencySamples,
+                long lastLatencyMs,
+                int bestWpm,
+                String todayKey,
+                long todayWords,
+                long todaySessions,
+                long firstRecordedMs,
+                Map<String, Long> dailyWords,
+                int streakDays,
+                String streakLastDayKey,
+                long editedWords,
+                long snippetWords,
+                long timedExtraCharacters,
+                int bestCharactersPerMinute) {
             this.totalWords = Math.max(0L, totalWords);
             this.totalSessions = Math.max(0L, totalSessions);
             this.timedWords = Math.max(0L, timedWords);
@@ -226,6 +259,10 @@ public final class RamblerDictationStats {
             this.dailyWords = Collections.unmodifiableMap(copy);
             this.streakDays = Math.max(0, streakDays);
             this.streakLastDayKey = streakLastDayKey == null ? "" : streakLastDayKey;
+            this.editedWords = Math.max(0L, editedWords);
+            this.snippetWords = Math.max(0L, snippetWords);
+            this.timedExtraCharacters = Math.max(0L, timedExtraCharacters);
+            this.bestCharactersPerMinute = Math.max(0, bestCharactersPerMinute);
         }
 
         public static StatsSnapshot empty() {
@@ -331,6 +368,35 @@ public final class RamblerDictationStats {
             return (int) Math.round((timedWords * 60_000.0) / totalSpeakingMs);
         }
 
+        /** The same speed for languages that count characters instead of words. */
+        int averageCharactersPerMinute() {
+            if (timedWords <= 0L || totalSpeakingMs < 1000L) {
+                return 0;
+            }
+            return (int) Math.round(
+                    ((timedWords + timedExtraCharacters) * 60_000.0) / totalSpeakingMs);
+        }
+
+        /** Older versions already counted characters, so their best is one in characters too. */
+        int peakCharactersPerMinute() {
+            return Math.max(bestWpm, bestCharactersPerMinute);
+        }
+
+        /** How long it would take to type what was dictated, with the text of snippets. */
+        private double typingMs(int typingBaselineWpm) {
+            int baseline = RamblerEnhancementsSettings.clampTypingBaselineWpm(typingBaselineWpm);
+            long words = Math.max(0L, totalWords - editedWords) + snippetWords;
+            return (words * 60_000.0) / baseline;
+        }
+
+        /** How long dictating it took, with the wait. */
+        private double dictatingMs() {
+            long untimedWords = Math.max(0L, totalWords - editedWords - timedWords);
+            return totalSpeakingMs
+                    + totalLatencyMs
+                    + (untimedWords * 60_000.0 / UNTIMED_FALLBACK_DICTATION_WPM);
+        }
+
         /** Average cloud commit latency in ms across timed commits, or 0 if unavailable. */
         public long averageLatencyMs() {
             if (latencySamples <= 0L || totalLatencyMs <= 0L) {
@@ -347,14 +413,7 @@ public final class RamblerDictationStats {
             if (totalWords <= 0L) {
                 return 0L;
             }
-            int baseline = RamblerEnhancementsSettings.clampTypingBaselineWpm(typingBaselineWpm);
-            double typingMs = (totalWords * 60_000.0) / baseline;
-            long untimedWords = Math.max(0L, totalWords - timedWords);
-            double actualMs = totalSpeakingMs
-                    + totalLatencyMs
-                    + (untimedWords * 60_000.0 / UNTIMED_FALLBACK_DICTATION_WPM);
-            long saved = Math.round(typingMs - actualMs);
-            return Math.max(0L, saved);
+            return Math.max(0L, Math.round(typingMs(typingBaselineWpm) - dictatingMs()));
         }
 
         /**
@@ -366,16 +425,11 @@ public final class RamblerDictationStats {
             if (totalWords <= 0L || timedWords <= 0L || totalSpeakingMs < 1000L) {
                 return 0f;
             }
-            int baseline = RamblerEnhancementsSettings.clampTypingBaselineWpm(typingBaselineWpm);
-            double typingMs = (totalWords * 60_000.0) / baseline;
-            long untimedWords = Math.max(0L, totalWords - timedWords);
-            double actualMs = totalSpeakingMs
-                    + totalLatencyMs
-                    + (untimedWords * 60_000.0 / UNTIMED_FALLBACK_DICTATION_WPM);
+            double actualMs = dictatingMs();
             if (actualMs <= 0.0) {
                 return 0f;
             }
-            return (float) (typingMs / actualMs);
+            return (float) (typingMs(typingBaselineWpm) / actualMs);
         }
 
         public long todayWordsFor(String currentDayKey) {
@@ -405,6 +459,7 @@ public final class RamblerDictationStats {
     private static String lastCommittedText = null;
     private static String lastRecordedDayKey = null;
     private static int lastRecordedWords = 0;
+    private static int lastRecordedSnippetWords = 0;
     private static boolean lastRecordedTimed = false;
     private static long lastRecordedSpeakingMs = 0L;
 
@@ -443,6 +498,7 @@ public final class RamblerDictationStats {
             lastCommittedText = null;
             lastRecordedDayKey = null;
             lastRecordedWords = 0;
+            lastRecordedSnippetWords = 0;
             lastRecordedTimed = false;
             lastRecordedSpeakingMs = 0L;
         }
@@ -689,7 +745,7 @@ public final class RamblerDictationStats {
      * optional Done audio cue (even when stats recording is disabled).
      */
     public static void onDictationCommitted(Context context, String committedText) {
-        onDictationCommitted(context, committedText, committedText, 0L, false);
+        onDictationCommitted(context, committedText, committedText, 0, false, 0L, false);
     }
 
     /**
@@ -697,11 +753,17 @@ public final class RamblerDictationStats {
      * (e.g., before snippet expansion and stripped of echoed pre-existing text in diff-edit mode),
      * carrying over prior Pause &amp; Resume speaking time ({@code priorSpeakingMs}), and
      * suppressing pause idle time from cloud latency when committed directly from the paused bar.
+     *
+     * @param snippetWords how many more words the snippets put in than the user said
+     * @param edit whether the user changed text that was there. The words count, but the time
+     *             doesn't, as most of what was said is not in the text
      */
     static void onDictationCommitted(
             Context context,
             String committedText,
             String statsText,
+            int snippetWords,
+            boolean edit,
             long priorSpeakingMs,
             boolean committedFromPausedBar) {
         if (context == null || committedText == null || !RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
@@ -799,7 +861,8 @@ public final class RamblerDictationStats {
             }
 
             synchronized (STATS_LOCK) {
-                recordSessionLocked(context, words, speakingMs, latencyMs, commitWall);
+                recordSessionLocked(context, words, countCharacters(statsText), snippetWords, edit,
+                        speakingMs, latencyMs, commitWall);
             }
         } catch (Throwable throwable) {
             logWarningSafely("onDictationCommitted stats recording failed", throwable);
@@ -814,6 +877,7 @@ public final class RamblerDictationStats {
             Context context,
             String committedText,
             String statsText,
+            int snippetWords,
             long measuredSpeakingMs,
             long measuredWaitMs) {
         if (context == null || committedText == null || !RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
@@ -851,7 +915,8 @@ public final class RamblerDictationStats {
                     : 0L;
 
             synchronized (STATS_LOCK) {
-                recordSessionLocked(context, words, speakingMs, latencyMs, commitWall);
+                recordSessionLocked(context, words, countCharacters(statsText), snippetWords, false,
+                        speakingMs, latencyMs, commitWall);
             }
         } catch (Throwable throwable) {
             logWarningSafely("onLocalDictationCommitted stats recording failed", throwable);
@@ -862,8 +927,11 @@ public final class RamblerDictationStats {
      * Adjusts the most recently recorded session's word count in place when an offline recording
      * is re-transcribed in another language, without adding a duplicate session. Both texts have to
      * be as they were spoken, before snippets, as that is what was counted.
+     *
+     * @param snippetWords how many more words the snippets put in the new text than were said
      */
-    static void adjustLastCommittedText(Context context, String previousText, String replacementText) {
+    static void adjustLastCommittedText(
+            Context context, String previousText, String replacementText, int snippetWords) {
         if (context == null || !RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
             return;
         }
@@ -874,13 +942,17 @@ public final class RamblerDictationStats {
             int oldWords = countWords(previousText);
             int newWords = countWords(replacementText);
             int delta = newWords - oldWords;
-            if (delta == 0) {
-                return;
-            }
+            int newCharacters = countCharacters(replacementText);
+            int extraCharactersDelta =
+                    (newCharacters - newWords) - (countCharacters(previousText) - oldWords);
             synchronized (STATS_LOCK) {
                 if (lastRecordedDayKey == null || lastRecordedDayKey.isEmpty()
                         || lastRecordedWords != oldWords) {
                     // Never counted, so the last session is a different dictation.
+                    return;
+                }
+                int snippetDelta = snippetWords - lastRecordedSnippetWords;
+                if (delta == 0 && extraCharactersDelta == 0 && snippetDelta == 0) {
                     return;
                 }
                 SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
@@ -893,10 +965,13 @@ public final class RamblerDictationStats {
                 }
                 long newTotalWords = Math.max(0L, prev.totalWords + delta);
                 long newTimedWords = prev.timedWords;
+                long newExtraCharacters = prev.timedExtraCharacters;
                 int newBestWpm = prev.bestWpm;
+                int newBestCharacters = prev.bestCharactersPerMinute;
                 int adjustedSessionWords = Math.max(0, lastRecordedWords + delta);
                 if (lastRecordedTimed && lastRecordedSpeakingMs > 0L) {
                     newTimedWords = Math.min(newTotalWords, Math.max(0L, prev.timedWords + delta));
+                    newExtraCharacters = prev.timedExtraCharacters + extraCharactersDelta;
                     if (adjustedSessionWords >= MIN_PEAK_WPM_WORDS
                             && lastRecordedSpeakingMs >= MIN_PEAK_WPM_SPEAKING_MS) {
                         int sessionWpm = (int) Math.round(
@@ -904,6 +979,8 @@ public final class RamblerDictationStats {
                         if (sessionWpm > newBestWpm && sessionWpm <= MAX_SANE_PEAK_WPM) {
                             newBestWpm = sessionWpm;
                         }
+                        newBestCharacters = bestCharacters(
+                                prev, sessionWpm, newCharacters, lastRecordedSpeakingMs);
                     }
                 }
                 Map<String, Long> nextDaily = new TreeMap<String, Long>(prev.dailyWords);
@@ -921,6 +998,7 @@ public final class RamblerDictationStats {
                         ? updatedDayWords
                         : prev.todayWords;
                 lastRecordedWords = adjustedSessionWords;
+                lastRecordedSnippetWords = snippetWords;
                 StatsSnapshot updated = new StatsSnapshot(
                         newTotalWords,
                         prev.totalSessions,
@@ -936,7 +1014,11 @@ public final class RamblerDictationStats {
                         prev.firstRecordedMs,
                         nextDaily,
                         prev.streakDays,
-                        prev.streakLastDayKey);
+                        prev.streakLastDayKey,
+                        prev.editedWords,
+                        prev.snippetWords + snippetDelta,
+                        newExtraCharacters,
+                        newBestCharacters);
                 prefs.edit().putString(PREF_KEY_STATS_JSON, serializeJson(updated)).commit();
             }
         } catch (Throwable throwable) {
@@ -944,8 +1026,27 @@ public final class RamblerDictationStats {
         }
     }
 
+    private static int bestCharacters(
+            StatsSnapshot prev, int sessionWpm, int characters, long speakingMs) {
+        if (sessionWpm > MAX_SANE_PEAK_WPM) {
+            return prev.bestCharactersPerMinute;
+        }
+        int session = (int) Math.round((characters * 60_000.0) / speakingMs);
+        // Only kept if it isn't the best in words anyway.
+        return session > prev.peakCharactersPerMinute() && session > sessionWpm
+                ? session
+                : prev.bestCharactersPerMinute;
+    }
+
     private static void recordSessionLocked(
-            Context context, int words, long speakingMs, long latencyMs, long commitWall) {
+            Context context,
+            int words,
+            int characters,
+            int snippetWords,
+            boolean edit,
+            long speakingMs,
+            long latencyMs,
+            long commitWall) {
         SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
         if (prefs == null) {
             return;
@@ -957,7 +1058,7 @@ public final class RamblerDictationStats {
         // Guard averageWpm against glitchy short timestamps that produce impossible speeds.
         boolean timedAccepted = false;
         long acceptedSpeakingMs = 0L;
-        if (speakingMs > 0L) {
+        if (speakingMs > 0L && !edit) {
             int sessionWpm = (int) Math.round((words * 60_000.0) / speakingMs);
             if (sessionWpm <= MAX_SANE_PEAK_WPM) {
                 timedAccepted = true;
@@ -969,11 +1070,12 @@ public final class RamblerDictationStats {
         long newTotalSessions = prev.totalSessions + 1L;
         long newTimedWords = prev.timedWords + (timedAccepted ? words : 0L);
         long newTotalSpeakingMs = prev.totalSpeakingMs + acceptedSpeakingMs;
-        long newTotalLatencyMs = prev.totalLatencyMs + latencyMs;
-        long newLatencySamples = prev.latencySamples + (latencyMs > 0L ? 1L : 0L);
+        long newTotalLatencyMs = prev.totalLatencyMs + (edit ? 0L : latencyMs);
+        long newLatencySamples = prev.latencySamples + (latencyMs > 0L && !edit ? 1L : 0L);
         long newLastLatencyMs = latencyMs > 0L ? latencyMs : prev.lastLatencyMs;
 
         int newBestWpm = prev.bestWpm;
+        int newBestCharacters = prev.bestCharactersPerMinute;
         if (timedAccepted
                 && words >= MIN_PEAK_WPM_WORDS
                 && acceptedSpeakingMs >= MIN_PEAK_WPM_SPEAKING_MS) {
@@ -981,6 +1083,7 @@ public final class RamblerDictationStats {
             if (sessionWpm > newBestWpm && sessionWpm <= MAX_SANE_PEAK_WPM) {
                 newBestWpm = sessionWpm;
             }
+            newBestCharacters = bestCharacters(prev, sessionWpm, characters, acceptedSpeakingMs);
         }
 
         Long existingBucket = prev.dailyWords.get(dayKey);
@@ -1031,6 +1134,7 @@ public final class RamblerDictationStats {
 
         lastRecordedDayKey = dayKey;
         lastRecordedWords = words;
+        lastRecordedSnippetWords = snippetWords;
         lastRecordedTimed = timedAccepted;
         lastRecordedSpeakingMs = acceptedSpeakingMs;
 
@@ -1049,7 +1153,11 @@ public final class RamblerDictationStats {
                 newFirstRecordedMs,
                 nextDaily,
                 newStreakDays,
-                newStreakLastDayKey);
+                newStreakLastDayKey,
+                prev.editedWords + (edit ? words : 0L),
+                prev.snippetWords + snippetWords,
+                prev.timedExtraCharacters + (timedAccepted ? characters - words : 0L),
+                newBestCharacters);
         prefs.edit().putString(PREF_KEY_STATS_JSON, serializeJson(updated)).commit();
     }
 
@@ -1145,6 +1253,7 @@ public final class RamblerDictationStats {
             lastCommittedText = null;
             lastRecordedDayKey = null;
             lastRecordedWords = 0;
+            lastRecordedSnippetWords = 0;
             lastRecordedTimed = false;
             lastRecordedSpeakingMs = 0L;
             SharedPreferences prefs = RamblerEnhancementsSettings.preferencesOrNull(context);
@@ -1200,6 +1309,18 @@ public final class RamblerDictationStats {
      * non-space-delimited Southeast Asian scripts (Thai/Lao/Khmer/Myanmar).
      */
     public static int countWords(String text) {
+        return count(text, false);
+    }
+
+    /**
+     * Counts the way Chinese and Japanese do: each of their characters is one, and so is each word
+     * of another language in between.
+     */
+    static int countCharacters(String text) {
+        return count(text, true);
+    }
+
+    private static int count(String text, boolean characters) {
         if (text == null || text.isEmpty()) {
             return 0;
         }
@@ -1315,6 +1436,9 @@ public final class RamblerDictationStats {
         if (seaRunBaseChars > 0) {
             seaWords += seaRunToWords(seaRunBaseChars);
         }
+        if (characters) {
+            return spaceWords + seaWords + hanChars + kanaChars;
+        }
         int cjkWords = 0;
         if (hanChars > 0 || kanaChars > 0) {
             double cjkEquiv = (hanChars / HAN_CHARS_PER_WORD) + (kanaChars / KANA_CHARS_PER_WORD);
@@ -1374,6 +1498,11 @@ public final class RamblerDictationStats {
             return formatCount(wpm) + " WPM";
         }
         return RamblerText.format(context, R.string.rambler_stats_value_wpm, formatCount(wpm));
+    }
+
+    /** Whether the speed is shown in characters, which the unit in the user's language decides. */
+    static boolean showsCharactersPerMinute(Context context) {
+        return RamblerText.get(context, R.string.rambler_stats_value_wpm).contains("\u5b57");
     }
 
     public static String formatLatency(long latencyMs) {
@@ -1513,7 +1642,11 @@ public final class RamblerDictationStats {
                     obj.optLong("firstRecordedMs", 0L),
                     dailyMap,
                     obj.optInt("streakDays", 0),
-                    obj.optString("streakLastDayKey", ""));
+                    obj.optString("streakLastDayKey", ""),
+                    obj.optLong("editedWords", 0L),
+                    obj.optLong("snippetWords", 0L),
+                    obj.optLong("timedExtraCharacters", 0L),
+                    obj.optInt("bestCharactersPerMinute", 0));
         } catch (Throwable err) {
             logWarningSafely("Failed to parse dictation stats JSON", err);
             return StatsSnapshot.empty();
@@ -1535,6 +1668,10 @@ public final class RamblerDictationStats {
             obj.put("todayWords", stats.todayWords);
             obj.put("todaySessions", stats.todaySessions);
             obj.put("firstRecordedMs", stats.firstRecordedMs);
+            obj.put("editedWords", stats.editedWords);
+            obj.put("snippetWords", stats.snippetWords);
+            obj.put("timedExtraCharacters", stats.timedExtraCharacters);
+            obj.put("bestCharactersPerMinute", stats.bestCharactersPerMinute);
             if (stats.streakDays > 0 && !stats.streakLastDayKey.isEmpty()) {
                 obj.put("streakDays", stats.streakDays);
                 obj.put("streakLastDayKey", stats.streakLastDayKey);

@@ -35,10 +35,17 @@ public final class RamblerLearnedFixesTracker {
     public static final class SurroundingText {
         public final String before;
         public final String after;
+        /** What is selected between the two, or empty. */
+        final String selected;
 
         public SurroundingText(String before, String after) {
+            this(before, after, "");
+        }
+
+        SurroundingText(String before, String after, String selected) {
             this.before = before;
             this.after = after;
+            this.selected = selected;
         }
     }
 
@@ -876,10 +883,26 @@ public final class RamblerLearnedFixesTracker {
             Object afterObj = afterM.invoke(pdx);
             String before = beforeObj == null ? null : beforeObj.toString();
             String after = afterObj == null ? null : afterObj.toString();
-            return new SurroundingText(before, after);
+            return new SurroundingText(before, after, selectedIn(pdx, before, after));
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /** Gboard's object prints as the whole text, so what is between the two parts is selected. */
+    private static String selectedIn(Object pdx, String before, String after)
+            throws NoSuchMethodException {
+        if (before == null || after == null
+                || pdx.getClass().getMethod("toString").getDeclaringClass() == Object.class) {
+            return "";
+        }
+        String whole = pdx.toString();
+        return whole != null
+                && whole.length() > before.length() + after.length()
+                && whole.startsWith(before)
+                && whole.endsWith(after)
+                ? whole.substring(before.length(), whole.length() - after.length())
+                : "";
     }
 
     private static Method resolveZeroArgCharSeqMethod(Class<?> cls, String name) {

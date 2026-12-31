@@ -2014,7 +2014,7 @@ public final class RamblerPostDictationByok {
                         context, words, RamblerTextPipeline.activeEditorInfoOrNull(),
                         session.expectedPkg);
                 text = result.text;
-                take.setSpoken(language, result.textBeforeSnippets);
+                take.setSpoken(language, result);
             }
             take.setText(language, text);
             applyLanguage(context, session, language, text);
@@ -2038,7 +2038,8 @@ public final class RamblerPostDictationByok {
         String previousText = take.text(take.shown);
         RamblerTextPipeline.replaceInHistory(context, previousText, text);
         RamblerDictationStats.adjustLastCommittedText(
-                context, take.spoken(take.shown), take.spoken(language));
+                context, take.spoken(take.shown), take.spoken(language),
+                take.snippetWords(language));
         take.shown = language;
         session.originalText = target;
         session.chipBaseText = target;

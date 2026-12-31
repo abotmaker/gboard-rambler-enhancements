@@ -8,7 +8,9 @@ import android.content.Context;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -152,7 +154,7 @@ public class RamblerDictationStatsTest {
         assertEquals(17L, RamblerDictationStats.readSnapshot(context).totalWords);
 
         // Re-transcribing in another language updates word count in place without adding a session.
-        RamblerDictationStats.adjustLastCommittedText(context, "okay", "one two three four five");
+        RamblerDictationStats.adjustLastCommittedText(context, "okay", "one two three four five", 0);
         RamblerDictationStats.StatsSnapshot adjusted = RamblerDictationStats.readSnapshot(context);
         assertEquals(3L, adjusted.totalSessions);
         assertEquals(21L, adjusted.totalWords);
@@ -311,18 +313,18 @@ public class RamblerDictationStatsTest {
     }
 
     private static String replaced(String committed, String before, String after) {
-        return RamblerDictationDiff.newWords(
-                committed, before, after, RamblerDictationDiff.Kind.REPLACED);
+        return RamblerDictationDiff.compare(
+                committed, before, "", after, RamblerDictationDiff.Kind.REPLACED).newWords;
     }
 
     private static String appended(String committed, String before) {
-        return RamblerDictationDiff.newWords(
-                committed, before, "", RamblerDictationDiff.Kind.APPENDED);
+        return RamblerDictationDiff.compare(
+                committed, before, "", "", RamblerDictationDiff.Kind.APPENDED).newWords;
     }
 
     private static String unknown(String committed, String before, String after) {
-        return RamblerDictationDiff.newWords(
-                committed, before, after, RamblerDictationDiff.Kind.UNKNOWN);
+        return RamblerDictationDiff.compare(
+                committed, before, "", after, RamblerDictationDiff.Kind.UNKNOWN).newWords;
     }
 
     @Test
@@ -421,9 +423,9 @@ public class RamblerDictationStatsTest {
 
     @Test
     public void aRetryInAnotherLanguageLeavesOtherDictationsAlone() {
-        RamblerDictationStats.onLocalDictationCommitted(context, "one two three", "one two three", 0L, 0L);
+        RamblerDictationStats.onLocalDictationCommitted(context, "one two three", "one two three", 0, 0L, 0L);
         // The last session isn't the one that is written down again, so nothing changes.
-        RamblerDictationStats.adjustLastCommittedText(context, "one two three four five", "one");
+        RamblerDictationStats.adjustLastCommittedText(context, "one two three four five", "one", 0);
         assertEquals(3L, RamblerDictationStats.readSnapshot(context).totalWords);
     }
 
@@ -544,6 +546,241 @@ public class RamblerDictationStatsTest {
         assertFalse(heroValLp.leftMargin > 0 && heroValLp.getMarginStart() == 0);
     }
 
+    private static boolean edit(
+            RamblerDictationDiff.Kind kind,
+            String committed, String before, String selected, String after) {
+        return RamblerDictationDiff.compare(committed, before, selected, after, kind).edit;
+    }
+
+    @Test
+    public void changesByVoiceAreToldApartFromDictation() {
+        RamblerDictationDiff.Kind replaced = RamblerDictationDiff.Kind.REPLACED;
+        RamblerDictationDiff.Kind unknown = RamblerDictationDiff.Kind.UNKNOWN;
+        String meeting = "Let's meet on Tuesday at noon.";
+        for (RamblerDictationDiff.Kind kind : new RamblerDictationDiff.Kind[] {replaced, unknown}) {
+            assertTrue(edit(kind, "Let's meet on Wednesday at noon.", meeting, "", ""));
+            // Nothing is gone, but the new word isn't where the cursor is.
+            assertTrue(edit(kind, "Please let's meet on Tuesday at noon.", meeting, "", ""));
+            assertFalse(edit(kind, "Let's meet on Tuesday at noon, see you there!",
+                    meeting, "", ""));
+            assertFalse(edit(kind, "Let's meet on Tuesday or on Wednesday at noon.",
+                    "Let's meet on Tuesday", "", " at noon."));
+            // A long dictation in which Rambler also corrected a word nearby.
+            assertFalse(edit(kind,
+                    "Let's meet on Thursday at noon. I will bring the papers and some coffee for you",
+                    meeting, "", ""));
+        }
+        // The whole text in other words, even if there is much more of it now.
+        assertTrue(edit(replaced, "Dear Sir, unfortunately it is impossible for me to attend",
+                "can't come", "", ""));
+        assertFalse(edit(RamblerDictationDiff.Kind.APPENDED, "Tuesday", meeting, "", ""));
+        assertFalse(edit(replaced, "Hello there", "", "", ""));
+    }
+
+    @Test
+    public void whatGboardDidNotLookAtIsNoChange() {
+        StringBuilder far = new StringBuilder();
+        for (int i = 0; i < 300; i++) {
+            far.append("far").append(i).append(' ');
+        }
+        // Gboard only gave back the text close to the cursor.
+        assertFalse(edit(RamblerDictationDiff.Kind.REPLACED,
+                "Hello Bob, see you soon. Bye.", far + "Hello Bob ", "", "Bye. " + far));
+        assertTrue(edit(RamblerDictationDiff.Kind.REPLACED,
+                "Hello Tom. Bye.", far + "Hello Bob. ", "", "Bye. " + far));
+    }
+
+    @Test
+    public void selectedTextIsWhatTheUserChanges() {
+        RamblerDictationDiff.Kind replaced = RamblerDictationDiff.Kind.REPLACED;
+        RamblerDictationDiff.Result diff = RamblerDictationDiff.compare(
+                "I like small dogs a lot", "I like ", "big dogs", " a lot", replaced);
+        assertEquals("small", diff.newWords);
+        assertTrue(diff.edit);
+        assertTrue(edit(replaced, "Kind regards from all of us", "", "bye from us all then", ""));
+        // One selected word that makes room for a real dictation.
+        assertFalse(edit(replaced, "Notes: we will meet at the station and then walk home",
+                "Notes: ", "todo", ""));
+    }
+
+    @Test
+    public void selectedTextIsReadFromGboard() {
+        EditorInfo ed = new EditorInfo();
+        RamblerLearnedFixesTracker.SurroundingText text =
+                RamblerLearnedFixesTracker.readSurroundingBeforeCommit(
+                        new FakeSurroundingPcn(ed, new FakeSelectionPdx("I like ", "big", " dogs")), 100);
+        assertEquals("I like ", text.before);
+        assertEquals("big", text.selected);
+        assertEquals(" dogs", text.after);
+        assertEquals("", RamblerLearnedFixesTracker.readSurroundingBeforeCommit(
+                new FakeSurroundingPcn(ed, new FakeSelectionPdx("I like ", "", " dogs")), 100).selected);
+        // Another Gboard could print this object in its own way.
+        assertEquals("", RamblerLearnedFixesTracker.readSurroundingBeforeCommit(
+                new FakeSurroundingPcn(ed, "", ""), 100).selected);
+    }
+
+    /** Dictates through the hook, with Gboard's answer that it hands over the whole text. */
+    private static String dictate(
+            long[] elapsed, Object pcn, boolean appended, String text, long speakingMs, long waitMs) {
+        elapsed[0] += 60_000L;
+        RamblerDictationStats.onVoiceStart();
+        elapsed[0] += speakingMs;
+        RamblerDictationStats.onListeningStop();
+        elapsed[0] += waitMs;
+        RamblerTextPipeline.noteCommitKind(appended ? 1 : 0);
+        return RamblerTextPipeline.processCommitText(pcn, text);
+    }
+
+    private static long[] useTestClock() {
+        final long[] elapsed = {10_000L};
+        RamblerDictationStats.setClockForTesting(new RamblerDictationStats.Clock() {
+            @Override
+            public long elapsedRealtime() {
+                return elapsed[0];
+            }
+
+            @Override
+            public long currentTimeMillis() {
+                return 1_795_600_000_000L + elapsed[0];
+            }
+        });
+        return elapsed;
+    }
+
+    @Test
+    public void editsCountTheirWordsButLeaveTheSpeedAlone() {
+        long[] elapsed = useTestClock();
+        RamblerEnhancementsSettings.writeAppendOnly(context, false);
+        EditorInfo ed = new EditorInfo();
+        ed.packageName = "com.google.android.gm";
+
+        dictate(elapsed, new FakeSurroundingPcn(ed, "", ""), true,
+                "Let's meet on Tuesday at noon in the park", 3_600L, 500L);
+        RamblerDictationStats.StatsSnapshot before = RamblerDictationStats.readSnapshot(context);
+        assertEquals(150, before.averageWpm());
+
+        // "Change Tuesday to Wednesday" takes four seconds and changes one word.
+        dictate(elapsed,
+                new FakeSurroundingPcn(ed, "Let's meet on Tuesday at noon in the park", ""), false,
+                "Let's meet on Wednesday at noon in the park", 4_000L, 900L);
+        RamblerDictationStats.StatsSnapshot after = RamblerDictationStats.readSnapshot(context);
+        assertEquals(before.totalWords + 1L, after.totalWords);
+        assertEquals(before.todayWords + 1L, after.todayWords);
+        assertEquals(before.totalSessions + 1L, after.totalSessions);
+        assertEquals(before.averageWpm(), after.averageWpm());
+        assertEquals(before.bestWpm, after.bestWpm);
+        assertEquals(before.averageLatencyMs(), after.averageLatencyMs());
+        assertEquals(900L, after.lastLatencyMs);
+        assertEquals(before.speedMultiplier(40), after.speedMultiplier(40), 0f);
+        assertEquals(before.estimatedTimeSavedMs(40), after.estimatedTimeSavedMs(40));
+    }
+
+    @Test
+    public void shortcutsSaveTheTypingOfTheirWholeText() {
+        long[] elapsed = useTestClock();
+        EditorInfo ed = new EditorInfo();
+        ed.packageName = "com.google.android.gm";
+        RamblerTextPipeline.writeSnippets(context, Collections.singletonList(
+                new RamblerTextPipeline.SnippetRule("s1", "my bio",
+                        "one two three four five six seven eight nine ten", true)));
+
+        dictate(elapsed, new FakeSurroundingPcn(ed, "", ""), true, "my bio", 1_000L, 500L);
+        RamblerDictationStats.StatsSnapshot stats = RamblerDictationStats.readSnapshot(context);
+        assertEquals(2L, stats.totalWords);
+        assertEquals(120, stats.averageWpm());
+        // Typing all ten words at 40 WPM takes 15 seconds, and saying it took 1.5.
+        assertEquals(13_500L, stats.estimatedTimeSavedMs(40));
+        assertEquals(10f, stats.speedMultiplier(40), 0.01f);
+    }
+
+    @Test
+    public void aRetryInAnotherLanguageTakesTheShortcutBack() {
+        String bio = "one two three four five six seven eight nine ten";
+        RamblerDictationStats.onLocalDictationCommitted(context, bio, "my bio", 8, 1_000L, 0L);
+        assertEquals(14_000L, RamblerDictationStats.readSnapshot(context).estimatedTimeSavedMs(40));
+        // Two words again, but in this language they are no shortcut.
+        RamblerDictationStats.adjustLastCommittedText(context, "my bio", "mein bio", 0);
+        assertEquals(2L, RamblerDictationStats.readSnapshot(context).totalWords);
+        assertEquals(2_000L, RamblerDictationStats.readSnapshot(context).estimatedTimeSavedMs(40));
+        RamblerDictationStats.adjustLastCommittedText(context, "mein bio", "my bio", 8);
+        assertEquals(14_000L, RamblerDictationStats.readSnapshot(context).estimatedTimeSavedMs(40));
+    }
+
+    @Test
+    public void chineseSpeedIsInTheCharactersItsUnitSays() {
+        // 20 characters in 5 seconds.
+        String text = "今天的天氣真的非常好我們一起去公園散步吧";
+        assertEquals(20, RamblerDictationStats.countCharacters(text));
+        assertEquals(10, RamblerDictationStats.countWords(text));
+        assertEquals(5, RamblerDictationStats.countCharacters("我用 Gboard 打字。"));
+        assertEquals(3, RamblerDictationStats.countCharacters("one two, three"));
+        RamblerDictationStats.onLocalDictationCommitted(context, text, text, 0, 5_000L, 300L);
+
+        RamblerEnhancementsSettings.writeUiLanguage(context, "zh-Hant");
+        String chinese = cardText();
+        assertTrue(chinese, chinese.contains("240 字/分"));
+        assertTrue(chinese, chinese.contains("最高 240 字/分"));
+        assertTrue(chinese, chinese.contains("平均速度"));
+        assertFalse(chinese, chinese.contains("120"));
+
+        // Everywhere else the unit is words, and so is the number.
+        RamblerEnhancementsSettings.writeUiLanguage(context, "en");
+        String english = cardText();
+        assertTrue(english, english.contains("120 WPM"));
+        assertTrue(english, english.contains("Peak 120 WPM"));
+        assertFalse(english, english.contains("240"));
+
+        // English words are the same in both.
+        RamblerDictationStats.resetStats(context);
+        RamblerDictationStats.onLocalDictationCommitted(
+                context, "one two three four five", "one two three four five", 0, 2_000L, 0L);
+        RamblerDictationStats.StatsSnapshot words = RamblerDictationStats.readSnapshot(context);
+        assertEquals(150, words.averageCharactersPerMinute());
+        assertEquals(150, words.peakCharactersPerMinute());
+    }
+
+    private String cardText() {
+        StringBuilder out = new StringBuilder();
+        collectText(RamblerStatsCardView.buildCard(context, false, null, null), out);
+        return out.toString();
+    }
+
+    private static void collectText(View view, StringBuilder out) {
+        if (view instanceof TextView) {
+            out.append(((TextView) view).getText()).append('\n');
+        }
+        if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                collectText(((ViewGroup) view).getChildAt(i), out);
+            }
+        }
+    }
+
+    @Test
+    public void newCountersSurviveABackupAndOldNumbersStayAsTheyWere() throws Exception {
+        // From before the update, when each Chinese character was a word.
+        String old = "{\"totalWords\":400,\"totalSessions\":4,\"timedWords\":400,"
+                + "\"totalSpeakingMs\":100000,\"bestWpm\":260}";
+        RamblerDictationStats.StatsSnapshot before = RamblerDictationStats.parseJson(old);
+        assertEquals(240, before.averageWpm());
+        assertEquals(240, before.averageCharactersPerMinute());
+        assertEquals(260, before.peakCharactersPerMinute());
+        assertEquals(500_000L, before.estimatedTimeSavedMs(40));
+
+        RamblerDictationStats.StatsSnapshot full = new RamblerDictationStats.StatsSnapshot(
+                100L, 5L, 80L, 40_000L, 1_000L, 2L, 500L, 150, "20260501", 10L, 1L, 1_000L,
+                null, 1, "20260501", 7L, 30L, 60L, 280);
+        assertTrue(RamblerDictationStats.restoreFromBackup(
+                context, new org.json.JSONObject(RamblerDictationStats.serializeJson(full))));
+        RamblerDictationStats.StatsSnapshot back = RamblerDictationStats.readSnapshot(context);
+        assertEquals(7L, back.editedWords);
+        assertEquals(30L, back.snippetWords);
+        assertEquals(60L, back.timedExtraCharacters);
+        assertEquals(280, back.peakCharactersPerMinute());
+        assertEquals(full.estimatedTimeSavedMs(40), back.estimatedTimeSavedMs(40));
+        assertEquals(210, back.averageCharactersPerMinute());
+    }
+
     /** Minimal reflection-compatible fake pcn returning EditorInfo and SurroundingText. */
     @SuppressWarnings("unused")
     public static final class FakeSurroundingPcn {
@@ -551,8 +788,12 @@ public class RamblerDictationStatsTest {
         private final FakePdx pdx;
 
         FakeSurroundingPcn(EditorInfo editorInfo, String before, String after) {
+            this(editorInfo, new FakePdx(before, after));
+        }
+
+        FakeSurroundingPcn(EditorInfo editorInfo, FakePdx pdx) {
             this.editorInfo = editorInfo;
-            this.pdx = new FakePdx(before, after);
+            this.pdx = pdx;
         }
 
         public EditorInfo getEditorInfo() {
@@ -565,7 +806,7 @@ public class RamblerDictationStatsTest {
     }
 
     @SuppressWarnings("unused")
-    public static final class FakePdx {
+    public static class FakePdx {
         private final String before;
         private final String after;
 
@@ -580,6 +821,21 @@ public class RamblerDictationStatsTest {
 
         public CharSequence n() {
             return after;
+        }
+    }
+
+    /** Prints as its whole text, as Gboard's own object does. */
+    public static final class FakeSelectionPdx extends FakePdx {
+        private final String whole;
+
+        FakeSelectionPdx(String before, String selected, String after) {
+            super(before, after);
+            this.whole = before + selected + after;
+        }
+
+        @Override
+        public String toString() {
+            return whole;
         }
     }
 }

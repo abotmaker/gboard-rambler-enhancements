@@ -26,6 +26,8 @@ final class RamblerTinyAsrTake {
     private final Map<String, String> texts = new HashMap<String, String>();
     /** The same texts before snippets were filled in, which is what the stats count. */
     private final Map<String, String> spoken = new HashMap<String, String>();
+    /** How many words the snippets in each text put in on top of what was said. */
+    private final Map<String, Integer> snippetWords = new HashMap<String, Integer>();
     private volatile boolean released;
 
     RamblerTinyAsrTake(
@@ -64,8 +66,14 @@ final class RamblerTinyAsrTake {
         return words == null ? text(language) : words;
     }
 
-    void setSpoken(String language, String words) {
-        spoken.put(language, words);
+    int snippetWords(String language) {
+        Integer words = snippetWords.get(language);
+        return words == null ? 0 : words.intValue();
+    }
+
+    void setSpoken(String language, RamblerTextPipeline.ProcessedCommit result) {
+        spoken.put(language, result.textBeforeSnippets);
+        snippetWords.put(language, Integer.valueOf(result.snippetWords));
     }
 
     boolean isReleased() {

@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.3.0-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.3...v4.3.0-dev.4) (2026-12-31)
+
+**This test version lets you switch languages while you dictate offline, and makes your stats more accurate.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Several offline languages:** Pick up to 4 languages you speak and switch between them with a button while you dictate. What you said before stays in the first language
+* **Wrong language? Try again:** After an offline dictation, tap **Retry in Hindi**, or another of your languages, to have the same recording written down again. You don't have to repeat yourself, and one tap brings the first text back
+* **Language suggestions:** If it sounded like another of your languages, you can get a hint such as "Heard Hindi, switch?". It works on your phone and never switches by itself
+* **"New" labels:** After an update, new settings have a small **New** label until you open them
+* **How to enable:** Open **Rambler Enhancements**, tap **Online or offline** and choose your languages under **Languages you speak**. Each one needs to be downloaded once. Suggestions are off at first. Turn on **Suggest the right language** on the same page
+
+### ✨ Improvements
+
+* **Stats in your backup:** Backups now include your dictation stats, so you can bring them back after a reinstall. They still never include what you dictated
+* **Stats for offline dictation:** Speed and waiting time are now measured offline too
+
+### 🐛 Bug Fixes
+
+* **Word count:** Changing a word by voice no longer counts your whole text again. Hindi, Thai, Japanese and many other languages are now counted properly. Your earlier totals stay the same
+* **Speed and time saved:** Time spent paused no longer counts. "× faster" now includes the wait for your text, just like time saved, so it may be a bit lower than before
+* **Shortcuts:** They count as the words you say, and you get credit for all the typing they save
+* **Streak:** It can now go past 14 days, and changing time zones no longer breaks it
+* **Mic icon:** The mic could go back to Google's icon when you switched apps, even with **Automatic** or **On this phone** on. It now stays right
+
 ## [4.3.0-dev.3](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.2...v4.3.0-dev.3) (2026-12-30)
 
 **This test version adds dictation that works without internet.** Some settings also have new names and places, but your choices stay the same. It was tried on a real phone with Gboard 18.8.3 and GboardWu. Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.

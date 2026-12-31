@@ -137,15 +137,17 @@ public final class RamblerTextPipeline {
         public final String textBeforeLearnedFixes;
         /** Spoken text after voice send/search suffix stripping, before snippet expansion. */
         public final String textBeforeSnippets;
+        /** How many more words the snippets put in than the user said. */
+        final int snippetWords;
         /** True when a send phrase was spoken in a text box that has no Send key. */
         public final boolean sendUnavailable;
 
         public ProcessedCommit(String text, int imeActionToTrigger) {
-            this(text, imeActionToTrigger, text, text, false);
+            this(text, imeActionToTrigger, text, text, 0, false);
         }
 
         public ProcessedCommit(String text, int imeActionToTrigger, String textBeforeLearnedFixes) {
-            this(text, imeActionToTrigger, textBeforeLearnedFixes, text, false);
+            this(text, imeActionToTrigger, textBeforeLearnedFixes, text, 0, false);
         }
 
         ProcessedCommit(
@@ -153,11 +155,13 @@ public final class RamblerTextPipeline {
                 int imeActionToTrigger,
                 String textBeforeLearnedFixes,
                 String textBeforeSnippets,
+                int snippetWords,
                 boolean sendUnavailable) {
             this.text = text == null ? "" : text;
             this.imeActionToTrigger = imeActionToTrigger;
             this.textBeforeLearnedFixes = textBeforeLearnedFixes == null ? this.text : textBeforeLearnedFixes;
             this.textBeforeSnippets = textBeforeSnippets == null ? this.text : textBeforeSnippets;
+            this.snippetWords = snippetWords;
             this.sendUnavailable = sendUnavailable;
         }
     }
@@ -316,12 +320,18 @@ public final class RamblerTextPipeline {
                     + " imeAction=" + result.imeActionToTrigger);
 
             String statsText = result.textBeforeSnippets;
+            boolean edit = false;
             if (needDiffContext && preSurrounding != null) {
-                statsText = RamblerDictationDiff.newWords(
-                        statsText, preSurrounding.before, preSurrounding.after, kind);
+                RamblerDictationDiff.Result diff = RamblerDictationDiff.compare(
+                        statsText, preSurrounding.before, preSurrounding.selected,
+                        preSurrounding.after, kind);
+                statsText = diff.newWords;
+                // With parts from before a pause it is a dictation, wherever they went.
+                edit = diff.edit && !hasPendingJoin;
             }
             RamblerDictationStats.onDictationCommitted(
-                    ctx, result.text, statsText, priorSpeakingMs, fromPausedBar);
+                    ctx, result.text, statsText, result.snippetWords, edit,
+                    priorSpeakingMs, fromPausedBar);
 
             if (RamblerEnhancementsSettings.readHistoryEnabled(ctx)
                     && !RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
@@ -440,7 +450,8 @@ public final class RamblerTextPipeline {
             }
 
             RamblerDictationStats.onLocalDictationCommitted(
-                    context, result.text, result.textBeforeSnippets, speakingMs, waitMs);
+                    context, result.text, result.textBeforeSnippets, result.snippetWords,
+                    speakingMs, waitMs);
 
             if (RamblerEnhancementsSettings.readHistoryEnabled(context)
                     && !RamblerLearnedFixesTracker.isSensitiveOrPasswordField(editorInfo)) {
@@ -467,7 +478,7 @@ public final class RamblerTextPipeline {
                     result.imeActionToTrigger);
             if (result.imeActionToTrigger == 0) {
                 if (take != null) {
-                    take.setSpoken(RamblerTinyAsrTake.FIRST, result.textBeforeSnippets);
+                    take.setSpoken(RamblerTinyAsrTake.FIRST, result);
                 }
                 RamblerPostDictationByok.offerLanguages(
                         context, ic, editorInfo, packageName, result.text, take, deferredByByok);
@@ -537,6 +548,10 @@ public final class RamblerTextPipeline {
         if (!text.isEmpty()) {
             text = applySnippets(text, readSnippets(context));
         }
+        int snippetWords = text.equals(textBeforeSnippets)
+                ? 0
+                : Math.max(0, RamblerDictationStats.countWords(text)
+                        - RamblerDictationStats.countWords(textBeforeSnippets));
 
         // 3. Post-dictation Find & Replace (plain or regex, global or per-app).
         List<ReplaceRule> replaceRules = readReplaceRules(context);
@@ -585,7 +600,8 @@ public final class RamblerTextPipeline {
         }
 
         return new ProcessedCommit(
-                text, matchedAction, textBeforeLearnedFixes, textBeforeSnippets, sendUnavailable);
+                text, matchedAction, textBeforeLearnedFixes, textBeforeSnippets, snippetWords,
+                sendUnavailable);
     }
 
     private static boolean endsSentence(String text) {

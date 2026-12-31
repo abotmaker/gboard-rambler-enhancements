@@ -60,7 +60,9 @@ final class RamblerStatsCardView {
 
         long todayWords = stats.todayWordsFor(todayKey);
         long todaySessions = stats.todaySessionsFor(todayKey);
-        int avgWpm = stats.averageWpm();
+        boolean characters = RamblerDictationStats.showsCharactersPerMinute(context);
+        int avgWpm = characters ? stats.averageCharactersPerMinute() : stats.averageWpm();
+        int peakWpm = characters ? stats.peakCharactersPerMinute() : stats.bestWpm;
         long avgLatencyMs = stats.averageLatencyMs();
         long savedMs = stats.estimatedTimeSavedMs(baselineWpm);
         float multiplier = stats.speedMultiplier(baselineWpm);
@@ -210,9 +212,9 @@ final class RamblerStatsCardView {
             footer.append(RamblerText.get(context, R.string.rambler_stats_footer_private));
         }
         if (!compact) {
-            if (stats.bestWpm > 0) {
+            if (peakWpm > 0) {
                 footer.append(RamblerText.format(
-                        context, R.string.rambler_stats_footer_peak, Integer.valueOf(stats.bestWpm)));
+                        context, R.string.rambler_stats_footer_peak, Integer.valueOf(peakWpm)));
             }
             if (stats.lastLatencyMs > 0L) {
                 footer.append(RamblerText.format(
