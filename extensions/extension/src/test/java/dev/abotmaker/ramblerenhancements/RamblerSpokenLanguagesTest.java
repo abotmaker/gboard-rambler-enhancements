@@ -43,6 +43,8 @@ public class RamblerSpokenLanguagesTest {
     private boolean savedFeature;
     private boolean savedTools;
     private EditText editor;
+    /** Held here because the app only keeps a weak reference to the keyboard. */
+    private InputMethodService keyboard;
     private int inputType;
     private final List<RamblerTinyAsrRuntime.Part> parts =
             new ArrayList<RamblerTinyAsrRuntime.Part>();
@@ -123,7 +125,7 @@ public class RamblerSpokenLanguagesTest {
     }
 
     private void openField() {
-        RamblerPostDictationByok.onImeStartInputView(new InputMethodService() {
+        keyboard = new InputMethodService() {
             @Override
             public InputConnection getCurrentInputConnection() {
                 return new BaseInputConnection(editor, true) {
@@ -138,7 +140,8 @@ public class RamblerSpokenLanguagesTest {
             public EditorInfo getCurrentInputEditorInfo() {
                 return field();
             }
-        }, field());
+        };
+        RamblerPostDictationByok.onImeStartInputView(keyboard, field());
     }
 
     private void speak(String... codes) {
