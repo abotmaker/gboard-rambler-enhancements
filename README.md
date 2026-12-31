@@ -16,6 +16,20 @@ Rambler is already inside Gboard, but Google [only turns it on for some Pixel ph
 
 **[Install](#get-it)** · **[Features](#what-you-get)** · **[Use it with GboardWu](#use-it-with-gboardwu)** · **[Help](#help)**
 
+### Ask your AI
+
+Don't want to read? Copy this into ChatGPT, Gemini, Claude or any other AI that can open links:
+
+```text
+Help me with Gboard Rambler Enhancements. Read these two pages first:
+https://raw.githubusercontent.com/abotmaker/gboard-rambler-enhancements/main/README.md
+https://raw.githubusercontent.com/abotmaker/gboard-rambler-enhancements/main/TROUBLESHOOTING.md
+
+Then ask me what I need: installing it, finding a setting or fixing a problem.
+Use simple words and give me one step at a time.
+Only use what the pages say. If you can't open them or the answer isn't there, tell me.
+```
+
 ## Get it
 
 You need Android 12L or newer. Your normal Gboard stays as it is.
