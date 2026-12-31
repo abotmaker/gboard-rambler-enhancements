@@ -405,6 +405,31 @@ public class RamblerSpokenLanguagesTest {
     }
 
     @Test
+    public void aSnippetCountsAsWhatWasSaidWhenTheLanguageIsSwitched() {
+        RamblerTextPipeline.writeSnippets(context, Collections.singletonList(
+                new RamblerTextPipeline.SnippetRule(
+                        "s1", "my bio", "one two three four five six seven eight nine ten", true)));
+        speak("en", "hi");
+        inLanguage.put("hi", "नमस्ते राहुल जी");
+        dictate("Ten more words that were said before this one here.");
+        assertEquals(10L, RamblerDictationStats.readSnapshot(context).totalWords);
+
+        editor.setText("");
+        dictate("my bio");
+        assertTrue(text().contains("nine ten"));
+        assertEquals(12L, RamblerDictationStats.readSnapshot(context).totalWords);
+
+        tap(chip("hi"));
+        assertEquals("नमस्ते राहुल जी", text());
+        assertEquals(13L, RamblerDictationStats.readSnapshot(context).totalWords);
+        // And back again.
+        tap(chip(RamblerTinyAsrTake.FIRST));
+        assertTrue(text().contains("nine ten"));
+        assertEquals(12L, RamblerDictationStats.readSnapshot(context).totalWords);
+        assertEquals(2L, RamblerDictationStats.readSnapshot(context).totalSessions);
+    }
+
+    @Test
     public void wordsEditedWhileTheAiWorksAreNotOfferedAgain() throws Exception {
         useAi();
         RamblerEnhancementsSettings.writeVoiceTranslateEnabled(context, true);

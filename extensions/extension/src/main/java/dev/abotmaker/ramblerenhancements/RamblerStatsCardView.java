@@ -19,7 +19,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Renders the private, on-device Dictation Stats card in both compact Hub mode and full
@@ -130,13 +129,13 @@ final class RamblerStatsCardView {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         TextView heroValue = new TextView(context);
-        heroValue.setText(RamblerDictationStats.formatTimeSaved(savedMs, !stats.isEmpty()));
+        heroValue.setText(RamblerDictationStats.formatTimeSaved(context, savedMs, !stats.isEmpty()));
         heroValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         heroValue.setTypeface(RamblerUiKit.FONT_MEDIUM);
         heroValue.setTextColor(stats.isEmpty() ? pal.secondary : pal.accent);
         LinearLayout.LayoutParams heroValParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        heroValParams.leftMargin = dp(context, 10);
+        heroValParams.setMarginStart(dp(context, 10));
         heroBox.addView(heroValue, heroValParams);
 
         LinearLayout.LayoutParams heroParams = matchWrap();
@@ -171,14 +170,14 @@ final class RamblerStatsCardView {
                         context,
                         pal,
                         RamblerText.get(context, R.string.rambler_stats_metric_avg_wpm),
-                        RamblerDictationStats.formatWpm(avgWpm)),
+                        RamblerDictationStats.formatWpm(context, avgWpm)),
                 gridTileParams(context, 0, dp(context, 6)));
         row2.addView(
                 metricTile(
                         context,
                         pal,
                         RamblerText.get(context, R.string.rambler_stats_metric_avg_latency),
-                        RamblerDictationStats.formatLatency(avgLatencyMs)),
+                        RamblerDictationStats.formatLatency(context, avgLatencyMs)),
                 gridTileParams(context, dp(context, 6), 0));
         LinearLayout.LayoutParams row2Params = matchWrap();
         row2Params.topMargin = dp(context, 8);
@@ -219,7 +218,7 @@ final class RamblerStatsCardView {
                 footer.append(RamblerText.format(
                         context,
                         R.string.rambler_stats_footer_last,
-                        RamblerDictationStats.formatLatency(stats.lastLatencyMs)));
+                        RamblerDictationStats.formatLatency(context, stats.lastLatencyMs)));
             }
         } else {
             footer.append(RamblerText.get(context, R.string.rambler_stats_footer_tap_details));
@@ -491,20 +490,17 @@ final class RamblerStatsCardView {
 
                 if (b.words > 0L && (b.isToday || b.words == maxWords)) {
                     countPaint.setColor(b.isToday ? pal.accent : pal.secondary);
-                    canvas.drawText(formatShortCount(b.words), cx, barRect.top - 3f * density, countPaint);
+                    canvas.drawText(
+                            RamblerDictationStats.formatShortCount(getContext(), b.words),
+                            cx,
+                            barRect.top - 3f * density,
+                            countPaint);
                 }
 
                 labelPaint.setTypeface(b.isToday ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
                 labelPaint.setColor(b.isToday ? pal.accent : pal.secondary);
                 canvas.drawText(b.shortLabel, cx, h - 2f * density, labelPaint);
             }
-        }
-
-        private static String formatShortCount(long words) {
-            if (words >= 1000L) {
-                return String.format(Locale.US, "%.1fk", words / 1000.0);
-            }
-            return Long.toString(words);
         }
     }
 
@@ -579,11 +575,11 @@ final class RamblerStatsCardView {
     }
 
     private static LinearLayout.LayoutParams gridTileParams(
-            Context context, int leftMargin, int rightMargin) {
+            Context context, int startMargin, int endMargin) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        params.leftMargin = leftMargin;
-        params.rightMargin = rightMargin;
+        params.setMarginStart(startMargin);
+        params.setMarginEnd(endMargin);
         return params;
     }
 

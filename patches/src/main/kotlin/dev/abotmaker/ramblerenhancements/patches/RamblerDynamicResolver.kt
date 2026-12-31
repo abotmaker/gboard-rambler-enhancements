@@ -223,6 +223,8 @@ internal data class CommitPipelineTargets(
     val pcnEndBatchEditMethod: String = "u",
     val pcnDeleteSurroundingMethod: String = "t",
     val pcnCommitTextMethod: String = "r",
+    /** Holds whether Gboard only inserts new words, or null if that could not be proven. */
+    val appendedRegister: Int? = null,
 )
 
 internal data class VoiceLifecycleTargets(
@@ -1437,7 +1439,90 @@ internal object RamblerDynamicResolver {
             pcnEndBatchEditMethod = endBatchMethod ?: "u",
             pcnDeleteSurroundingMethod = deleteSurroundingMethod ?: "t",
             pcnCommitTextMethod = commitTextMethod ?: "r",
+            appendedRegister = resolveAppendedRegister(insns, beginBatchIdx + 1, branchIdx),
         )
+    }
+
+    /**
+     * The register that decides between inserting only the new words and replacing the whole text.
+     * Gboard keeps `Optional.isPresent()` in it. Only returned if it holds that answer on every way
+     * through the code, both at the hook and at the branch, as reading anything else there would
+     * keep the class from loading. Counting words works without it.
+     */
+    internal fun resolveAppendedRegister(
+        insns: List<Instruction>,
+        insertIndex: Int,
+        branchIndex: Int,
+    ): Int? {
+        if (insertIndex !in 1..branchIndex) return null
+        val register = (insns.getOrNull(branchIndex) as? OneRegisterInstruction)
+            ?.takeIf { it.opcode == Opcode.IF_EQZ }
+            ?.registerA ?: return null
+        val presentIdx = (insertIndex - 1 downTo 0).firstOrNull { idx ->
+            val ref = (insns[idx] as? ReferenceInstruction)?.reference as? MethodReference
+            ref != null && ref.name == "isPresent" && ref.returnType == "Z" &&
+                ref.parameterTypes.isEmpty() && ref.definingClass.endsWith("/util/Optional;")
+        } ?: return null
+        val answerIdx = presentIdx + 1
+        if (insns[answerIdx].opcode != Opcode.MOVE_RESULT) return null
+
+        val addresses = IntArray(insns.size)
+        for (idx in 1 until insns.size) addresses[idx] = addresses[idx - 1] + insns[idx - 1].codeUnits
+        val indexAt = addresses.withIndex().associate { (idx, address) -> address to idx }
+        fun nextOf(idx: Int): List<Int> {
+            val insn = insns[idx]
+            val next = mutableListOf<Int>()
+            if (insn.opcode.canContinue()) next.add(idx + 1)
+            if (insn is OffsetInstruction) {
+                val target = indexAt[addresses[idx] + insn.codeOffset]
+                val payload = target?.let { insns[it] } as? SwitchPayload
+                if (payload != null) {
+                    payload.switchElements.mapNotNullTo(next) { indexAt[addresses[idx] + it.offset] }
+                } else if (target != null) {
+                    next.add(target)
+                }
+            }
+            return next
+        }
+
+        // Follows every way from the answer to the branch. The value is the registers that hold the
+        // answer there whichever way was taken.
+        val region = answerIdx..branchIndex
+        val holding = arrayOfNulls<Set<Int>>(insns.size)
+        val open = ArrayDeque<Int>()
+        fun reach(idx: Int, registers: Set<Int>) {
+            if (idx !in region) return
+            val known = holding[idx]
+            val merged = known?.intersect(registers) ?: registers
+            if (merged != known) {
+                holding[idx] = merged
+                open.add(idx)
+            }
+        }
+        reach(answerIdx, emptySet())
+        for (idx in insns.indices) {
+            // Code that gets in without asking for the answer, and error handlers, don't have it.
+            if (idx !in region && idx != presentIdx) nextOf(idx).forEach { reach(it, emptySet()) }
+            if (idx in region && insns[idx].opcode == Opcode.MOVE_EXCEPTION) reach(idx, emptySet())
+        }
+        while (open.isNotEmpty()) {
+            val idx = open.removeFirst()
+            val insn = insns[idx]
+            val before = holding[idx].orEmpty()
+            var after = before
+            if (insn is OneRegisterInstruction && insn.opcode.setsRegister()) {
+                after = after - insn.registerA
+                if (insn.opcode.setsWideRegister()) after = after - (insn.registerA + 1)
+                val isCopy = insn is TwoRegisterInstruction && insn.registerB in before &&
+                    (insn.opcode == Opcode.MOVE || insn.opcode == Opcode.MOVE_FROM16 ||
+                        insn.opcode == Opcode.MOVE_16)
+                if (idx == answerIdx || isCopy) after = after + insn.registerA
+            }
+            nextOf(idx).forEach { reach(it, after) }
+        }
+        return register.takeIf {
+            holding[insertIndex]?.contains(it) == true && holding[branchIndex]?.contains(it) == true
+        }
     }
 
     fun resolveVoiceLifecycleTargets(

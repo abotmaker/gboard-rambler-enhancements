@@ -110,6 +110,16 @@
     <string name="rambler_stats_baseline_45">45 WPM</string>
     <string name="rambler_stats_baseline_50">50 WPM (fast thumb typer)</string>
     <string name="rambler_stats_baseline_60">60 WPM (very fast)</string>
+    <string name="rambler_stats_value_wpm">%1$s WPM</string>
+    <string name="rambler_stats_latency_ms">%1$s ms</string>
+    <string name="rambler_stats_latency_s">%1$.2fs</string>
+    <string name="rambler_stats_time_under_1s">&lt; 1s</string>
+    <string name="rambler_stats_time_s">%1$ds</string>
+    <string name="rambler_stats_time_m">%1$dm</string>
+    <string name="rambler_stats_time_m_s">%1$dm %2$ds</string>
+    <string name="rambler_stats_time_h">%1$dh</string>
+    <string name="rambler_stats_time_h_m">%1$dh %2$dm</string>
+    <string name="rambler_stats_short_k">%1$.1fk</string>
 
     <!-- Fix & Learn dialog -->
     <string name="rambler_fix_dialog_title">Fix &amp; learn</string>

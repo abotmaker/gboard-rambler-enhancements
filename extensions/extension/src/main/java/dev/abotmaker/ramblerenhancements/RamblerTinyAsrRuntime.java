@@ -121,6 +121,8 @@ public final class RamblerTinyAsrRuntime {
     /** The finished parts of a dictation that was paused. */
     private static final List<String> SEGMENTS = new ArrayList<String>();
     private static long spokenMs;
+    /** Elapsed time when the user stopped listening to finish, for wait-time stats (0 if paused). */
+    private static long commitRequestedElapsedMs;
     /** What was heard in those parts, and the languages it was written down in. */
     private static final List<RamblerTinyAsrAudio> RECORDINGS = new ArrayList<RamblerTinyAsrAudio>();
     private static final Set<String> LANGUAGES_USED = new LinkedHashSet<String>();
@@ -495,15 +497,18 @@ public final class RamblerTinyAsrRuntime {
     public static void stopAndCommit() {
         Part part = activePart;
         if (state == State.PAUSED) {
+            commitRequestedElapsedMs = 0L;
             RamblerDictationHaptics.playCue(appContext, RamblerDictationHaptics.Cue.STOP);
             commitSegments();
         } else if (state == State.PAUSING) {
             commitAfterPause = true;
             resumeAfterPause = false;
+            commitRequestedElapsedMs = SystemClock.elapsedRealtime();
             RamblerTinyAsrBar.showFinishing(appContext);
         } else if (state == State.LISTENING && part != null) {
             state = State.FINISHING;
             part.stopRecording();
+            commitRequestedElapsedMs = part.stopElapsedMs;
             RamblerTinyAsrBar.showFinishing(part.appContext);
             if (showsLivePreview(part.appContext)) {
                 RamblerLivePreviewOverlay.markProcessing();
@@ -627,6 +632,9 @@ public final class RamblerTinyAsrRuntime {
             endDictation();
             RamblerDictationHaptics.playCue(part.appContext, RamblerDictationHaptics.Cue.ERROR);
         } else {
+            if (commitRequestedElapsedMs == 0L && part.stopElapsedMs > 0L) {
+                commitRequestedElapsedMs = part.stopElapsedMs;
+            }
             commitSegments();
         }
     }
@@ -661,6 +669,9 @@ public final class RamblerTinyAsrRuntime {
         List<RamblerTinyAsrAudio> recordings = new ArrayList<RamblerTinyAsrAudio>(RECORDINGS);
         List<String> languages = new ArrayList<String>(LANGUAGES_USED);
         long length = spokenMs;
+        long waitMs = commitRequestedElapsedMs > 0L
+                ? Math.max(0L, SystemClock.elapsedRealtime() - commitRequestedElapsedMs)
+                : 0L;
         boolean restart = restartAfterFinish;
         restartAfterFinish = false;
         boolean inserting = !words.isEmpty() && !fieldLeft;
@@ -672,7 +683,8 @@ public final class RamblerTinyAsrRuntime {
                         ctx, RamblerText.get(ctx, R.string.rambler_local_asr_toast_nothing_heard));
                 RamblerDictationHaptics.playCue(ctx, RamblerDictationHaptics.Cue.ERROR);
             }
-        } else if (fieldLeft || !insert(ctx, words, takeOf(ctx, recordings, languages, restart))) {
+        } else if (fieldLeft || !insert(
+                ctx, words, takeOf(ctx, recordings, languages, restart), length, waitMs)) {
             RamblerLog.w(TAG, "could not insert, keeping the words: fieldLeft=" + fieldLeft);
             SEGMENTS.addAll(words);
             RECORDINGS.addAll(recordings);
@@ -762,6 +774,7 @@ public final class RamblerTinyAsrRuntime {
         RECORDINGS.clear();
         LANGUAGES_USED.clear();
         spokenMs = 0L;
+        commitRequestedElapsedMs = 0L;
         resumeAfterPause = false;
         commitAfterPause = false;
         pausedByLeaving = false;
@@ -1243,7 +1256,8 @@ public final class RamblerTinyAsrRuntime {
 
     /** @return false if nothing was inserted, so the words can be kept. */
     private static boolean insert(
-            Context context, List<String> segments, RamblerTinyAsrTake take) {
+            Context context, List<String> segments, RamblerTinyAsrTake take,
+            long speakingMs, long waitMs) {
         InputMethodService ims = RamblerPostDictationByok.activeImeServiceOrNull();
         InputConnection ic = ims == null ? null : ims.getCurrentInputConnection();
         if (ic == null) {
@@ -1256,7 +1270,7 @@ public final class RamblerTinyAsrRuntime {
         // The parts never repeat what is already in the text box, as cloud ones can.
         return RamblerTextPipeline.commitFromLocalAsr(
                 context, ic, editorInfo, RamblerPauseResumeRuntime.joinSegments(segments, null),
-                take);
+                take, speakingMs, waitMs);
     }
 
     /**

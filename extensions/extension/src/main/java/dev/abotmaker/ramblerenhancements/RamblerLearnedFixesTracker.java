@@ -477,10 +477,14 @@ public final class RamblerLearnedFixesTracker {
      * Reads pre-commit surrounding anchors right before Gboard commits dictated text.
      */
     public static SurroundingText readAnchorsBeforeCommit(Object pcn) {
-        if (pcn == null) {
+        return readSurroundingBeforeCommit(pcn, ANCHOR_LENGTH);
+    }
+
+    static SurroundingText readSurroundingBeforeCommit(Object pcn, int reach) {
+        if (pcn == null || reach <= 0) {
             return null;
         }
-        return readSurroundingFromPcn(pcn, ANCHOR_LENGTH);
+        return readSurroundingFromPcn(pcn, reach);
     }
 
     /**

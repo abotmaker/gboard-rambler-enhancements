@@ -50,6 +50,8 @@ public class RamblerSettingsSearchTest {
                     + "|_error$|^uikit_|^pd_common_enabled$|^prod_enabled_checkbox$"
                     // Shown on the page itself once an AI service is set up.
                     + "|^pd_byok_footer_ready$"
+                    // Dynamic numeric unit formatters for the stats card.
+                    + "|^stats_(value_|latency_|time_|short_)"
                     // Not used by any screen.
                     + "|^wt_row_fix_|^pd_translate_enable_summary$|^pd_translate_default_(title|empty)$"
                     + "|^pd_byok_status_ready$|^pd_tpl_example_summary$");

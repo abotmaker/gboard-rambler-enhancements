@@ -414,6 +414,10 @@ internal fun installCommitPipelineHook(targets: CommitPipelineTargets) {
     val textReg = targets.textRegister
     targets.targetMethod.addInstructions(
         targets.insertIndex,
+        // A range call reaches any register, and this one is usually above v15.
+        targets.appendedRegister?.let {
+            "invoke-static/range {v$it .. v$it}, $TEXT_PIPELINE_TYPE->noteCommitKind(I)V\n"
+        }.orEmpty() +
         """
         invoke-static {v$pcnReg, v$textReg}, $TEXT_PIPELINE_TYPE->processCommitText(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;
         move-result-object v$textReg

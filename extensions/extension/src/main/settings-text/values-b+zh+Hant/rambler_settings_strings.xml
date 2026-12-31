@@ -197,4 +197,14 @@
     <string name="rambler_local_asr_bar_expand_cd">顯示完整鍵盤</string>
     <string name="rambler_local_asr_bar_cancel_cd">取消聽寫</string>
     <string name="rambler_local_asr_bar_language_cd">語言：%1$s。輕觸即可切換。</string>
+    <string name="rambler_stats_value_wpm">%1$s 字/分</string>
+    <string name="rambler_stats_latency_ms">%1$s 毫秒</string>
+    <string name="rambler_stats_latency_s">%1$.2f 秒</string>
+    <string name="rambler_stats_time_under_1s">&lt; 1 秒</string>
+    <string name="rambler_stats_time_s">%1$d 秒</string>
+    <string name="rambler_stats_time_m">%1$d 分</string>
+    <string name="rambler_stats_time_m_s">%1$d 分 %2$d 秒</string>
+    <string name="rambler_stats_time_h">%1$d 小時</string>
+    <string name="rambler_stats_time_h_m">%1$d 小時 %2$d 分</string>
+    <string name="rambler_stats_short_k">%1$.1fk</string>
 </resources>

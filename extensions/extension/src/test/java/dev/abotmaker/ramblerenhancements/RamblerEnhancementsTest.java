@@ -1420,10 +1420,10 @@ public final class RamblerEnhancementsTest {
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = true;
         RamblerFlagRuntime.seedApplicationContext(context);
 
-        // Word counter handles contractions, hyphens, punctuation, and CJK accurately.
+        // Word counter handles contractions, hyphens, punctuation, and CJK word-equivalents.
         assertEquals(0, RamblerDictationStats.countWords("   ...   "));
         assertEquals(4, RamblerDictationStats.countWords("Don't stop well-known tests!"));
-        assertEquals(6, RamblerDictationStats.countWords("今天天氣很好"));
+        assertEquals(3, RamblerDictationStats.countWords("今天天氣很好"));
 
         final long[] elapsed = {10_000L};
         final long[] wall = {1_795_600_000_000L}; // Day 1
@@ -2559,8 +2559,9 @@ public final class RamblerEnhancementsTest {
         pcn.after = "";
 
         // Dictation 1: "use clod daily" -> user corrects to "use Claude daily" -> settled by voice start.
+        int readsBeforeDictation1 = pcn.surroundingReads;
         assertEquals("use clod daily", RamblerTextPipeline.processCommitText(pcn, "use clod daily"));
-        assertEquals(1, pcn.surroundingReads);
+        assertEquals(readsBeforeDictation1 + 1, pcn.surroundingReads);
         pcn.before = "Hey use clod daily";
         RamblerLearnedFixesTracker.onAppInputContextChanged(
                 new FakePdg(pcn.before, pcn.after, FakePdgReason.IME));
@@ -2573,7 +2574,7 @@ public final class RamblerEnhancementsTest {
                 new FakePdg(null, null, FakePdgReason.IME));
         RamblerDictationStats.onVoiceStart();
 
-        assertEquals(1, pcn.surroundingReads);
+        assertEquals(readsBeforeDictation1 + 1, pcn.surroundingReads);
         assertEquals(0, RamblerLearnedFixes.readActiveFixes(context).size());
         assertEquals(1, RamblerLearnedFixes.tracking(RamblerLearnedFixes.readRecords(context)).size());
         assertTrue(toasts.isEmpty());

@@ -616,6 +616,154 @@ class RamblerEnhancementsPatchTest {
         assertEquals(com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE, first.opcode)
     }
 
+    /** Gboard's commit method in short: isPresent(), a copy to a high register, and the branch. */
+    private fun commitInstructions(
+        extra: com.android.tools.smali.dexlib2.iface.instruction.Instruction? = null,
+        extraAt: Int = 0,
+        optionalMethod: String = "isPresent",
+    ): List<com.android.tools.smali.dexlib2.iface.instruction.Instruction> {
+        fun call(opcode: com.android.tools.smali.dexlib2.Opcode, type: String, name: String, returns: String) =
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction35c(
+                opcode, 1, 9, 0, 0, 0, 0,
+                com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference(
+                    type, name, emptyList(), returns,
+                ),
+            )
+        val list = mutableListOf<com.android.tools.smali.dexlib2.iface.instruction.Instruction>(
+            call(com.android.tools.smali.dexlib2.Opcode.INVOKE_VIRTUAL, "Lj$/util/Optional;", optionalMethod, "Z"),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(
+                com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT, 10,
+            ),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction22x(
+                com.android.tools.smali.dexlib2.Opcode.MOVE_FROM16, 20, 10,
+            ),
+            call(com.android.tools.smali.dexlib2.Opcode.INVOKE_INTERFACE, "Lpfg;", "n", "V"),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21t(
+                com.android.tools.smali.dexlib2.Opcode.IF_EQZ, 20, 3,
+            ),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(
+                com.android.tools.smali.dexlib2.Opcode.RETURN_VOID,
+            ),
+        )
+        if (extra != null) list.add(extraAt, extra)
+        return list
+    }
+
+    @Test
+    fun commitHookOnlyReadsGboardsAppendAnswerWhenItIsProven() {
+        fun setsInt(register: Int) =
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21s(
+                com.android.tools.smali.dexlib2.Opcode.CONST_16, register, 1,
+            )
+        // The hook goes in after n(), at 4, right before the branch.
+        assertEquals(20, RamblerDynamicResolver.resolveAppendedRegister(commitInstructions(), 4, 4))
+        // An unrelated register in between is fine.
+        assertEquals(
+            20,
+            RamblerDynamicResolver.resolveAppendedRegister(commitInstructions(setsInt(7), 4), 4, 5),
+        )
+        // Written again after the hook, before it, or a copy of something else: left alone.
+        assertEquals(
+            null,
+            RamblerDynamicResolver.resolveAppendedRegister(commitInstructions(setsInt(20), 4), 4, 5),
+        )
+        assertEquals(
+            null,
+            RamblerDynamicResolver.resolveAppendedRegister(commitInstructions(setsInt(20), 3), 5, 5),
+        )
+        assertEquals(
+            null,
+            RamblerDynamicResolver.resolveAppendedRegister(commitInstructions(setsInt(10), 2), 5, 5),
+        )
+        assertEquals(
+            null,
+            RamblerDynamicResolver.resolveAppendedRegister(
+                commitInstructions(optionalMethod = "isEmpty"), 4, 4,
+            ),
+        )
+    }
+
+    /** As in Gboard 18.8.3: both ways copy the answer, but one then reuses its first register. */
+    @Test
+    fun appendAnswerIsFollowedThroughBothWaysOfTheRealCode() {
+        fun copy() = com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction22x(
+            com.android.tools.smali.dexlib2.Opcode.MOVE_FROM16, 20, 10,
+        )
+        fun code(secondWay: com.android.tools.smali.dexlib2.iface.instruction.Instruction) = listOf(
+            commitInstructions()[0], // 0: isPresent()
+            commitInstructions()[1], // 3: v10 = answer
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21t(
+                com.android.tools.smali.dexlib2.Opcode.IF_EQZ, 14, 6, // 4: to 10
+            ),
+            copy(), // 6
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(
+                com.android.tools.smali.dexlib2.Opcode.CONST_4, 10, 0, // 8: v10 is reused
+            ),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10t(
+                com.android.tools.smali.dexlib2.Opcode.GOTO, 3, // 9: to 12
+            ),
+            secondWay, // 10
+            commitInstructions()[3], // 12: n()
+            commitInstructions()[4], // 15: if-eqz v20
+            commitInstructions()[5],
+            commitInstructions()[5],
+        )
+        assertEquals(20, RamblerDynamicResolver.resolveAppendedRegister(code(copy()), 8, 8))
+        // One of the two ways brings something else.
+        assertEquals(
+            null,
+            RamblerDynamicResolver.resolveAppendedRegister(
+                code(
+                    com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction21s(
+                        com.android.tools.smali.dexlib2.Opcode.CONST_16, 20, 1,
+                    ),
+                ),
+                8, 8,
+            ),
+        )
+    }
+
+    @Test
+    fun commitHookPassesTheAnswerFirstAndWorksWithoutIt() {
+        for (register in listOf(20, null)) {
+            val method = app.morphe.patcher.util.proxy.mutableTypes.MutableMethod(
+                com.android.tools.smali.dexlib2.immutable.ImmutableMethod(
+                    "Lfiu;", "G", emptyList(), "V",
+                    com.android.tools.smali.dexlib2.AccessFlags.PUBLIC.value,
+                    emptySet(), emptySet(),
+                    com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation(
+                        50, commitInstructions(), emptyList(), emptyList(),
+                    ),
+                ),
+            )
+            installCommitPipelineHook(
+                CommitPipelineTargets(
+                    targetMethod = method,
+                    insertIndex = 4,
+                    pcnRegister = 1,
+                    textRegister = 3,
+                    pcnGetEditorInfoMethod = "l",
+                    pcnPerformActionMethod = "y",
+                    appendedRegister = register,
+                ),
+            )
+            val added = method.implementation!!.instructions.drop(4)
+            val names = added
+                .mapNotNull {
+                    (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)?.reference
+                        as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                }
+                .map { it.name }
+            assertEquals(listOfNotNull("noteCommitKind".takeIf { register != null }, "processCommitText"), names)
+            if (register != null) {
+                val call = added.first() as
+                    com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+                assertEquals(register, call.startRegister)
+                assertEquals(1, call.registerCount)
+            }
+        }
+    }
+
     @Test
     fun voiceLifecycleStatsHooksInjectZeroArgStaticCallsAtEntry() {
         fun stubMethod(name: String, params: List<String>) =

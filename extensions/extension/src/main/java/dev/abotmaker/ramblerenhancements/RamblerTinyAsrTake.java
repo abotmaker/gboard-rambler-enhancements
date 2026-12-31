@@ -24,6 +24,8 @@ final class RamblerTinyAsrTake {
     /** Another of the user's languages that it sounds like. */
     String suggested;
     private final Map<String, String> texts = new HashMap<String, String>();
+    /** The same texts before snippets were filled in, which is what the stats count. */
+    private final Map<String, String> spoken = new HashMap<String, String>();
     private volatile boolean released;
 
     RamblerTinyAsrTake(
@@ -54,6 +56,16 @@ final class RamblerTinyAsrTake {
 
     void setText(String language, String text) {
         texts.put(language, text);
+    }
+
+    /** What was said in that language, without the text of any snippet, or null. */
+    String spoken(String language) {
+        String words = spoken.get(language);
+        return words == null ? text(language) : words;
+    }
+
+    void setSpoken(String language, String words) {
+        spoken.put(language, words);
     }
 
     boolean isReleased() {

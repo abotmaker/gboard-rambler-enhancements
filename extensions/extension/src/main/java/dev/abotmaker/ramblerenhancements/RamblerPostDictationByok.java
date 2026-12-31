@@ -2010,9 +2010,11 @@ public final class RamblerPostDictationByok {
             String text = words;
             if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
                 // Never sent, even if the words ask for it: the user is still correcting them.
-                text = RamblerTextPipeline.transformText(
+                RamblerTextPipeline.ProcessedCommit result = RamblerTextPipeline.transformText(
                         context, words, RamblerTextPipeline.activeEditorInfoOrNull(),
-                        session.expectedPkg).text;
+                        session.expectedPkg);
+                text = result.text;
+                take.setSpoken(language, result.textBeforeSnippets);
             }
             take.setText(language, text);
             applyLanguage(context, session, language, text);
@@ -2033,7 +2035,10 @@ public final class RamblerPostDictationByok {
             clearActiveSession();
             return false;
         }
-        RamblerTextPipeline.replaceInHistory(context, take.text(take.shown), text);
+        String previousText = take.text(take.shown);
+        RamblerTextPipeline.replaceInHistory(context, previousText, text);
+        RamblerDictationStats.adjustLastCommittedText(
+                context, take.spoken(take.shown), take.spoken(language));
         take.shown = language;
         session.originalText = target;
         session.chipBaseText = target;

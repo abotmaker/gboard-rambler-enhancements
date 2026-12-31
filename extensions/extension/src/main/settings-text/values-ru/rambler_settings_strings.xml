@@ -118,6 +118,16 @@
     <string name="rambler_stats_baseline_45">45 слов/мин</string>
     <string name="rambler_stats_baseline_50">50 слов/мин (быстрый набор)</string>
     <string name="rambler_stats_baseline_60">60 слов/мин (очень быстрый)</string>
+    <string name="rambler_stats_value_wpm">%1$s слов/мин</string>
+    <string name="rambler_stats_latency_ms">%1$s мс</string>
+    <string name="rambler_stats_latency_s">%1$.2f с</string>
+    <string name="rambler_stats_time_under_1s">&lt; 1 с</string>
+    <string name="rambler_stats_time_s">%1$d с</string>
+    <string name="rambler_stats_time_m">%1$d мин</string>
+    <string name="rambler_stats_time_m_s">%1$d мин %2$d с</string>
+    <string name="rambler_stats_time_h">%1$d ч</string>
+    <string name="rambler_stats_time_h_m">%1$d ч %2$d мин</string>
+    <string name="rambler_stats_short_k">%1$.1f тыс.</string>
 
     <!-- Fix & Learn dialog -->
     <string name="rambler_fix_dialog_title">Исправить и запомнить</string>
