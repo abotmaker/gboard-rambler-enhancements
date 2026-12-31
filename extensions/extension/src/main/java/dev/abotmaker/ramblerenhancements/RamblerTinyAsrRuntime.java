@@ -1068,6 +1068,8 @@ public final class RamblerTinyAsrRuntime {
             }
         } catch (Throwable err) {
             RamblerLog.w(TAG, "TinyASR inference error", err);
+            // An engine that failed once may be broken inside, so the next one starts fresh.
+            unloadModelsAsync();
             failPart(part, R.string.rambler_local_asr_toast_load_failed);
         } finally {
             if (session != 0L) {
@@ -1112,6 +1114,7 @@ public final class RamblerTinyAsrRuntime {
             return take.isReleased() ? null : text;
         } catch (Throwable err) {
             RamblerLog.w(TAG, "Reading again failed", err);
+            unloadModelsAsync();
             return null;
         }
     }

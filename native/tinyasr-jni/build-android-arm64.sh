@@ -44,22 +44,39 @@ AR="$TOOLCHAIN/llvm-ar"
 STRIP="$TOOLCHAIN/llvm-strip"
 READELF="$TOOLCHAIN/llvm-readelf"
 
-echo "=== Building libtinyasr.a (aarch64-linux-android, c-api) ==="
+# A panic can't leave a Rust "C" function, not even to be caught. "C-unwind" is the same otherwise.
+# Always the same folder, as its path has a part in the bytes of the library.
+WORK="$REPO_ROOT/build/tinyasr"
+rm -rf "$REPO_ROOT/build/tinyasr"
+mkdir -p "$WORK/tinyasr"
+cp -R "$TINYASR_SRC/src" "$TINYASR_SRC/Cargo.toml" "$WORK/tinyasr/"
+cp -R "$SCRIPT_DIR/guard" "$WORK/guard"
+for file in ffi.rs lid/ffi.rs; do
+  sed -i.bak -E 's/^(pub (unsafe )?extern )"C"( fn (tinyasr|tinylid)_)/\1"C-unwind"\3/' \
+    "$WORK/tinyasr/src/$file"
+  if grep -qE '^pub (unsafe )?extern "C" fn' "$WORK/tinyasr/src/$file" \
+      || ! grep -qE '^pub unsafe extern "C-unwind" fn' "$WORK/tinyasr/src/$file"; then
+    echo "ERROR: $file of TinyASR changed, so its panics would not be caught." >&2
+    exit 1
+  fi
+done
+
+echo "=== Building libtinyasr_guard.a (aarch64-linux-android) ==="
 (
-  cd "$TINYASR_SRC"
+  cd "$WORK/guard"
   # Keeps the builder's home folder out of the panic messages in the published library.
-  RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build" \
+  RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build --remap-path-prefix=$WORK=/build" \
   CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC" \
   CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$AR" \
-  cargo build --release --target aarch64-linux-android --features c-api
+  cargo build --release --target aarch64-linux-android
 )
 
-LIB_A="$TINYASR_SRC/target/aarch64-linux-android/release/libtinyasr.a"
+LIB_A="$WORK/guard/target/aarch64-linux-android/release/libtinyasr_guard.a"
 mkdir -p "$(dirname "$OUT_SO")"
 
 echo "=== Linking 16KB-aligned libtinyasr_jni.so ==="
 "$CC" -shared -O3 -fPIC -fvisibility=hidden \
-  -I"$TINYASR_SRC/include" \
+  -I"$TINYASR_SRC/include" -I"$SCRIPT_DIR/guard" \
   "$SCRIPT_DIR/tinyasr_jni.c" \
   -Wl,--gc-sections \
   -Wl,-z,max-page-size=16384 \

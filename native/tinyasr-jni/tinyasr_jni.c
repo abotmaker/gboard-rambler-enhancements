@@ -7,8 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "tinyasr.h"
-#include "tinylid.h"
+#include "guard.h"
 
 static void write_err_out(JNIEnv *env, jobjectArray err_out, const char *msg) {
     if (err_out == NULL || msg == NULL) {
@@ -21,6 +20,24 @@ static void write_err_out(JNIEnv *env, jobjectArray err_out, const char *msg) {
             (*env)->DeleteLocalRef(env, s);
         }
     }
+}
+
+/* After a guarded call: turns a panic in it into a Java exception. */
+static int throw_if_panicked(JNIEnv *env) {
+    if (!guard_take_panic()) {
+        return 0;
+    }
+    jclass type = (*env)->FindClass(env, "java/lang/IllegalStateException");
+    if (type != NULL) {
+        (*env)->ThrowNew(env, type, "TinyASR ran into an internal error");
+        (*env)->DeleteLocalRef(env, type);
+    }
+    return 1;
+}
+
+/* Freeing happens in finally blocks, where an exception would skip what comes next. */
+static void ignore_panic(void) {
+    (void)guard_take_panic();
 }
 
 /* Official big-core pinning helper from tinyasr.h. */
@@ -93,13 +110,14 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLoadModels(
 
     char err[512];
     err[0] = '\0';
-    tinyasr_models *models = tinyasr_load_file(asr_path, vad_path, err, sizeof(err));
+    tinyasr_models *models = guarded_tinyasr_load_file(asr_path, vad_path, err, sizeof(err));
 
     (*env)->ReleaseStringUTFChars(env, j_asr_path, asr_path);
     (*env)->ReleaseStringUTFChars(env, j_vad_path, vad_path);
 
     if (models == NULL) {
-        write_err_out(env, err_out, err[0] != '\0' ? err : "tinyasr_load_file failed");
+        write_err_out(env, err_out, guard_take_panic() ? "tinyasr_load_file panicked"
+                : err[0] != '\0' ? err : "tinyasr_load_file failed");
         return 0;
     }
     return (jlong)(uintptr_t)models;
@@ -111,7 +129,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFreeModels(
     (void)env;
     (void)clazz;
     if (models_handle != 0) {
-        tinyasr_free((tinyasr_models *)(uintptr_t)models_handle);
+        guarded_tinyasr_free((tinyasr_models *)(uintptr_t)models_handle);
+        ignore_panic();
 #ifdef M_PURGE
         mallopt(M_PURGE, 0);
 #endif
@@ -124,7 +143,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSetThreads(
     (void)env;
     (void)clazz;
     if (models_handle != 0 && threads > 0) {
-        tinyasr_set_threads((tinyasr_models *)(uintptr_t)models_handle, (uint32_t)threads);
+        guarded_tinyasr_set_threads((tinyasr_models *)(uintptr_t)models_handle, (uint32_t)threads);
+        throw_if_panicked(env);
     }
 }
 
@@ -179,7 +199,7 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionNew(
     }
     char err[512];
     err[0] = '\0';
-    tinyasr_session *session = tinyasr_session_new(
+    tinyasr_session *session = guarded_tinyasr_session_new(
         (const tinyasr_models *)(uintptr_t)models_handle,
         lang,
         NULL,
@@ -189,7 +209,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionNew(
         sizeof(err));
     (*env)->ReleaseStringUTFChars(env, j_lang, lang);
     if (session == NULL) {
-        write_err_out(env, err_out, err[0] != '\0' ? err : "tinyasr_session_new failed");
+        write_err_out(env, err_out, guard_take_panic() ? "tinyasr_session_new panicked"
+                : err[0] != '\0' ? err : "tinyasr_session_new failed");
         return 0;
     }
     return (jlong)(uintptr_t)session;
@@ -211,11 +232,12 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionSetCont
     const char *title = j_title != NULL ? (*env)->GetStringUTFChars(env, j_title, NULL) : NULL;
     const char *desc = j_desc != NULL ? (*env)->GetStringUTFChars(env, j_desc, NULL) : NULL;
     const char *caption = j_caption != NULL ? (*env)->GetStringUTFChars(env, j_caption, NULL) : NULL;
-    tinyasr_session_set_context(
+    guarded_tinyasr_session_set_context(
         (tinyasr_session *)(uintptr_t)session_handle, title, desc, caption, (float)score);
     if (title != NULL) (*env)->ReleaseStringUTFChars(env, j_title, title);
     if (desc != NULL) (*env)->ReleaseStringUTFChars(env, j_desc, desc);
     if (caption != NULL) (*env)->ReleaseStringUTFChars(env, j_caption, caption);
+    throw_if_panicked(env);
 }
 
 JNIEXPORT jstring JNICALL
@@ -233,9 +255,12 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionPush(
     if (buf == NULL) {
         return NULL;
     }
-    const char *json = tinyasr_session_push(
+    const char *json = guarded_tinyasr_session_push(
         (tinyasr_session *)(uintptr_t)session_handle, buf + offset, (size_t)length);
     (*env)->ReleaseFloatArrayElements(env, j_pcm, buf, JNI_ABORT);
+    if (throw_if_panicked(env)) {
+        return NULL;
+    }
     return json != NULL ? (*env)->NewStringUTF(env, json) : NULL;
 }
 
@@ -246,7 +271,10 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionFinish(
     if (session_handle == 0) {
         return NULL;
     }
-    const char *json = tinyasr_session_finish((tinyasr_session *)(uintptr_t)session_handle);
+    const char *json = guarded_tinyasr_session_finish((tinyasr_session *)(uintptr_t)session_handle);
+    if (throw_if_panicked(env)) {
+        return NULL;
+    }
     return json != NULL ? (*env)->NewStringUTF(env, json) : NULL;
 }
 
@@ -256,7 +284,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSessionFree(
     (void)env;
     (void)clazz;
     if (session_handle != 0) {
-        tinyasr_session_free((tinyasr_session *)(uintptr_t)session_handle);
+        guarded_tinyasr_session_free((tinyasr_session *)(uintptr_t)session_handle);
+        ignore_panic();
     }
 }
 
@@ -276,7 +305,7 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileNew(
     }
     char err[512];
     err[0] = '\0';
-    tinyasr_file *file = tinyasr_file_new(
+    tinyasr_file *file = guarded_tinyasr_file_new(
         (const tinyasr_models *)(uintptr_t)models_handle,
         lang,
         beam >= 0 ? (uint32_t)beam : 0,
@@ -284,7 +313,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileNew(
         sizeof(err));
     (*env)->ReleaseStringUTFChars(env, j_lang, lang);
     if (file == NULL) {
-        write_err_out(env, err_out, err[0] != '\0' ? err : "tinyasr_file_new failed");
+        write_err_out(env, err_out, guard_take_panic() ? "tinyasr_file_new panicked"
+                : err[0] != '\0' ? err : "tinyasr_file_new failed");
         return 0;
     }
     return (jlong)(uintptr_t)file;
@@ -299,9 +329,10 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileSetContext
     }
     const char *words = (*env)->GetStringUTFChars(env, j_words, NULL);
     if (words != NULL) {
-        tinyasr_file_set_context(
+        guarded_tinyasr_file_set_context(
             (tinyasr_file *)(uintptr_t)file_handle, NULL, words, NULL, (float)score);
         (*env)->ReleaseStringUTFChars(env, j_words, words);
+        throw_if_panicked(env);
     }
 }
 
@@ -315,8 +346,9 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFilePush(
     jsize length = (*env)->GetArrayLength(env, j_pcm);
     jfloat *buf = (*env)->GetFloatArrayElements(env, j_pcm, NULL);
     if (buf != NULL) {
-        tinyasr_file_push((tinyasr_file *)(uintptr_t)file_handle, buf, (size_t)length);
+        guarded_tinyasr_file_push((tinyasr_file *)(uintptr_t)file_handle, buf, (size_t)length);
         (*env)->ReleaseFloatArrayElements(env, j_pcm, buf, JNI_ABORT);
+        throw_if_panicked(env);
     }
 }
 
@@ -326,7 +358,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileFinish(
     (void)env;
     (void)clazz;
     if (file_handle != 0) {
-        tinyasr_file_finish((tinyasr_file *)(uintptr_t)file_handle);
+        guarded_tinyasr_file_finish((tinyasr_file *)(uintptr_t)file_handle);
+        throw_if_panicked(env);
     }
 }
 
@@ -337,7 +370,10 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileNext(
     if (file_handle == 0) {
         return NULL;
     }
-    const char *json = tinyasr_file_next((tinyasr_file *)(uintptr_t)file_handle);
+    const char *json = guarded_tinyasr_file_next((tinyasr_file *)(uintptr_t)file_handle);
+    if (throw_if_panicked(env)) {
+        return NULL;
+    }
     return json != NULL ? (*env)->NewStringUTF(env, json) : NULL;
 }
 
@@ -347,7 +383,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFileFree(
     (void)env;
     (void)clazz;
     if (file_handle != 0) {
-        tinyasr_file_free((tinyasr_file *)(uintptr_t)file_handle);
+        guarded_tinyasr_file_free((tinyasr_file *)(uintptr_t)file_handle);
+        ignore_panic();
     }
 }
 
@@ -380,17 +417,17 @@ static TinylidModel *load_lid(JNIEnv *env, jstring j_lid_path, jstring j_vad_pat
     size_t len = 0;
     uint8_t *data = read_file(env, j_lid_path, &len);
     if (data != NULL) {
-        lid = tinylid_load(data, len);
+        lid = guarded_tinylid_load(data, len);
         free(data);
     }
     if (lid == NULL) {
         return NULL;
     }
     data = read_file(env, j_vad_path, &len);
-    int ready = data != NULL && tinylid_set_vad(lid, data, len) == 0;
+    int ready = data != NULL && guarded_tinylid_set_vad(lid, data, len) == 0;
     free(data);
     if (!ready) {
-        tinylid_free(lid);
+        guarded_tinylid_free(lid);
         return NULL;
     }
     return lid;
@@ -417,6 +454,7 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLanguageScores
     }
     TinylidModel *lid = load_lid(env, j_lid_path, j_vad_path);
     if (lid == NULL) {
+        throw_if_panicked(env);
         return NULL;
     }
     jfloatArray result = NULL;
@@ -428,7 +466,7 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLanguageScores
     if (speech != NULL && probs != NULL) {
         jfloat *pcm = (*env)->GetFloatArrayElements(env, j_pcm, NULL);
         if (pcm != NULL) {
-            heard = tinylid_speech(lid, pcm, (size_t)length, speech);
+            heard = guarded_tinylid_speech(lid, pcm, (size_t)length, speech);
             (*env)->ReleaseFloatArrayElements(env, j_pcm, pcm, JNI_ABORT);
         }
     }
@@ -436,7 +474,7 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLanguageScores
         heard = max_speech;
     }
     if (heard >= min_speech
-            && tinylid_predict(lid, speech, (size_t)heard, 16000, 0, probs) == 0) {
+            && guarded_tinylid_predict(lid, speech, (size_t)heard, 16000, 0, probs) == 0) {
         jsize count = (*env)->GetArrayLength(env, j_langs);
         result = (*env)->NewFloatArray(env, count);
         for (jsize i = 0; result != NULL && i < count; i++) {
@@ -461,6 +499,8 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLanguageScores
     }
     free(speech);
     free(probs);
-    tinylid_free(lid);
-    return result;
+    int panicked = throw_if_panicked(env);
+    guarded_tinylid_free(lid);
+    ignore_panic();
+    return panicked ? NULL : result;
 }
