@@ -1391,6 +1391,8 @@
     <string name="rambler_new_label">Новое</string>
     <string name="rambler_local_asr_suggest_title">Подсказывать нужный язык</string>
     <string name="rambler_local_asr_suggest_summary">После офлайн-диктовки сообщает, если речь похожа на другой ваш язык. Сам язык не меняет. Загрузка: %1$d МБ.</string>
+    <string name="rambler_local_asr_paragraphs_title">Абзацы в длинных диктовках</string>
+    <string name="rambler_local_asr_paragraphs_summary">Делит длинные офлайн-диктовки на абзацы, обычно там, где вы меняете тему. Короткие не меняются. Загрузка: %1$d МБ.</string>
     <string name="rambler_local_asr_retry_in">Повторить: %1$s</string>
     <string name="rambler_local_asr_heard_language">Похоже на: %1$s. Сменить?</string>
     <string name="rambler_local_asr_credit">Офлайн-распознавание речи: Telegram TinyASR.</string>

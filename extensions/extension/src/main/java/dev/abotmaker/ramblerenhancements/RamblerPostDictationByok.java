@@ -2007,12 +2007,12 @@ public final class RamblerPostDictationByok {
                 clearActiveSession();
                 return;
             }
-            String text = words;
+            EditorInfo field = RamblerTextPipeline.activeEditorInfoOrNull();
+            String text = RamblerTextPipeline.fitToField(words, field);
             if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS) {
                 // Never sent, even if the words ask for it: the user is still correcting them.
                 RamblerTextPipeline.ProcessedCommit result = RamblerTextPipeline.transformText(
-                        context, words, RamblerTextPipeline.activeEditorInfoOrNull(),
-                        session.expectedPkg);
+                        context, text, field, session.expectedPkg);
                 text = result.text;
                 take.setSpoken(language, result);
             }

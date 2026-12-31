@@ -179,6 +179,8 @@ public final class RamblerBackupManager {
                     new JSONArray(RamblerEnhancementsSettings.readLocalAsrLanguages(context)));
             behavior.put("offlineSuggestLanguage",
                     RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(context));
+            behavior.put("offlineParagraphs",
+                    RamblerEnhancementsSettings.readLocalAsrParagraphs(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions
@@ -649,6 +651,10 @@ public final class RamblerBackupManager {
                 if (behavior.has("offlineSuggestLanguage")) {
                     RamblerEnhancementsSettings.writeLocalAsrSuggestLanguage(
                             context, behavior.optBoolean("offlineSuggestLanguage"));
+                }
+                if (behavior.has("offlineParagraphs")) {
+                    RamblerEnhancementsSettings.writeLocalAsrParagraphs(
+                            context, behavior.optBoolean("offlineParagraphs", true));
                 }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(

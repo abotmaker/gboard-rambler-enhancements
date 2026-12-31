@@ -123,6 +123,34 @@ Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeLoadModels(
     return (jlong)(uintptr_t)models;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeSetParagraphs(
+    JNIEnv *env, jclass clazz, jlong models_handle, jstring j_path, jobjectArray err_out) {
+    (void)clazz;
+    if (models_handle == 0) {
+        return JNI_FALSE;
+    }
+    const char *path = j_path != NULL ? (*env)->GetStringUTFChars(env, j_path, NULL) : NULL;
+    if (j_path != NULL && path == NULL) {
+        write_err_out(env, err_out, "failed to read path string");
+        return JNI_FALSE;
+    }
+    char err[512];
+    err[0] = '\0';
+    int ok = guarded_tinyasr_set_para_file(
+        (tinyasr_models *)(uintptr_t)models_handle, path, err, sizeof(err));
+    if (path != NULL) {
+        (*env)->ReleaseStringUTFChars(env, j_path, path);
+    }
+    int panicked = guard_take_panic();
+    if (ok != 1) {
+        write_err_out(env, err_out, panicked ? "tinyasr_set_para_file panicked"
+                : err[0] != '\0' ? err : "tinyasr_set_para_file failed");
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
 JNIEXPORT void JNICALL
 Java_dev_abotmaker_ramblerenhancements_RamblerTinyAsrNative_nativeFreeModels(
     JNIEnv *env, jclass clazz, jlong models_handle) {

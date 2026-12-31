@@ -11,6 +11,7 @@ import android.app.Application;
 import android.content.Context;
 import android.inputmethodservice.InputMethodService;
 import android.text.Editable;
+import android.text.InputType;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -550,9 +551,60 @@ public class RamblerSpokenLanguagesTest {
     }
 
     @Test
+    public void paragraphsOnlyGoWhereTheAppTakesSeveralLines() {
+        speak("en", "hi");
+        inLanguage.put("hi", "नमस्ते।\n\nठीक है।");
+        inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        openField();
+        dictate("One.\n\nTwo.");
+        assertEquals("One.\n\nTwo.", text());
+        tap(chip("hi"));
+        assertEquals("नमस्ते।\n\nठीक है।", text());
+
+        // A search box, and a terminal, where a line break counts as Enter.
+        for (int type : new int[]{InputType.TYPE_CLASS_TEXT, InputType.TYPE_NULL}) {
+            inputType = type;
+            openField();
+            editor.setText("");
+            dictate("One.\n\nTwo.");
+            assertEquals("One. Two.", text());
+            tap(chip("hi"));
+            assertEquals("नमस्ते। ठीक है।", text());
+        }
+        assertEquals("你好。再見。", RamblerTextPipeline.withoutLineBreaks("你好。\n\n再見。"));
+    }
+
+    @Test
+    public void paragraphsNeedTheirFileAndCanBeTurnedOff() throws Exception {
+        assertNull(RamblerTinyAsrModels.resolveReadyModel(context, "en", "en").paragraphsFile);
+        install(RamblerTinyAsrModels.PARAGRAPHS);
+        File file = RamblerTinyAsrModels.packFile(context, RamblerTinyAsrModels.PARAGRAPHS);
+        // Its real size, which is much smaller than a language.
+        file.delete();
+        setSize(file, 809_036);
+        assertEquals(file,
+                RamblerTinyAsrModels.resolveReadyModel(context, "en", "en").paragraphsFile);
+        assertEquals(2, RamblerTinyAsrModels.installedPacks(context).size());
+
+        assertTrue(RamblerTinyAsrModels.setParagraphs(context, false));
+        assertNull(RamblerTinyAsrModels.resolveReadyModel(context, "en", "en").paragraphsFile);
+        assertFalse(file.exists());
+
+        // Nothing stays behind once the last language is gone.
+        setSize(file, 809_036);
+        for (RamblerTinyAsrModels.ModelPack pack : RamblerTinyAsrModels.installedPacks(context)) {
+            assertTrue(RamblerTinyAsrModels.deletePack(context, pack));
+        }
+        assertEquals(0L, RamblerTinyAsrModels.totalInstalledBytes(context));
+        assertFalse(file.exists());
+    }
+
+    @Test
     public void backupKeepsLanguagesAndStats() throws Exception {
         speak("en", "hi");
         RamblerEnhancementsSettings.writeLocalAsrSuggestLanguage(context, true);
+        assertTrue(RamblerEnhancementsSettings.readLocalAsrParagraphs(context));
+        RamblerEnhancementsSettings.writeLocalAsrParagraphs(context, false);
         RamblerDictationStats.onDictationCommitted(context, "one two three four");
         String backup = RamblerBackupManager.exportJson(context);
         assertFalse(backup.contains("one two"));
@@ -562,6 +614,7 @@ public class RamblerSpokenLanguagesTest {
         assertEquals(List.of("en", "hi"),
                 RamblerEnhancementsSettings.readLocalAsrLanguages(context));
         assertTrue(RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(context));
+        assertFalse(RamblerEnhancementsSettings.readLocalAsrParagraphs(context));
         assertEquals(4L, RamblerDictationStats.readSnapshot(context).totalWords);
 
         // This phone has more by now, and the file must not take that away or add to it.

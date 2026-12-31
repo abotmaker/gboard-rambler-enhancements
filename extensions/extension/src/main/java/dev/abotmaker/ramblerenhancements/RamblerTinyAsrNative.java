@@ -57,6 +57,13 @@ public final class RamblerTinyAsrNative {
 
     public static native long nativeLoadModels(String asrPath, String vadPath, String[] errOut);
 
+    /**
+     * Has long texts divided into paragraphs from the next session or file on, or no longer with a
+     * null path. Never call it while one is running.
+     */
+    public static native boolean nativeSetParagraphs(
+            long modelsHandle, String paragraphsPath, String[] errOut);
+
     public static native void nativeFreeModels(long modelsHandle);
 
     public static native void nativeSetThreads(long modelsHandle, int threads);

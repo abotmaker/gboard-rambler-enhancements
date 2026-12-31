@@ -135,12 +135,17 @@ public final class RamblerTinyAsrModels {
         public final ModelPack pack;
         public final File asrFile;
         public final File vadFile;
+        /** Null to write everything down as one paragraph. */
+        public final File paragraphsFile;
         public final String languageCode;
 
-        public ResolvedModel(ModelPack pack, File asrFile, File vadFile, String languageCode) {
+        public ResolvedModel(
+                ModelPack pack, File asrFile, File vadFile, File paragraphsFile,
+                String languageCode) {
             this.pack = pack;
             this.asrFile = asrFile;
             this.vadFile = vadFile;
+            this.paragraphsFile = paragraphsFile;
             this.languageCode = languageCode;
         }
     }
@@ -164,6 +169,9 @@ public final class RamblerTinyAsrModels {
     /** Tells which language is spoken, for the optional suggestion. Not a language to dictate in. */
     static final ModelPack LANGUAGE_CHECK = new ModelPack("tinylid", ".bin", 3877996L,
             "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876");
+    /** Divides long dictations into paragraphs. Comes with the first language. */
+    static final ModelPack PARAGRAPHS = new ModelPack("tinypar", ".tpar", 714826L,
+            "cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50");
     /** More buttons don't fit next to each other. */
     static final int MAX_SPOKEN_LANGUAGES = 4;
 
@@ -343,7 +351,9 @@ public final class RamblerTinyAsrModels {
 
     public static boolean isPackInstalled(Context context, ModelPack pack) {
         File f = packFile(context, pack);
-        return f != null && f.isFile() && f.length() > 1_000_000L;
+        // The paragraphs are the only ones below 1 MB.
+        return f != null && f.isFile()
+                && f.length() > Math.min(1_000_000L, pack.downloadBytes);
     }
 
     public static List<ModelPack> installedPacks(Context context) {
@@ -384,7 +394,8 @@ public final class RamblerTinyAsrModels {
         for (File f : files) {
             if (f.isFile() && (f.getName().endsWith(".tzf")
                     || VAD_FILE_NAME.equals(f.getName())
-                    || LANGUAGE_CHECK.localFileName().equals(f.getName()))) {
+                    || LANGUAGE_CHECK.localFileName().equals(f.getName())
+                    || PARAGRAPHS.localFileName().equals(f.getName()))) {
                 total += f.length();
             }
         }
@@ -418,6 +429,8 @@ public final class RamblerTinyAsrModels {
         }
         return best == null ? null : new ResolvedModel(
                 best, packFile(context, best), vadFile(context),
+                RamblerEnhancementsSettings.readLocalAsrParagraphs(context)
+                        && isPackInstalled(context, PARAGRAPHS) ? packFile(context, PARAGRAPHS) : null,
                 best.findMatchingLanguageCode(wanted));
     }
 
@@ -497,13 +510,43 @@ public final class RamblerTinyAsrModels {
         if (!RamblerEnhancementsSettings.writeLocalAsrSuggestLanguage(context, on)) {
             return false;
         }
+        downloadOrDelete(context, LANGUAGE_CHECK, on);
+        return true;
+    }
+
+    /** @return false if the choice couldn't be saved */
+    static boolean setParagraphs(Context context, boolean on) {
+        if (!RamblerEnhancementsSettings.writeLocalAsrParagraphs(context, on)) {
+            return false;
+        }
+        downloadOrDelete(context, PARAGRAPHS, on);
+        return true;
+    }
+
+    private static void downloadOrDelete(Context context, ModelPack extra, boolean on) {
         if (!on) {
-            cancelDownload(LANGUAGE_CHECK);
-            deleteFile(packFile(context, LANGUAGE_CHECK));
-        } else if (!isPackInstalled(context, LANGUAGE_CHECK)) {
+            cancelDownload(extra);
+            deleteFile(packFile(context, extra));
+        } else if (!isPackInstalled(context, extra)) {
+            startDownload(context, extra);
+        }
+    }
+
+    /**
+     * Gets what is turned on but not here: with the first language, after a backup was restored, or
+     * because it is newer than the languages. Not again after an error, until it is turned on again.
+     */
+    static void downloadMissingExtras(Context context) {
+        if (RamblerEnhancementsSettings.readLocalAsrParagraphs(context)
+                && !isPackInstalled(context, PARAGRAPHS)
+                && downloadError(PARAGRAPHS) == null) {
+            startDownload(context, PARAGRAPHS);
+        }
+        if (RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(context)
+                && !isPackInstalled(context, LANGUAGE_CHECK)
+                && downloadError(LANGUAGE_CHECK) == null) {
             startDownload(context, LANGUAGE_CHECK);
         }
-        return true;
     }
 
     private static void deleteFile(File file) {
@@ -666,6 +709,7 @@ public final class RamblerTinyAsrModels {
         if (left.isEmpty() && JOBS.isEmpty()) {
             deleteFile(vadFile(context));
             deleteFile(packFile(context, LANGUAGE_CHECK));
+            deleteFile(packFile(context, PARAGRAPHS));
         }
         if (deleted) {
             List<String> installed = installedLanguageCodes(context);
@@ -761,11 +805,10 @@ public final class RamblerTinyAsrModels {
                 ERRORS.put(pack.id, error);
             }
             notifyListeners(pack, true);
-            // Restored from a backup, or all languages were deleted in between.
-            if (error == null && pack != LANGUAGE_CHECK
-                    && RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(app)
-                    && !isPackInstalled(app, LANGUAGE_CHECK)) {
-                startDownload(app, LANGUAGE_CHECK);
+            if (error == null && CATALOG.contains(pack)) {
+                ERRORS.remove(PARAGRAPHS.id);
+                ERRORS.remove(LANGUAGE_CHECK.id);
+                downloadMissingExtras(app);
             }
         }
     }

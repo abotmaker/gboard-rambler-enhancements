@@ -99,12 +99,13 @@ public class RamblerTinyAsrModelsTest {
                 RamblerTinyAsrModels.BASE_DOWNLOAD_URL.matches(".*/resolve/[0-9a-f]{40}/models/"));
         List<RamblerTinyAsrModels.ModelPack> packs = new ArrayList<>(RamblerTinyAsrModels.CATALOG);
         packs.add(RamblerTinyAsrModels.LANGUAGE_CHECK);
+        packs.add(RamblerTinyAsrModels.PARAGRAPHS);
         Set<String> checksums = new HashSet<>();
         checksums.add(RamblerTinyAsrModels.VAD_SHA256);
         for (RamblerTinyAsrModels.ModelPack pack : packs) {
             assertTrue(pack.id, pack.sha256.matches("[0-9a-f]{64}"));
             assertTrue(pack.id, checksums.add(pack.sha256));
-            assertTrue(pack.id, pack.approxDownloadMb >= 4 && pack.approxDownloadMb <= 40);
+            assertTrue(pack.id, pack.approxDownloadMb >= 1 && pack.approxDownloadMb <= 40);
         }
         assertTrue(RamblerTinyAsrModels.VAD_SHA256.matches("[0-9a-f]{64}"));
     }

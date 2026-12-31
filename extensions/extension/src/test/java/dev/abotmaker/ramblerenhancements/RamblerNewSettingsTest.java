@@ -159,12 +159,13 @@ public class RamblerNewSettingsTest {
     @Test
     public void anUpdateMarksWhatWasAddedSinceThen() {
         updateFrom("4.3.0-dev.3");
-        assertEquals(Set.of("local_asr_language", "local_asr_suggest"), marked());
+        assertEquals(Set.of("local_asr_language", "local_asr_suggest",
+                "local_asr_paragraphs"), marked());
 
         prefs.edit().clear().commit();
         updateFrom("4.2.0");
         assertEquals(Set.of("ui_accent_color", "local_asr_engine", "local_asr_language",
-                "local_asr_suggest"), marked());
+                "local_asr_suggest", "local_asr_paragraphs"), marked());
     }
 
     @Test
@@ -178,13 +179,14 @@ public class RamblerNewSettingsTest {
     @Test
     public void versionsThatDidNotKeepTheirNumberAreRecognised() {
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.4", false);
-        assertEquals(4, marked().size());
+        assertEquals(5, marked().size());
 
         prefs.edit().clear().commit();
         RamblerEnhancementsSettings.writeVoiceEngine(
                 context, RamblerEnhancementsSettings.VOICE_ENGINE_AUTO);
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.4", false);
-        assertEquals(Set.of("local_asr_language", "local_asr_suggest"), marked());
+        assertEquals(Set.of("local_asr_language", "local_asr_suggest",
+                "local_asr_paragraphs"), marked());
     }
 
     @Test
@@ -192,10 +194,11 @@ public class RamblerNewSettingsTest {
         updateFrom("4.3.0-dev.3");
         RamblerNewSettings.markOpened(context, "local_asr_suggest");
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.5", false);
-        assertEquals(Set.of("local_asr_language"), marked());
+        assertEquals(Set.of("local_asr_language", "local_asr_paragraphs"), marked());
 
         // Back to an older version and forward again.
         RamblerNewSettings.markOpened(context, "local_asr_language");
+        RamblerNewSettings.markOpened(context, "local_asr_paragraphs");
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.3", false);
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.5", false);
         assertEquals(Set.of(), marked());
@@ -219,8 +222,9 @@ public class RamblerNewSettingsTest {
                 opened.getStringExtra(RamblerEnhancementsActivity.EXTRA_HIGHLIGHT_KEY));
 
         RamblerEnhancementsActivity page = open(RamblerEnhancementsActivity.SECTION_LOCAL_ASR);
-        List<String> both = List.of("Languages you speak", "Suggest the right language");
-        assertEquals(both, labelled(page));
+        List<String> all = List.of("Languages you speak", "Suggest the right language",
+                "Paragraphs in long dictations");
+        assertEquals(all, labelled(page));
         assertEquals(List.of(), labelled(open(null)));
         tapRow(open(null), "Online or offline");
         assertNull(Shadows.shadowOf(context).getNextStartedActivity()
@@ -238,7 +242,7 @@ public class RamblerNewSettingsTest {
 
         install("en-es-it-pt");
         assertEquals(List.of("Online or offline"), labelled(open(null)));
-        assertEquals(List.of("Languages you speak"),
+        assertEquals(List.of("Languages you speak", "Paragraphs in long dictations"),
                 labelled(open(RamblerEnhancementsActivity.SECTION_LOCAL_ASR)));
         assertTrue(RamblerNewSettings.isNew(context, "local_asr_suggest"));
     }

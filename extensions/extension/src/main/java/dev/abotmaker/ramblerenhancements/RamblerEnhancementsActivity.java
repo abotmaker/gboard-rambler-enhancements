@@ -6558,8 +6558,24 @@ public final class RamblerEnhancementsActivity extends Activity {
                     true,
                     this::showLocalAsrLanguagePicker);
             if (!switchable.isEmpty()) {
-                addLocalAsrSuggestRow(spoken);
+                addLocalAsrExtraRow(spoken, "local_asr_suggest",
+                        RamblerTinyAsrModels.LANGUAGE_CHECK,
+                        R.string.rambler_local_asr_suggest_title,
+                        R.string.rambler_local_asr_suggest_summary,
+                        RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(this),
+                        on -> RamblerTinyAsrModels.setSuggestsLanguage(this, on));
             }
+            if (!readingHiddenPage
+                    && !RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER.equals(engine)) {
+                // For languages downloaded before there were paragraphs.
+                RamblerTinyAsrModels.downloadMissingExtras(this);
+            }
+            addLocalAsrExtraRow(spoken, "local_asr_paragraphs",
+                    RamblerTinyAsrModels.PARAGRAPHS,
+                    R.string.rambler_local_asr_paragraphs_title,
+                    R.string.rambler_local_asr_paragraphs_summary,
+                    RamblerEnhancementsSettings.readLocalAsrParagraphs(this),
+                    on -> RamblerTinyAsrModels.setParagraphs(this, on));
             addGroupToParent(offline, spoken);
         }
     }
@@ -6572,32 +6588,32 @@ public final class RamblerEnhancementsActivity extends Activity {
         return TextUtils.join(" / ", signs);
     }
 
-    private void addLocalAsrSuggestRow(LinearLayout group) {
-        RamblerTinyAsrModels.ModelPack check = RamblerTinyAsrModels.LANGUAGE_CHECK;
-        int percent = RamblerTinyAsrModels.downloadPercent(check);
+    /** A setting that needs a small download of its own. */
+    private void addLocalAsrExtraRow(
+            LinearLayout group, String rowKey, RamblerTinyAsrModels.ModelPack extra,
+            int titleRes, int summaryRes, boolean on, BooleanConsumer onChange) {
+        int percent = RamblerTinyAsrModels.downloadPercent(extra);
         boolean downloading = percent != RamblerTinyAsrModels.NOT_DOWNLOADING;
-        boolean installed = RamblerTinyAsrModels.isPackInstalled(this, check);
-        RamblerTinyAsrModels.DownloadError error = RamblerTinyAsrModels.downloadError(check);
+        boolean installed = RamblerTinyAsrModels.isPackInstalled(this, extra);
+        RamblerTinyAsrModels.DownloadError error = RamblerTinyAsrModels.downloadError(extra);
         String summary = downloading
                 ? localAsrProgressText(percent)
                 : error != null && !installed
                         ? RamblerText.get(this, localAsrErrorText(error))
-                        : RamblerText.format(this, R.string.rambler_local_asr_suggest_summary,
-                                check.approxDownloadMb);
+                        : RamblerText.format(this, summaryRes, extra.approxDownloadMb);
         LinearLayout row = addGroupToggleRow(
                 group,
-                "local_asr_suggest",
-                RamblerText.get(this, R.string.rambler_local_asr_suggest_title),
+                rowKey,
+                RamblerText.get(this, titleRes),
                 null,
                 summary,
-                downloading || (installed
-                        && RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(this)),
-                on -> {
-                    RamblerTinyAsrModels.setSuggestsLanguage(this, on);
+                downloading || (installed && on),
+                checked -> {
+                    onChange.accept(checked);
                     refreshUiPreservingScroll();
                 });
         // The summary is the last line.
-        localAsrProgressViews.put(check.id, (TextView) row.getChildAt(row.getChildCount() - 1));
+        localAsrProgressViews.put(extra.id, (TextView) row.getChildAt(row.getChildCount() - 1));
     }
 
     /** What works while the phone does the dictation, naming only what was patched in. */

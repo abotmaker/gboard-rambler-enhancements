@@ -238,6 +238,8 @@ public class RamblerTinyAsrNativeTest {
     public void twoPacksWithEnglishAreNotBothCalledEnglish() throws Exception {
         createDummyInstalledPack("en-es-it-pt");
         createDummyInstalledPack("en-ru-uk");
+        // Or opening the page downloads it.
+        assertTrue(RamblerTinyAsrModels.setParagraphs(context, false));
         RamblerEnhancementsSettings.writeVoiceEngine(
                 context, RamblerEnhancementsSettings.VOICE_ENGINE_LOCAL);
         RamblerEnhancementsActivity activity = Robolectric.buildActivity(

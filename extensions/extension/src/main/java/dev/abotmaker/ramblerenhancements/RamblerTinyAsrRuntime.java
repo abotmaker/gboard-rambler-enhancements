@@ -18,6 +18,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.InputMethodSubtype;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -143,6 +144,7 @@ public final class RamblerTinyAsrRuntime {
     private static boolean workerPinned;
     private static int workerBigCores;
     private static long cachedModelsHandle;
+    private static boolean cachedWithParagraphs;
     private static String cachedPackId;
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
@@ -654,6 +656,7 @@ public final class RamblerTinyAsrRuntime {
         String words = part != null
                 ? part.earlierWords
                 : RamblerPauseResumeRuntime.joinSegments(SEGMENTS, null);
+        words = RamblerTextPipeline.withoutLineBreaks(words); // There is only room for the end.
         RamblerTinyAsrBar.showPaused(appContext, part != null ? part.totalMs() : spokenMs, words);
         if (showsLivePreview(appContext)) {
             if (!words.isEmpty()) {
@@ -799,6 +802,7 @@ public final class RamblerTinyAsrRuntime {
     private static void freeCachedModels() {
         RamblerTinyAsrNative.nativeFreeModels(cachedModelsHandle);
         cachedModelsHandle = 0L;
+        cachedWithParagraphs = false;
         cachedPackId = null;
     }
 
@@ -1202,6 +1206,19 @@ public final class RamblerTinyAsrRuntime {
                 ? languages.get(best) : null;
     }
 
+    /** Without the file, or if it can't be read, everything is one paragraph as before. */
+    private static void useParagraphs(File file) {
+        if ((file != null) == cachedWithParagraphs) {
+            return;
+        }
+        String[] error = new String[1];
+        if (!RamblerTinyAsrNative.nativeSetParagraphs(
+                cachedModelsHandle, file == null ? null : file.getAbsolutePath(), error)) {
+            RamblerLog.w(TAG, "Paragraphs failed: " + error[0]);
+        }
+        cachedWithParagraphs = file != null;
+    }
+
     /** Loads what {@code resolved} needs, in place of the pack loaded before. */
     private static boolean loadModel(RamblerTinyAsrModels.ResolvedModel resolved) {
         if (!RamblerTinyAsrNative.ensureLoaded()) {
@@ -1214,6 +1231,7 @@ public final class RamblerTinyAsrRuntime {
         }
         String packId = resolved.pack.id;
         if (cachedModelsHandle != 0L && packId.equals(cachedPackId)) {
+            useParagraphs(resolved.paragraphsFile);
             return true;
         }
         if (cachedModelsHandle != 0L) {
@@ -1232,6 +1250,7 @@ public final class RamblerTinyAsrRuntime {
         RamblerTinyAsrNative.nativeSetThreads(loaded, threads);
         cachedModelsHandle = loaded;
         cachedPackId = packId;
+        useParagraphs(resolved.paragraphsFile);
         RamblerLog.i(TAG, "loaded pack=" + packId
                 + " ms=" + (System.nanoTime() - started) / 1_000_000L + " threads=" + threads);
         return true;
@@ -1242,7 +1261,8 @@ public final class RamblerTinyAsrRuntime {
                 || !showsLivePreview(part.appContext)) {
             return;
         }
-        String soFar = joinPreview(part.earlierWords, part.words());
+        String soFar = RamblerTextPipeline.withoutLineBreaks(
+                joinPreview(part.earlierWords, part.words()));
         MAIN.post(() -> {
             if (part == activePart && state == State.LISTENING) {
                 RamblerLivePreviewOverlay.update(soFar, partial);

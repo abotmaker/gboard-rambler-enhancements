@@ -255,6 +255,14 @@ final class RamblerSettingsCatalog {
                     "detect language automatically auto-detect recognize spoken language offline",
                     RamblerUiKit.IconType.LOCAL_VOICE));
             items.add(new SettingSearchItem(
+                    "local_asr_paragraphs", "local_asr_language", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_local_asr_paragraphs_title),
+                    RamblerText.format(context, R.string.rambler_local_asr_paragraphs_summary,
+                            RamblerTinyAsrModels.PARAGRAPHS.approxDownloadMb),
+                    "paragraph line break new line blank line split long text offline "
+                            + "абзац перенос строки абзац новий рядок 段落 換行",
+                    RamblerUiKit.IconType.LOCAL_VOICE));
+            items.add(new SettingSearchItem(
                     "local_asr_packs", "local_asr_engine", sec, secLabel,
                     RamblerText.get(context, R.string.rambler_local_asr_packs_header),
                     RamblerText.get(context, R.string.rambler_local_asr_credit),

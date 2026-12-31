@@ -178,6 +178,8 @@
     <string name="rambler_new_label">新功能</string>
     <string name="rambler_local_asr_suggest_title">建議正確的語言</string>
     <string name="rambler_local_asr_suggest_summary">離線聽寫後，如果聽起來像您的另一種語言，會提醒您。不會自動切換。需下載 %1$d MB。</string>
+    <string name="rambler_local_asr_paragraphs_title">長篇聽寫自動分段</string>
+    <string name="rambler_local_asr_paragraphs_summary">將較長的離線聽寫分成段落，通常在您轉換話題時換段。短的內容不變。需下載 %1$d MB。</string>
     <string name="rambler_local_asr_retry_in">改用%1$s重試</string>
     <string name="rambler_local_asr_heard_language">聽起來像%1$s，要切換嗎？</string>
     <string name="rambler_local_asr_credit">離線語音辨識由 Telegram TinyASR 提供。</string>

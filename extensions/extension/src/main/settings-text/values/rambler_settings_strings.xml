@@ -1343,6 +1343,8 @@
     <string name="rambler_new_label">New</string>
     <string name="rambler_local_asr_suggest_title">Suggest the right language</string>
     <string name="rambler_local_asr_suggest_summary">Tells you after an offline dictation if it sounded like another of your languages. It never switches by itself. Downloads %1$d MB.</string>
+    <string name="rambler_local_asr_paragraphs_title">Paragraphs in long dictations</string>
+    <string name="rambler_local_asr_paragraphs_summary">Splits longer offline dictations into paragraphs, usually where you change the topic. Short ones stay as they are. Downloads %1$d MB.</string>
     <string name="rambler_local_asr_retry_in">Retry in %1$s</string>
     <string name="rambler_local_asr_heard_language">Heard %1$s, switch?</string>
     <string name="rambler_local_asr_credit">Offline speech recognition by Telegram TinyASR.</string>

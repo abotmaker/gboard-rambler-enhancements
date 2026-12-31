@@ -395,6 +395,7 @@ public final class RamblerTextPipeline {
         if (context == null || ic == null || rawText == null || rawText.trim().isEmpty()) {
             return false;
         }
+        rawText = fitToField(rawText, editorInfo);
         final boolean tools = RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS;
         // Outside the try: false makes the caller keep the words, so they would go in twice.
         boolean committed = false;
@@ -602,6 +603,31 @@ public final class RamblerTextPipeline {
         return new ProcessedCommit(
                 text, matchedAction, textBeforeLearnedFixes, textBeforeSnippets, snippetWords,
                 sendUnavailable);
+    }
+
+    /**
+     * Paragraphs only where the app says that it takes several lines. Elsewhere a line break can
+     * look odd, or count as Enter as it does in a terminal.
+     */
+    static String fitToField(String text, EditorInfo editorInfo) {
+        int type = editorInfo == null ? 0 : editorInfo.inputType;
+        return (type & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+                && (type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+                ? text : withoutLineBreaks(text);
+    }
+
+    static String withoutLineBreaks(String text) {
+        if (text == null || text.indexOf('\n') < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (String line : text.split("\n")) {
+            // Chinese and Japanese have no spaces between sentences.
+            if (!line.trim().isEmpty()) {
+                out.append(RamblerFlagRuntime.adjustAppendSpacing(out, null, line.trim()));
+            }
+        }
+        return out.toString();
     }
 
     private static boolean endsSentence(String text) {

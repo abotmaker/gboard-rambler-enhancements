@@ -56,6 +56,8 @@ const NO_TEXT: *const c_char = core::ptr::null();
 guarded! {
     guarded_tinyasr_load_file = tinyasr_load_file(
         asr: *const c_char, vad: *const c_char, err: *mut c_char, err_len: usize) -> *mut c_void, NONE;
+    guarded_tinyasr_set_para_file = tinyasr_set_para_file(
+        m: *mut c_void, para: *const c_char, err: *mut c_char, err_len: usize) -> i32, 0;
     guarded_tinyasr_free = tinyasr_free(m: *mut c_void);
     guarded_tinyasr_set_threads = tinyasr_set_threads(m: *mut c_void, threads: u32);
     guarded_tinyasr_session_new = tinyasr_session_new(

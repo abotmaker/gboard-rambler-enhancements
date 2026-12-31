@@ -28,6 +28,8 @@ final class RamblerNewSettings {
                     "4.3.0-dev.4"),
             new Item("local_asr_suggest", RamblerEnhancementsActivity.SECTION_LOCAL_ASR,
                     "4.3.0-dev.4"),
+            new Item("local_asr_paragraphs", RamblerEnhancementsActivity.SECTION_LOCAL_ASR,
+                    "4.3.0-dev.5"),
     };
 
     /** The settings that stand for a page that is new as a whole. */
@@ -145,6 +147,7 @@ final class RamblerNewSettings {
     private static boolean isShown(Context context, String key) {
         switch (key) {
             case "local_asr_language":
+            case "local_asr_paragraphs":
                 return !RamblerTinyAsrModels.installedPacks(context).isEmpty();
             case "local_asr_suggest":
                 return !RamblerTinyAsrModels.spokenLanguages(context).isEmpty();

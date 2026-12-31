@@ -12,6 +12,7 @@
 int32_t guard_take_panic(void);
 
 __typeof__(tinyasr_load_file) guarded_tinyasr_load_file;
+__typeof__(tinyasr_set_para_file) guarded_tinyasr_set_para_file;
 __typeof__(tinyasr_free) guarded_tinyasr_free;
 __typeof__(tinyasr_set_threads) guarded_tinyasr_set_threads;
 __typeof__(tinyasr_session_new) guarded_tinyasr_session_new;
