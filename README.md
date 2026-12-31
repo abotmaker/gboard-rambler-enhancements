@@ -18,16 +18,28 @@ Rambler is already inside Gboard, but Google [only turns it on for some Pixel ph
 
 ### Ask your AI
 
-Don't want to read? Copy this into ChatGPT, Gemini, Claude or any other AI that can open links:
+Don't want to read, or wondering if it's safe? All the code is public, so your AI can check it for you. Copy this into ChatGPT, Gemini, Claude or any other AI that can open links:
 
 ```text
 Help me with Gboard Rambler Enhancements. Read these two pages first:
 https://raw.githubusercontent.com/abotmaker/gboard-rambler-enhancements/main/README.md
 https://raw.githubusercontent.com/abotmaker/gboard-rambler-enhancements/main/TROUBLESHOOTING.md
 
-Then ask me what I need: installing it, finding a setting or fixing a problem.
-Use simple words and give me one step at a time.
-Only use what the pages say. If you can't open them or the answer isn't there, tell me.
+The full code is here:
+https://github.com/abotmaker/gboard-rambler-enhancements
+
+Then ask me what I need: installing it, finding a setting, fixing a problem
+or checking if it's safe.
+
+If I ask if it's safe, look at the code and tell me:
+- what it sends over the internet, and to whom
+- what it saves on my phone, and how my AI key is stored
+- which permissions it uses
+- any risks I should know about
+Show me the files you looked at, and say what you couldn't check.
+
+Use simple words and give me one step at a time. Don't guess.
+If you can't open a link or find the answer, tell me.
 ```
 
 ## Get it
