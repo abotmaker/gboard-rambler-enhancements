@@ -87,6 +87,9 @@ To keep working when one service fails, open **AI service** and tap **Backup ser
 ### Does my AI service affect dictation speed or accuracy?
 Not on its own. Rambler turns your speech into text without it. It adds a short wait after you speak only if you turn on **Translate what I say** or **Use custom prompts** under **AI -> Translate & AI actions**.
 
+### What is sent to my AI service?
+The text you translate or edit with it, and what to do with it, such as "make it shorter". Never your voice. You can also ask it to find a setting. Then it only gets your search and the names and descriptions of settings.
+
 ### Are my API keys stored safely? Are they exported in backups?
 Each provider's API key is encrypted at rest using **Android Keystore (`AES-256-GCM`)** and is **never** included when you export a `.json` backup.
 
