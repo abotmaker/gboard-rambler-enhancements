@@ -15,8 +15,15 @@ import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+
+import java.io.File;
+import java.io.RandomAccessFile;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.After;
 import org.junit.Before;
@@ -34,6 +41,8 @@ import org.robolectric.annotation.GraphicsMode;
 public class RamblerMicIconTest {
     private Context context;
     private String savedField;
+    private boolean savedLocalFeature;
+    private boolean savedMicIconHooked;
     private FrameLayout key;
     private ImageView icon;
     private final Drawable stock = new ColorDrawable(0xFF3366CC);
@@ -42,7 +51,12 @@ public class RamblerMicIconTest {
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
         savedField = RamblerDynamicConfig.MIC_KEY_FLAGS_FIELD;
+        savedLocalFeature = RamblerDynamicConfig.FEATURE_LOCAL_TINYASR;
+        savedMicIconHooked = RamblerDynamicConfig.MIC_ICON_HOOKED;
         RamblerDynamicConfig.MIC_KEY_FLAGS_FIELD = "h";
+        RamblerDynamicConfig.FEATURE_LOCAL_TINYASR = true;
+        RamblerDynamicConfig.MIC_ICON_HOOKED = true;
+        RamblerMicIcon.resetForTesting();
         key = new FrameLayout(context);
         icon = new ImageView(context);
         icon.setImageDrawable(stock);
@@ -51,7 +65,14 @@ public class RamblerMicIconTest {
 
     @After
     public void tearDown() {
+        RamblerMicIcon.resetForTesting();
         RamblerDynamicConfig.MIC_KEY_FLAGS_FIELD = savedField;
+        RamblerDynamicConfig.FEATURE_LOCAL_TINYASR = savedLocalFeature;
+        RamblerDynamicConfig.MIC_ICON_HOOKED = savedMicIconHooked;
+        File[] files = RamblerTinyAsrModels.modelsDir(context).listFiles();
+        for (File f : files == null ? new File[0] : files) {
+            f.delete();
+        }
         RamblerEnhancementsSettings.preferencesOrNull(context).edit().clear().commit();
     }
 
@@ -234,6 +255,236 @@ public class RamblerMicIconTest {
         assertEquals(0xFFFF0000, draw(tinted).getPixel(42, 36));
         assertTrue(tinted.getIntrinsicWidth() > 0);
         assertNotSame(stock, tinted);
+    }
+
+    @Test
+    public void swipeDownAndUpOnMicCyclesCircularlyBothWays() throws Exception {
+        installReadyModel("en-es-it-pt");
+        TrackingToolbar toolbar = mountMicInToolbar(new FakeVoiceButton(0x40));
+
+        // Start on Google Rambler. Swiping up wraps straight to On this phone.
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, -40f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_LOCAL,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertEquals("local", shown());
+        assertTrue(toolbar.actions.isEmpty());
+
+        // Swipe up again -> Automatic.
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, -50f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_AUTO,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertEquals("auto", shown());
+        assertTrue(toolbar.actions.isEmpty());
+
+        // Swipe up again -> Google Rambler (stock icon restored).
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, -50f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertSame(stock, icon.getDrawable());
+        assertTrue(toolbar.actions.isEmpty());
+
+        // Now swipe down through the full circular loop: Rambler -> Auto -> Local -> Rambler.
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, 110f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_AUTO,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertEquals("auto", shown());
+
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, 110f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_LOCAL,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertEquals("local", shown());
+
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, 110f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertSame(stock, icon.getDrawable());
+        assertTrue(toolbar.actions.isEmpty());
+    }
+
+    @Test
+    public void normalTapHorizontalDragAndOffTargetTouchReachGboard() throws Exception {
+        installReadyModel("en-es-it-pt");
+        TrackingToolbar toolbar = mountMicInToolbar(new FakeVoiceButton(0x40));
+
+        // Normal tap with tiny jitter replays DOWN + UP to Gboard and does not switch engine.
+        toolbar.actions.clear();
+        swipe(toolbar, 960f, 30f, 964f, 35f);
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertEquals(List.of(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), toolbar.actions);
+
+        // Horizontal drag releases disallow-intercept and hands DOWN + MOVE + UP to Gboard.
+        toolbar.actions.clear();
+        swipe(toolbar, 960f, 30f, 840f, 35f);
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertFalse(toolbar.parentDisallowIntercept);
+        assertEquals(
+                List.of(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP),
+                toolbar.actions);
+
+        // Vertical swipe elsewhere on the toolbar never blocks parent swipe-to-minimize.
+        toolbar.actions.clear();
+        toolbar.parentDisallowIntercept = false;
+        assertFalse(swipe(toolbar, 120f, 30f, 120f, 120f));
+        assertFalse(toolbar.parentDisallowIntercept);
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+    }
+
+    @Test
+    public void verticalDragOnMicHoldsTouchFromGboardSoNeitherRecordingNorMinimizeTriggers()
+            throws Exception {
+        installReadyModel("en-es-it-pt");
+        TrackingToolbar toolbar = mountMicInToolbar(new FakeVoiceButton(0x40));
+        long t = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 960f, 30f, 0);
+        MotionEvent earlyMove = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 960f, 42f, 0);
+        MotionEvent fullMove = MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_MOVE, 960f, 70f, 0);
+        MotionEvent up = MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, 960f, 70f, 0);
+        try {
+            // ACTION_DOWN is buffered and disallows parent interception immediately.
+            assertTrue(toolbar.dispatchTouchEvent(down));
+            assertTrue(toolbar.parentDisallowIntercept);
+            assertTrue(toolbar.actions.isEmpty());
+
+            // At 12px (> 8dp slop on mdpi), gesture locks and applies squash-and-pull without
+            // forwarding anything to Gboard.
+            assertTrue(toolbar.dispatchTouchEvent(earlyMove));
+            assertTrue(toolbar.actions.isEmpty());
+            assertTrue(icon.getTranslationY() > 0f);
+            assertTrue(icon.getScaleY() < 1f);
+            assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                    RamblerEnhancementsSettings.readVoiceEngine(context));
+
+            // Crossing 24dp steps the engine once, and UP does not replay a tap.
+            assertTrue(toolbar.dispatchTouchEvent(fullMove));
+            assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_AUTO,
+                    RamblerEnhancementsSettings.readVoiceEngine(context));
+            assertTrue(toolbar.dispatchTouchEvent(up));
+            assertTrue(toolbar.actions.isEmpty());
+        } finally {
+            down.recycle();
+            earlyMove.recycle();
+            fullMove.recycle();
+            up.recycle();
+        }
+    }
+
+    @Test
+    public void swipeDownWithoutDownloadedModelKeepsRamblerAndSwipeUpCanStillEscape() {
+        TrackingToolbar toolbar = mountMicInToolbar(new FakeVoiceButton(0x40));
+
+        // No model downloaded -> stays on Google Rambler, and stock Gboard sees zero events.
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, 110f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertTrue(toolbar.actions.isEmpty());
+
+        // If user was on local and deleted their last pack, swiping up returns to Google Rambler.
+        choose(RamblerEnhancementsSettings.VOICE_ENGINE_LOCAL);
+        RamblerMicIcon.refresh(context);
+        assertEquals("local", shown());
+        assertTrue(swipe(toolbar, 960f, 30f, 960f, -50f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+        assertSame(stock, icon.getDrawable());
+        assertTrue(toolbar.actions.isEmpty());
+    }
+
+    @Test
+    public void swipeIsIgnoredWhenDisabledOrPlainVoiceTypingMic() throws Exception {
+        installReadyModel("en-es-it-pt");
+        TrackingToolbar toolbar = mountMicInToolbar(new FakeVoiceButton(0x40));
+
+        RamblerEnhancementsSettings.writeLocalAsrMicSwipeEnabled(context, false);
+        assertFalse(swipe(toolbar, 960f, 30f, 960f, 110f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+
+        RamblerEnhancementsSettings.writeLocalAsrMicSwipeEnabled(context, true);
+        // Switch key to plain voice typing (non-Rambler flag).
+        icon.setImageDrawable(context.getDrawable(android.R.drawable.ic_menu_search));
+        RamblerMicIcon.onMicShown(key, new FakeVoiceButton(2));
+        assertFalse(swipe(toolbar, 960f, 30f, 960f, 110f));
+        assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                RamblerEnhancementsSettings.readVoiceEngine(context));
+    }
+
+    private void installReadyModel(String packId) throws Exception {
+        RamblerTinyAsrModels.modelsDir(context).mkdirs();
+        try (RandomAccessFile f = new RandomAccessFile(RamblerTinyAsrModels.vadFile(context), "rw")) {
+            f.setLength(200_000);
+        }
+        try (RandomAccessFile f = new RandomAccessFile(
+                RamblerTinyAsrModels.packFile(context, RamblerTinyAsrModels.findPackById(packId)),
+                "rw")) {
+            f.setLength(2_000_000);
+        }
+    }
+
+    private TrackingToolbar mountMicInToolbar(FakeVoiceButton provider) {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        TrackingToolbar toolbar = new TrackingToolbar(activity);
+        FrameLayout parent = new FrameLayout(activity) {
+            @Override
+            public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+                toolbar.parentDisallowIntercept = disallowIntercept;
+                super.requestDisallowInterceptTouchEvent(disallowIntercept);
+            }
+        };
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(120, 90);
+        lp.leftMargin = 900;
+        lp.topMargin = 0;
+        toolbar.addView(key, lp);
+        parent.addView(toolbar, new FrameLayout.LayoutParams(1080, 120));
+        activity.setContentView(parent);
+        parent.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(120, android.view.View.MeasureSpec.EXACTLY));
+        parent.layout(0, 0, 1080, 120);
+        toolbar.layout(0, 0, 1080, 120);
+        key.layout(900, 0, 1020, 90);
+        RamblerMicIcon.onMicShown(key, provider);
+        return toolbar;
+    }
+
+    /** Sends DOWN -> MOVE -> UP through the toolbar; returns true if stock Gboard saw no events. */
+    private static boolean swipe(
+            TrackingToolbar toolbar, float x0, float y0, float x1, float y1) {
+        long t = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x0, y0, 0);
+        MotionEvent move = MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, x1, y1, 0);
+        MotionEvent up = MotionEvent.obtain(t, t + 80, MotionEvent.ACTION_UP, x1, y1, 0);
+        int before = toolbar.actions.size();
+        try {
+            toolbar.dispatchTouchEvent(down);
+            toolbar.dispatchTouchEvent(move);
+            toolbar.dispatchTouchEvent(up);
+            return toolbar.actions.size() == before;
+        } finally {
+            down.recycle();
+            move.recycle();
+            up.recycle();
+        }
+    }
+
+    private static final class TrackingToolbar extends FrameLayout {
+        final List<Integer> actions = new ArrayList<Integer>();
+        boolean parentDisallowIntercept;
+
+        TrackingToolbar(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (RamblerSpacebarTrigger.onKeyboardTouchEvent(this, ev)) {
+                return true;
+            }
+            actions.add(ev.getActionMasked());
+            return super.dispatchTouchEvent(ev);
+        }
     }
 
     /** At 96 px the middle of the mic is at (44, 36). */

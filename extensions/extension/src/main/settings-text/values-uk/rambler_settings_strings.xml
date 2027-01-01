@@ -1358,6 +1358,8 @@
     <string name="rambler_local_asr_engine_local_desc">Невеликі, але потужні моделі від Telegram. Швидко, приватно й без інтернету. Мову потрібно один раз завантажити. Без стилів.</string>
     <string name="rambler_local_asr_engine_local_desc_plain">Невеликі, але потужні моделі від Telegram. Швидко, приватно й без інтернету. Мову потрібно один раз завантажити.</string>
     <string name="rambler_local_asr_icon_note">Значок мікрофона на клавіатурі показує, що вибрано.</string>
+    <string name="rambler_local_asr_mic_swipe_title">Свайп по мікрофону для перемикання</string>
+    <string name="rambler_local_asr_mic_swipe_summary">Проведіть угору або вниз по мікрофону на клавіатурі, щоб перемкнутися між Google Rambler, Автоматично та На цьому телефоні.</string>
     <string name="rambler_local_asr_limits_plain">Коли працює телефон, виправлення Rambler не діють.</string>
     <string name="rambler_local_asr_limits_styles">Коли працює телефон, виправлення Rambler, стилі та правила для застосунків не діють.</string>
     <string name="rambler_local_asr_limits_tools">Скорочення та заміни працюють. Переклад, промпти та швидкі дії використовують ваш ШІ-сервіс, тому їм потрібен інтернет.</string>
@@ -1397,6 +1399,7 @@
     <string name="rambler_local_asr_heard_language">Схоже на: %1$s. Змінити?</string>
     <string name="rambler_local_asr_credit">Офлайн-розпізнавання мовлення: Telegram TinyASR.</string>
     <string name="rambler_local_asr_toast_no_pack">Мову ще не завантажено: %1$s. Її можна завантажити в Покращеннях Rambler, у розділі «Онлайн чи офлайн».</string>
+    <string name="rambler_local_asr_toast_mic_swipe_need_pack">Спочатку завантажте мову в розділі «Онлайн чи офлайн».</string>
     <string name="rambler_local_asr_toast_downloading">Мова ще завантажується: %1$s.</string>
     <string name="rambler_local_asr_toast_unsupported">Офлайн-диктування поки не підтримує цю мову: %1$s.</string>
     <string name="rambler_local_asr_toast_no_mic_perm">Спочатку надайте Gboard доступ до мікрофона.</string>

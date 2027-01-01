@@ -1358,6 +1358,8 @@
     <string name="rambler_local_asr_engine_local_desc">Небольшие, но мощные модели от Telegram. Быстро, приватно и без интернета. Язык нужно один раз скачать. Без стилей.</string>
     <string name="rambler_local_asr_engine_local_desc_plain">Небольшие, но мощные модели от Telegram. Быстро, приватно и без интернета. Язык нужно один раз скачать.</string>
     <string name="rambler_local_asr_icon_note">Значок микрофона на клавиатуре показывает, что выбрано.</string>
+    <string name="rambler_local_asr_mic_swipe_title">Свайп по микрофону для переключения</string>
+    <string name="rambler_local_asr_mic_swipe_summary">Проведите вверх или вниз по микрофону на клавиатуре, чтобы переключиться между Google Rambler, Автоматически и На этом телефоне.</string>
     <string name="rambler_local_asr_limits_plain">Когда работает телефон, правка Rambler не действует.</string>
     <string name="rambler_local_asr_limits_styles">Когда работает телефон, правка Rambler, стили и правила для приложений не действуют.</string>
     <string name="rambler_local_asr_limits_tools">Сокращения и замены работают. Перевод, промпты и быстрые действия используют ваш ИИ-сервис, поэтому им нужен интернет.</string>
@@ -1397,6 +1399,7 @@
     <string name="rambler_local_asr_heard_language">Похоже на: %1$s. Сменить?</string>
     <string name="rambler_local_asr_credit">Офлайн-распознавание речи: Telegram TinyASR.</string>
     <string name="rambler_local_asr_toast_no_pack">Язык ещё не скачан: %1$s. Его можно скачать в Улучшениях Rambler, в разделе «Онлайн или офлайн».</string>
+    <string name="rambler_local_asr_toast_mic_swipe_need_pack">Сначала скачайте язык в разделе «Онлайн или офлайн».</string>
     <string name="rambler_local_asr_toast_downloading">Язык ещё скачивается: %1$s.</string>
     <string name="rambler_local_asr_toast_unsupported">Офлайн-диктовка пока не поддерживает этот язык: %1$s.</string>
     <string name="rambler_local_asr_toast_no_mic_perm">Сначала разрешите Gboard доступ к микрофону.</string>

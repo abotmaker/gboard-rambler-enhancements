@@ -67,7 +67,8 @@ final class RamblerDefaultSettings {
             RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGES,
             RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_LANGUAGE_KEYBOARD,
             RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_SUGGEST_LANGUAGE,
-            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_PARAGRAPHS
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_PARAGRAPHS,
+            RamblerEnhancementsSettings.PREF_KEY_LOCAL_ASR_MIC_SWIPE
     };
 
     private RamblerDefaultSettings() {

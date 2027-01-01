@@ -354,7 +354,10 @@ internal val ramblerSharedExtensionPatch = bytecodePatch(
                         installLocalMicButtonHook(agenticForSpacebar.extensionClass, spacebarTargets)
                     if (state.localMicButtonHooked) {
                         state.micIconTargets = RamblerDynamicResolver.resolveMicIconTargets(this)
-                            ?.also(::installMicIconHook)
+                            ?.also { micTargets ->
+                                installMicIconHook(micTargets)
+                                installKeyboardViewHolderMicSwipeHook(this)
+                            }
                         if (state.micIconTargets == null) {
                             System.err.println("[RamblerMicIcon] Hook skipped: mic button not found")
                         }
@@ -1036,6 +1039,74 @@ internal fun installMicIconHook(targets: MicIconTargets) {
         "invoke-static {v${targets.viewRegister}, v${targets.providerRegister}}, " +
             "$MIC_ICON_TYPE->onMicShown(Landroid/view/View;Ljava/lang/Object;)V",
     )
+}
+
+/**
+ * Wraps {@code KeyboardViewHolder.dispatchTouchEvent} above both Gboard's toolbar and GboardWu's
+ * {@code Swipe Down to Dismiss Keyboard} hook so vertical swipes starting on the Rambler mic key
+ * switch dictation mode without minimizing the keyboard or triggering recording, while swipes
+ * anywhere else on the toolbar pass through untouched.
+ */
+internal fun installKeyboardViewHolderMicSwipeHook(context: BytecodePatchContext) {
+    val holderDef = context.classDefByOrNull(
+        "Lcom/google/android/libraries/inputmethod/keyboard/impl/KeyboardViewHolder;",
+    ) ?: return
+    val holderClass = context.mutableClassDefBy(holderDef.type)
+    val helperName = "morpheRamblerStockHeaderTouch"
+    if (holderClass.methods.any { it.name == helperName }) return
+
+    val dispatchTouch = holderClass.methods.singleOrNull { m ->
+        m.name == "dispatchTouchEvent" &&
+            m.returnType == "Z" &&
+            m.parameterTypes.map { it.toString() } == listOf("Landroid/view/MotionEvent;")
+    } ?: return
+    val dispatchImpl = dispatchTouch.implementation ?: return
+
+    val touchParams = listOf(
+        ImmutableMethodParameter("Landroid/view/MotionEvent;", emptySet(), null),
+    )
+    val touchAccess = dispatchTouch.accessFlags
+    val touchAnnotations = dispatchTouch.annotations
+    val touchHiddenApi = dispatchTouch.hiddenApiRestrictions
+
+    holderClass.methods.remove(dispatchTouch)
+
+    val renamedDispatch = ImmutableMethod(
+        holderClass.type,
+        helperName,
+        touchParams,
+        "Z",
+        AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+        emptySet(),
+        emptySet(),
+        dispatchImpl,
+    ).toMutable()
+    holderClass.methods.add(renamedDispatch)
+
+    val wrapper = ImmutableMethod(
+        holderClass.type,
+        "dispatchTouchEvent",
+        touchParams,
+        "Z",
+        touchAccess,
+        touchAnnotations,
+        touchHiddenApi,
+        MutableMethodImplementation(3),
+    ).toMutable()
+    wrapper.addInstructionsWithLabels(
+        0,
+        """
+        invoke-static {p0, p1}, $MIC_ICON_TYPE->dispatchTouchEvent(Landroid/view/View;Landroid/view/MotionEvent;)Z
+        move-result v0
+        if-eqz v0, :stock_header_touch
+        return v0
+        :stock_header_touch
+        invoke-direct {p0, p1}, ${holderClass.type}->$helperName(Landroid/view/MotionEvent;)Z
+        move-result v0
+        return v0
+        """.trimIndent(),
+    )
+    holderClass.methods.add(wrapper)
 }
 
 internal fun installSpacebarTriggerHooks(

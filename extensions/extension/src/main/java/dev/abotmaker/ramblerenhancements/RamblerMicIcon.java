@@ -1,5 +1,9 @@
 package dev.abotmaker.ramblerenhancements;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -13,9 +17,13 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 
 import java.lang.ref.WeakReference;
@@ -111,8 +119,442 @@ public final class RamblerMicIcon {
 
     // Main thread only.
     private static final Map<ImageView, Shown> SHOWN = new WeakHashMap<ImageView, Shown>();
+    /** Order from top (swipe up) to bottom (swipe down): Google Rambler, Automatic, On this phone. */
+    private static final String[] ENGINE_ORDER = {
+            RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+            RamblerEnhancementsSettings.VOICE_ENGINE_AUTO,
+            RamblerEnhancementsSettings.VOICE_ENGINE_LOCAL
+    };
+    private static final float SWIPE_SLOP_DP = 8f;
+    private static final float SWIPE_THRESHOLD_DP = 24f;
+    private static final float SWIPE_VERTICAL_RATIO = 1.2f;
+    private static final float DRAG_PULL_MAX_DP = 6.5f;
+    private static final float ROLL_IN_OFFSET_DP = 16f;
+    private static final long ICON_JUMP_MS = 300L;
+    private static final long ICON_FADE_MS = 95L;
+    private static final long ICON_SETTLE_MS = 200L;
+    private static final OvershootInterpolator ICON_JUMP_SPRING = new OvershootInterpolator(2.8f);
+    private static final OvershootInterpolator ICON_SETTLE_SPRING = new OvershootInterpolator(2.0f);
+    private static final DecelerateInterpolator EASE_OUT = new DecelerateInterpolator(2.0f);
+
+    private static WeakReference<ViewGroup> swipeHost;
+    private static WeakReference<ImageView> swipeIcon;
+    private static int swipePointerId = MotionEvent.INVALID_POINTER_ID;
+    private static float swipeStartX;
+    private static float swipeStartY;
+    private static MotionEvent savedDownEvent;
+    private static boolean swipeActive;
+    /** True once vertical intent passed slop, so the gesture will never replay as a tap. */
+    private static boolean swipeLocked;
+    /** True once the vertical swipe crossed threshold and stepped the engine. */
+    private static boolean swipeStepped;
+    private static boolean replayingToStock;
+    private static Animator activeIconAnimator;
 
     private RamblerMicIcon() {
+    }
+
+    static void resetForTesting() {
+        for (Shown shown : new ArrayList<Shown>(SHOWN.values())) {
+            if (shown.watcher != null) {
+                shown.watcher.stop();
+                shown.watcher = null;
+            }
+        }
+        SHOWN.clear();
+        cancelIconAnimation();
+        resetSwipe();
+        replayingToStock = false;
+    }
+
+    /**
+     * Handles circular vertical swipes on the toolbar's Rambler mic key to cycle between Google
+     * Rambler, Automatic, and On this phone in either direction. Buffers {@code ACTION_DOWN} while
+     * checking for a vertical swipe so neither Gboard nor GboardWu's header swipe-down-to-dismiss
+     * hook can start recording or minimize the keyboard on a swipe; normal taps replay
+     * {@code DOWN} + {@code UP} directly to the host view on finger lift.
+     */
+    public static boolean dispatchTouchEvent(View hostView, MotionEvent event) {
+        if (!(hostView instanceof ViewGroup keyboardView) || event == null || replayingToStock) {
+            return false;
+        }
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetSwipe();
+            if (!canSwipe(keyboardView.getContext())) {
+                return false;
+            }
+            Map.Entry<ImageView, Shown> hit = findHitRamblerMic(
+                    keyboardView, event.getX(0), event.getY(0));
+            if (hit == null) {
+                return false;
+            }
+            RamblerPostDictationUndoChip.rememberKeyboardView(keyboardView);
+            swipeHost = new WeakReference<ViewGroup>(keyboardView);
+            swipeIcon = new WeakReference<ImageView>(hit.getKey());
+            swipePointerId = event.getPointerId(0);
+            swipeStartX = event.getX(0);
+            swipeStartY = event.getY(0);
+            savedDownEvent = MotionEvent.obtain(event);
+            swipeActive = true;
+            swipeLocked = false;
+            swipeStepped = false;
+            // Prevent parent toolbar/keyboard containers from intercepting a downward swipe
+            // on the mic key to minimize the keyboard.
+            requestParentDisallowIntercept(keyboardView, true);
+            return true;
+        }
+
+        if (!swipeActive || swipeHost == null || swipeHost.get() != keyboardView) {
+            return false;
+        }
+
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (swipeStepped) {
+                return true;
+            }
+            int index = event.findPointerIndex(swipePointerId);
+            if (index < 0) {
+                settleIcon(false);
+                resetSwipe();
+                return true;
+            }
+            Context context = keyboardView.getContext();
+            if (!canSwipe(context)) {
+                settleIcon(false);
+                resetSwipe();
+                return true;
+            }
+            float dx = event.getX(index) - swipeStartX;
+            float dy = event.getY(index) - swipeStartY;
+            float slop = dpToPx(context, SWIPE_SLOP_DP);
+            float threshold = dpToPx(context, SWIPE_THRESHOLD_DP);
+            float absDx = Math.abs(dx);
+            float absDy = Math.abs(dy);
+            if (!swipeLocked) {
+                if (absDx >= slop && absDx > absDy) {
+                    // Horizontal drag: release parent lock and hand the touch sequence to Gboard.
+                    requestParentDisallowIntercept(keyboardView, false);
+                    MotionEvent down = takeSavedDown();
+                    resetSwipe();
+                    replayToStock(keyboardView, down, event);
+                    return true;
+                }
+                if (absDy < slop || absDy < absDx * SWIPE_VERTICAL_RATIO) {
+                    return true;
+                }
+                swipeLocked = true;
+            }
+            if (absDy >= threshold) {
+                swipeStepped = true;
+                stepEngine(context, dy < 0f ? -1 : 1);
+            } else {
+                applyDragPull(context, dy, slop, threshold);
+            }
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_UP) {
+            boolean locked = swipeLocked;
+            boolean stepped = swipeStepped;
+            MotionEvent down = takeSavedDown();
+            if (locked && !stepped) {
+                settleIcon(true);
+            }
+            resetSwipe();
+            if (!locked && down != null) {
+                RamblerLog.i(TAG, "mic tap replayed");
+                replayToStock(keyboardView, down, event);
+            } else if (down != null) {
+                down.recycle();
+            }
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_CANCEL) {
+            if (swipeLocked && !swipeStepped) {
+                settleIcon(false);
+            }
+            resetSwipe();
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_POINTER_UP) {
+            int liftedId = event.getPointerId(event.getActionIndex());
+            if (liftedId == swipePointerId) {
+                boolean locked = swipeLocked;
+                boolean stepped = swipeStepped;
+                MotionEvent down = takeSavedDown();
+                if (locked && !stepped) {
+                    settleIcon(true);
+                }
+                resetSwipe();
+                if (!locked && down != null) {
+                    replayToStock(keyboardView, down, event);
+                } else if (down != null) {
+                    down.recycle();
+                }
+            }
+            return true;
+        }
+        return true;
+    }
+
+    private static boolean canSwipe(Context context) {
+        return context != null
+                && !SHOWN.isEmpty()
+                && RamblerDynamicConfig.FEATURE_LOCAL_TINYASR
+                && RamblerDynamicConfig.MIC_ICON_HOOKED
+                && RamblerEnhancementsSettings.readLocalAsrMicSwipeEnabled(context)
+                && !RamblerTinyAsrRuntime.isActive()
+                && !RamblerPauseResumeRuntime.isPausedOrPausing()
+                && !RamblerSpacebarTrigger.isActiveAgenticBusy();
+    }
+
+    private static Map.Entry<ImageView, Shown> findHitRamblerMic(
+            ViewGroup root, float x, float y) {
+        for (Map.Entry<ImageView, Shown> entry : SHOWN.entrySet()) {
+            Shown shown = entry.getValue();
+            if (entry.getKey() == null || shown == null
+                    || shown.original == null || shown.key == null) {
+                continue;
+            }
+            View key = shown.key.get();
+            if (hitsKey(root, key, x, y)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hitsKey(ViewGroup root, View key, float x, float y) {
+        if (key == null || !key.isShown() || key.getWidth() <= 0 || key.getHeight() <= 0) {
+            return false;
+        }
+        float left = 0f;
+        float top = 0f;
+        View current = key;
+        while (current != null && current != root) {
+            left += current.getLeft() + current.getTranslationX();
+            top += current.getTop() + current.getTranslationY();
+            ViewParent parent = current.getParent();
+            if (!(parent instanceof View parentView)) {
+                return false;
+            }
+            left -= parentView.getScrollX();
+            top -= parentView.getScrollY();
+            current = parentView;
+        }
+        if (current != root) {
+            return false;
+        }
+        return x >= left && x < left + key.getWidth()
+                && y >= top && y < top + key.getHeight();
+    }
+
+    private static float dpToPx(Context context, float dp) {
+        float density = (context != null
+                && context.getResources() != null
+                && context.getResources().getDisplayMetrics() != null)
+                ? Math.max(1f, context.getResources().getDisplayMetrics().density)
+                : 3f;
+        return dp * density;
+    }
+
+    private static void requestParentDisallowIntercept(ViewGroup keyboardView, boolean disallow) {
+        ViewParent parent = keyboardView.getParent();
+        if (parent != null) {
+            parent.requestDisallowInterceptTouchEvent(disallow);
+        }
+    }
+
+    private static MotionEvent takeSavedDown() {
+        MotionEvent down = savedDownEvent;
+        savedDownEvent = null;
+        return down;
+    }
+
+    private static void replayToStock(
+            ViewGroup keyboardView, MotionEvent down, MotionEvent followUp) {
+        replayingToStock = true;
+        try {
+            if (down != null) {
+                keyboardView.dispatchTouchEvent(down);
+            }
+            if (followUp != null) {
+                keyboardView.dispatchTouchEvent(followUp);
+            }
+        } catch (Throwable t) {
+            RamblerLog.w(TAG, "Failed to replay mic touch", t);
+        } finally {
+            replayingToStock = false;
+            if (down != null) {
+                down.recycle();
+            }
+        }
+    }
+
+    private static void stepEngine(Context context, int delta) {
+        String current = RamblerEnhancementsSettings.readVoiceEngine(context);
+        int index = engineIndex(current);
+        int nextIndex = (index + delta + ENGINE_ORDER.length) % ENGINE_ORDER.length;
+        String target = ENGINE_ORDER[nextIndex];
+
+        boolean hasModel = RamblerTinyAsrModels.hasAnyReadyModel(context);
+        if (!RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER.equals(target) && !hasModel) {
+            if (!RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER.equals(current)) {
+                // Never trap someone in offline/auto if they deleted their last language pack.
+                target = RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER;
+            } else {
+                settleIcon(true);
+                RamblerLog.i(TAG, "mic swipe blocked: no offline language downloaded");
+                RamblerKeyboardMessage.show(
+                        context,
+                        RamblerText.get(context, R.string.rambler_local_asr_toast_mic_swipe_need_pack));
+                return;
+            }
+        }
+
+        if (!RamblerEnhancementsSettings.writeVoiceEngine(context, target)) {
+            settleIcon(false);
+            return;
+        }
+        RamblerLog.i(TAG, "mic swipe: " + current + " -> " + target);
+        refresh(context);
+        animateIconJumpIn(context, delta);
+        RamblerDictationHaptics.playDetentCue(context);
+    }
+
+    /** Subtle squash-and-pull on the mic icon while the finger drags toward the switch threshold. */
+    private static void applyDragPull(Context context, float dy, float slop, float threshold) {
+        ImageView icon = swipeIcon == null ? null : swipeIcon.get();
+        if (icon == null) {
+            return;
+        }
+        float span = Math.max(1f, threshold - slop);
+        float progress = Math.max(0f, Math.min(1f, (Math.abs(dy) - slop) / span));
+        float eased = 1f - (1f - progress) * (1f - progress);
+        float pullPx = (dy < 0f ? -1f : 1f) * dpToPx(context, DRAG_PULL_MAX_DP) * eased;
+        cancelIconAnimation();
+        icon.setTranslationY(pullPx);
+        icon.setScaleX(1f + 0.06f * eased);
+        icon.setScaleY(1f - 0.14f * eased);
+    }
+
+    /** Springs the mic icon back to rest when a partial drag does not reach the switch threshold. */
+    private static void settleIcon(boolean animated) {
+        ImageView icon = swipeIcon == null ? null : swipeIcon.get();
+        if (icon == null) {
+            return;
+        }
+        cancelIconAnimation();
+        if (!animated) {
+            resetIconTransform(icon);
+            return;
+        }
+        AnimatorSet set = new AnimatorSet();
+        set.playTogether(
+                ObjectAnimator.ofFloat(icon, View.TRANSLATION_Y, icon.getTranslationY(), 0f),
+                ObjectAnimator.ofFloat(icon, View.SCALE_X, icon.getScaleX(), 1f),
+                ObjectAnimator.ofFloat(icon, View.SCALE_Y, icon.getScaleY(), 1f),
+                ObjectAnimator.ofFloat(icon, View.ALPHA, icon.getAlpha(), 1f));
+        set.setDuration(ICON_SETTLE_MS);
+        set.setInterpolator(ICON_SETTLE_SPRING);
+        set.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                resetIconTransform(icon);
+                if (activeIconAnimator == animation) {
+                    activeIconAnimator = null;
+                }
+            }
+        });
+        activeIconAnimator = set;
+        set.start();
+    }
+
+    /**
+     * Playful, jumpy slot-reel spring: swiping down launches the incoming icon from above (and
+     * swiping up from below) with a crisp fade-in and bouncy overshoot pop.
+     */
+    private static void animateIconJumpIn(Context context, int delta) {
+        ImageView icon = swipeIcon == null ? null : swipeIcon.get();
+        if (icon == null) {
+            return;
+        }
+        cancelIconAnimation();
+        float startY = (delta > 0 ? -1f : 1f) * dpToPx(context, ROLL_IN_OFFSET_DP);
+        icon.setTranslationY(startY);
+        icon.setScaleX(0.62f);
+        icon.setScaleY(1.18f);
+        icon.setAlpha(0.10f);
+
+        ObjectAnimator moveY = ObjectAnimator.ofFloat(icon, View.TRANSLATION_Y, startY, 0f);
+        ObjectAnimator scaleX = ObjectAnimator.ofFloat(icon, View.SCALE_X, 0.62f, 1f);
+        ObjectAnimator scaleY = ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1.18f, 1f);
+        moveY.setDuration(ICON_JUMP_MS);
+        scaleX.setDuration(ICON_JUMP_MS);
+        scaleY.setDuration(ICON_JUMP_MS);
+        moveY.setInterpolator(ICON_JUMP_SPRING);
+        scaleX.setInterpolator(ICON_JUMP_SPRING);
+        scaleY.setInterpolator(ICON_JUMP_SPRING);
+
+        ObjectAnimator fade = ObjectAnimator.ofFloat(icon, View.ALPHA, 0.10f, 1f);
+        fade.setDuration(ICON_FADE_MS);
+        fade.setInterpolator(EASE_OUT);
+
+        AnimatorSet set = new AnimatorSet();
+        set.playTogether(moveY, scaleX, scaleY, fade);
+        set.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                resetIconTransform(icon);
+                if (activeIconAnimator == animation) {
+                    activeIconAnimator = null;
+                }
+            }
+        });
+        activeIconAnimator = set;
+        set.start();
+    }
+
+    private static void cancelIconAnimation() {
+        Animator prev = activeIconAnimator;
+        activeIconAnimator = null;
+        if (prev != null) {
+            prev.cancel();
+        }
+    }
+
+    private static void resetIconTransform(ImageView icon) {
+        icon.setTranslationY(0f);
+        icon.setScaleX(1f);
+        icon.setScaleY(1f);
+        icon.setAlpha(1f);
+    }
+
+    private static int engineIndex(String engine) {
+        for (int i = 0; i < ENGINE_ORDER.length; i++) {
+            if (ENGINE_ORDER[i].equals(engine)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private static void resetSwipe() {
+        swipeHost = null;
+        swipeIcon = null;
+        swipePointerId = MotionEvent.INVALID_POINTER_ID;
+        swipeStartX = 0f;
+        swipeStartY = 0f;
+        if (savedDownEvent != null) {
+            savedDownEvent.recycle();
+            savedDownEvent = null;
+        }
+        swipeActive = false;
+        swipeLocked = false;
+        swipeStepped = false;
     }
 
     /** Called by Gboard's voice button each time its view is bound. */

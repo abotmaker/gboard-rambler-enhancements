@@ -176,6 +176,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_local_asr_suggest_language";
     public static final String PREF_KEY_LOCAL_ASR_PARAGRAPHS =
             "pref_rambler_local_asr_paragraphs";
+    public static final String PREF_KEY_LOCAL_ASR_MIC_SWIPE =
+            "pref_rambler_local_asr_mic_swipe";
 
     private static final String[] LIVE_TOGGLE_KEYS = {
             PREF_KEY_USE_DICTIONARY_WORDS,
@@ -1448,6 +1450,14 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeLocalAsrParagraphs(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_LOCAL_ASR_PARAGRAPHS, enabled);
+    }
+
+    public static boolean readLocalAsrMicSwipeEnabled(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_LOCAL_ASR_MIC_SWIPE, true);
+    }
+
+    public static boolean writeLocalAsrMicSwipeEnabled(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_LOCAL_ASR_MIC_SWIPE, enabled);
     }
 
     private static boolean readDedicatedBoolean(Context context, String key, boolean fallback) {

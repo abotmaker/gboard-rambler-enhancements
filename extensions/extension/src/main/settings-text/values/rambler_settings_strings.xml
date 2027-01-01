@@ -1310,6 +1310,8 @@
     <string name="rambler_local_asr_engine_local_desc">Telegram\'s small but powerful models. Fast, private and offline. Your language needs to be downloaded once. No writing styles.</string>
     <string name="rambler_local_asr_engine_local_desc_plain">Telegram\'s small but powerful models. Fast, private and offline. Your language needs to be downloaded once.</string>
     <string name="rambler_local_asr_icon_note">The mic on your keyboard shows which one is on.</string>
+    <string name="rambler_local_asr_mic_swipe_title">Swipe mic to switch</string>
+    <string name="rambler_local_asr_mic_swipe_summary">Swipe up or down on the keyboard\'s mic to switch between Google Rambler, Automatic, and On this phone.</string>
     <string name="rambler_local_asr_limits_plain">When your phone does the work, Rambler\'s cleanup doesn\'t apply.</string>
     <string name="rambler_local_asr_limits_styles">When your phone does the work, Rambler\'s cleanup, writing styles and app rules don\'t apply.</string>
     <string name="rambler_local_asr_limits_tools">Shortcuts and replacements still work. Translation, prompts and Quick actions use your AI service, so they need internet.</string>
@@ -1349,6 +1351,7 @@
     <string name="rambler_local_asr_heard_language">Heard %1$s, switch?</string>
     <string name="rambler_local_asr_credit">Offline speech recognition by Telegram TinyASR.</string>
     <string name="rambler_local_asr_toast_no_pack">%1$s isn\'t downloaded yet. Get it in Rambler Enhancements, under Online or offline.</string>
+    <string name="rambler_local_asr_toast_mic_swipe_need_pack">Download a language first under Online or offline.</string>
     <string name="rambler_local_asr_toast_downloading">%1$s is still downloading.</string>
     <string name="rambler_local_asr_toast_unsupported">Offline dictation doesn\'t support %1$s yet.</string>
     <string name="rambler_local_asr_toast_no_mic_perm">Allow Gboard to use the microphone first.</string>

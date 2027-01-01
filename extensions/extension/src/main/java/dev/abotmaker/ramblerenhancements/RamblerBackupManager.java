@@ -181,6 +181,8 @@ public final class RamblerBackupManager {
                     RamblerEnhancementsSettings.readLocalAsrSuggestLanguage(context));
             behavior.put("offlineParagraphs",
                     RamblerEnhancementsSettings.readLocalAsrParagraphs(context));
+            behavior.put("offlineMicSwipe",
+                    RamblerEnhancementsSettings.readLocalAsrMicSwipeEnabled(context));
             root.put("behavior", behavior);
 
             // 3. Hands-free voice actions
@@ -655,6 +657,10 @@ public final class RamblerBackupManager {
                 if (behavior.has("offlineParagraphs")) {
                     RamblerEnhancementsSettings.writeLocalAsrParagraphs(
                             context, behavior.optBoolean("offlineParagraphs", true));
+                }
+                if (behavior.has("offlineMicSwipe")) {
+                    RamblerEnhancementsSettings.writeLocalAsrMicSwipeEnabled(
+                            context, behavior.optBoolean("offlineMicSwipe", true));
                 }
                 if (behavior.has("autoLearnFixesEnabled")) {
                     RamblerEnhancementsSettings.writeAutoLearnFixesEnabled(

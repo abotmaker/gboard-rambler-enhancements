@@ -6483,6 +6483,17 @@ public final class RamblerEnhancementsActivity extends Activity {
         addGroupToParent(contentContainer, engines);
         if (RamblerDynamicConfig.MIC_ICON_HOOKED) {
             addSectionNote(contentContainer, R.string.rambler_local_asr_icon_note);
+            LinearLayout micGesture = RamblerUiKit.createCardGroup(this, false);
+            addGroupToggleRow(
+                    micGesture,
+                    "local_asr_mic_swipe",
+                    RamblerText.get(this, R.string.rambler_local_asr_mic_swipe_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_local_asr_mic_swipe_summary),
+                    RamblerEnhancementsSettings.readLocalAsrMicSwipeEnabled(this),
+                    checked -> RamblerEnhancementsSettings.writeLocalAsrMicSwipeEnabled(
+                            this, checked));
+            addGroupToParent(contentContainer, micGesture);
         }
         if (!RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER.equals(engine)) {
             addSectionNote(contentContainer, localAsrLimits(styles));

@@ -241,6 +241,14 @@ final class RamblerSettingsCatalog {
                             + "офлайн-диктовка без интернета офлайн-диктування без інтернету 離線聽寫 不需網路",
                     RamblerUiKit.IconType.LOCAL_VOICE));
             items.add(new SettingSearchItem(
+                    "local_asr_mic_swipe", "local_asr_engine", sec, secLabel,
+                    RamblerText.get(context, R.string.rambler_local_asr_mic_swipe_title),
+                    RamblerText.get(context, R.string.rambler_local_asr_mic_swipe_summary),
+                    "swipe mic microphone up down switch toggle online offline automatic engine "
+                            + "свайп микрофон вверх вниз переключить свайп мікрофон вгору вниз перемкнути "
+                            + "滑動 麥克風 切換 線上 離線",
+                    RamblerUiKit.IconType.LOCAL_VOICE));
+            items.add(new SettingSearchItem(
                     "local_asr_language", "local_asr_engine", sec, secLabel,
                     RamblerText.get(context, R.string.rambler_local_asr_lang_title),
                     RamblerText.get(context, R.string.rambler_local_asr_lang_summary),

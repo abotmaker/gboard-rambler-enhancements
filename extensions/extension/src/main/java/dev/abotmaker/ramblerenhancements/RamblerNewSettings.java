@@ -30,6 +30,8 @@ final class RamblerNewSettings {
                     "4.3.0-dev.4"),
             new Item("local_asr_paragraphs", RamblerEnhancementsActivity.SECTION_LOCAL_ASR,
                     "4.3.0-dev.5"),
+            new Item("local_asr_mic_swipe", RamblerEnhancementsActivity.SECTION_LOCAL_ASR,
+                    "4.3.0-dev.6"),
     };
 
     /** The settings that stand for a page that is new as a whole. */
@@ -151,6 +153,8 @@ final class RamblerNewSettings {
                 return !RamblerTinyAsrModels.installedPacks(context).isEmpty();
             case "local_asr_suggest":
                 return !RamblerTinyAsrModels.spokenLanguages(context).isEmpty();
+            case "local_asr_mic_swipe":
+                return RamblerDynamicConfig.MIC_ICON_HOOKED;
             default:
                 return true;
         }

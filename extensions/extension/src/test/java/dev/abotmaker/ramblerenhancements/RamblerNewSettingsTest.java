@@ -160,12 +160,12 @@ public class RamblerNewSettingsTest {
     public void anUpdateMarksWhatWasAddedSinceThen() {
         updateFrom("4.3.0-dev.3");
         assertEquals(Set.of("local_asr_language", "local_asr_suggest",
-                "local_asr_paragraphs"), marked());
+                "local_asr_paragraphs", "local_asr_mic_swipe"), marked());
 
         prefs.edit().clear().commit();
         updateFrom("4.2.0");
         assertEquals(Set.of("ui_accent_color", "local_asr_engine", "local_asr_language",
-                "local_asr_suggest", "local_asr_paragraphs"), marked());
+                "local_asr_suggest", "local_asr_paragraphs", "local_asr_mic_swipe"), marked());
     }
 
     @Test
@@ -179,28 +179,30 @@ public class RamblerNewSettingsTest {
     @Test
     public void versionsThatDidNotKeepTheirNumberAreRecognised() {
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.4", false);
-        assertEquals(5, marked().size());
+        assertEquals(6, marked().size());
 
         prefs.edit().clear().commit();
         RamblerEnhancementsSettings.writeVoiceEngine(
                 context, RamblerEnhancementsSettings.VOICE_ENGINE_AUTO);
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.4", false);
         assertEquals(Set.of("local_asr_language", "local_asr_suggest",
-                "local_asr_paragraphs"), marked());
+                "local_asr_paragraphs", "local_asr_mic_swipe"), marked());
     }
 
     @Test
     public void unopenedLabelsSurviveTheNextUpdateAndOpenedOnesNeverReturn() {
         updateFrom("4.3.0-dev.3");
         RamblerNewSettings.markOpened(context, "local_asr_suggest");
-        RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.5", false);
-        assertEquals(Set.of("local_asr_language", "local_asr_paragraphs"), marked());
+        RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.6", false);
+        assertEquals(Set.of("local_asr_language", "local_asr_paragraphs",
+                "local_asr_mic_swipe"), marked());
 
         // Back to an older version and forward again.
         RamblerNewSettings.markOpened(context, "local_asr_language");
         RamblerNewSettings.markOpened(context, "local_asr_paragraphs");
+        RamblerNewSettings.markOpened(context, "local_asr_mic_swipe");
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.3", false);
-        RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.5", false);
+        RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.6", false);
         assertEquals(Set.of(), marked());
     }
 

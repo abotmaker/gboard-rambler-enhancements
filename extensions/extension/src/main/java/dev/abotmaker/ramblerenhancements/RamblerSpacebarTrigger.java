@@ -552,6 +552,9 @@ public final class RamblerSpacebarTrigger {
         } else if (event != null && event.getActionMasked() == MotionEvent.ACTION_UP) {
             RamblerPostDictationByok.onKeyboardKeyTouchUp();
         }
+        if (!pendingHoldRelease && RamblerMicIcon.dispatchTouchEvent(keyboardView, event)) {
+            return true;
+        }
         if (event == null || !pendingHoldRelease) {
             if (activeOverlay != null) {
                 clearGestureState(true);
