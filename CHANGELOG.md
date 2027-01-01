@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.3.0-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.5...v4.3.0-dev.6) (2027-01-01)
+
+**This test version lets you swipe the mic to switch between online and offline dictation, and swap the mic with the four-dots menu.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Swipe mic to switch:** Swipe up or down on the keyboard's mic to cycle between **Google Rambler**, **Automatic**, and **On this phone** in either direction, with a quick bounce on the icon. Normal taps, holding the mic to talk, and swiping down elsewhere on the toolbar still work as usual
+* **Swap mic and menu:** Move the mic to the left side of the toolbar and the four-dots menu to the right, while keeping the buttons and suggestions in the middle in their normal order
+* **How to enable:** **Swipe mic to switch** is on by default once you have offline dictation, and can be turned off under **Rambler Enhancements → Online or offline**. **Swap mic and menu** is off at first. Turn it on under **Rambler Enhancements → Dictation**
+
 ## [4.3.0-dev.5](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.4...v4.3.0-dev.5) (2027-01-01)
 
 **This test version splits long offline dictations into paragraphs and shares less with Google by default.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
