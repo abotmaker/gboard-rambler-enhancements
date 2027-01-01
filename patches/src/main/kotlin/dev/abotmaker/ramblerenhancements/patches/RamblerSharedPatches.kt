@@ -1621,6 +1621,9 @@ internal object RamblerResourceStateStore {
         byContext.remove(context) ?: emptySet()
 }
 
+/** "Share usage statistics" and "Improve for everyone". */
+internal val SHARING_KEYS = listOf("enable_user_metrics", "user_enable_federated_training")
+
 internal val ramblerSharedSettingsResourcePatch = resourcePatch(
     description = "Register standalone Rambler Enhancements settings Activity and inject exhaustive Rambler voice typing & Voice typing settings controls.",
 ) {
@@ -1647,6 +1650,8 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
                 allowOwnAiServer(manifestDoc)
             }
         }
+
+        turnOffSharingByDefault(this)
 
         // 2. Write crisp Material vector icons for injected preference rows
         writeRamblerPreferenceDrawables(this)
@@ -1689,6 +1694,65 @@ internal val ramblerSharedSettingsResourcePatch = resourcePatch(
             )
         }
     }
+}
+
+/**
+ * New installs don't send Google usage statistics or help train its models until someone turns
+ * that on in Gboard's Privacy settings. Gboard only uses these defaults while nobody has chosen,
+ * so choices stay. Resource names differ between versions, so the settings are found by their key.
+ */
+private fun turnOffSharingByDefault(context: ResourcePatchContext) {
+    val (strings, arrays, bools) = listOf("strings", "arrays", "bools").map { "res/values/$it.xml" }
+    val names = if (listOf(strings, arrays, bools).all { context.get(it).isFile }) {
+        val keys = context.document(strings).use { stringNames(it, SHARING_KEYS) }
+        context.document(arrays).use { doc -> keys.mapValues { defaultOfSetting(doc, it.value) } }
+    } else {
+        emptyMap()
+    }
+    for (key in SHARING_KEYS) {
+        val changed = names[key]?.let { name ->
+            context.document(bools).use { turnOffBool(it, name) }
+        } ?: false
+        if (!changed) logger.warning("\"$key\" keeps Gboard's default: it was not found in this version.")
+    }
+}
+
+/** The resource name of each of these string [values], as far as they exist. */
+internal fun stringNames(strings: Document, values: List<String>): Map<String, String> =
+    strings.documentElement.childElements("string")
+        .filter { it.textContent in values }
+        .associate { it.textContent to it.getAttribute("name") }
+
+/**
+ * The bool that Gboard's tables of defaults (key, value, key, value, ...) have for a setting.
+ * Null if other settings use the same bool, because changing it would change those too.
+ */
+internal fun defaultOfSetting(arrays: Document, keyName: String): String? {
+    val pairs = arrays.documentElement.childElements()
+        .map { array -> array.childElements("item").map { it.textContent.trim() } }
+        .flatMap { it.zipWithNext() }
+        .filter { (key, value) -> key.startsWith("@string/") && value.startsWith("@bool/") }
+    val bool = pairs.firstOrNull { it.first == "@string/$keyName" }?.second ?: return null
+    return bool.removePrefix("@bool/").takeIf {
+        pairs.all { (key, value) -> value != bool || key == "@string/$keyName" }
+    }
+}
+
+internal fun turnOffBool(bools: Document, name: String): Boolean {
+    val bool = bools.documentElement.childElements().firstOrNull { it.getAttribute("name") == name }
+        ?: return false
+    bool.textContent = "false"
+    return true
+}
+
+/** The XML file that a `<meta-data>` entry in the manifest points to. */
+internal fun metaDataXmlPath(manifest: Document, name: String): String? {
+    val entries = manifest.getElementsByTagName("meta-data")
+    return (0 until entries.length).map { entries.item(it) as Element }
+        .firstOrNull { it.androidAttr("name") == name }
+        ?.androidAttr("resource")
+        ?.takeIf { it.startsWith("@xml/") }
+        ?.let { "res/xml/${it.removePrefix("@xml/")}.xml" }
 }
 
 private fun ramblerFeatureSelectionResourcePatch(
