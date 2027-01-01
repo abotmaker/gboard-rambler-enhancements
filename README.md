@@ -64,21 +64,26 @@ You need Android 12L or newer. Your normal Gboard stays as it is.
   <img src="assets/rambler-card-ai-rewrite.webp" alt="AI Rewrite turning a rough message into a professional one" width="49%" />
 </p>
 
+<p align="center">
+  <img src="assets/rambler-offline.webp" alt="Offline dictation with airplane mode on. Swipe up on the keyboard's mic and a sign shows that offline is on. Then hold the space bar and talk, and the words appear in a note without internet" width="840" />
+</p>
+
 - **Voice typing:** hold the space bar to talk, slide up to go hands-free, or pause and carry on.
 - **AI Rewrite:** fix mistakes, change the tone, or describe the edit you want.
 - **Your style:** casual in chats, polite in email. Teach it names and words it gets wrong.
-- **Offline dictation:** talk without internet, in more than 70 languages.
+- **Offline dictation:** talk without internet, in more than 70 languages. Telegram's small, highly efficient TinyASR models run right on your phone, so your voice stays there.
+- **Online or offline:** swipe the mic up or down to switch, or let it pick for you.
 - **Live preview:** see your words while you talk *(experimental)*.
 - **Translation:** speak one language, send another. 🔑
-- **Quick actions:** polish, shorten or translate your text with one tap. 🔑
-- **And more:** shortcuts, send by voice, waveforms, sounds, stats and history.
+- **Quick actions:** polish, shorten or translate your text with one tap. After an edit, see which words changed. 🔑
+- **And more:** shortcuts, send by voice, waveforms, sounds, stats, history, and swapping the toolbar's mic and menu.
 
 🔑 needs a key from an AI service. Free ones from Groq, Gemini and OpenRouter work. **Everything else works without a key.**
 
 Many extras are off at first. To turn them on, open **Gboard Settings → Rambler Enhancements**, or tap the **Rambler** icon on the keyboard's toolbar.
 
 <p align="center">
-  <img src="assets/rambler-settings-main.webp" alt="Rambler Enhancements main screen with the search bar and dictation stats, smart search finding a setting for &quot;stop adding periods&quot;, and the Dictation page" width="840" />
+  <img src="assets/rambler-settings-main.webp" alt="Rambler Enhancements main screen with the search bar and dictation stats, smart search finding a setting for &quot;stop adding periods&quot;, and the Dictation page with Swap mic and menu" width="840" />
 </p>
 
 <details>
@@ -87,7 +92,7 @@ Many extras are off at first. To turn them on, open **Gboard Settings → Ramble
 **Offline dictation**
 
 <p align="center">
-  <img src="assets/rambler-settings-offline.webp" alt="Three screens of offline dictation. The Online or offline page with Google Rambler, Automatic and On this phone, and English and Hindi downloaded. The EN button on the keyboard that switches the language while you talk. The Retry in Hindi button after a dictation in the wrong language" width="840" />
+  <img src="assets/rambler-settings-offline.webp" alt="Three screens of offline dictation. The Online or offline page with Google Rambler, Automatic and On this phone, the Swipe mic to switch setting, and English and Hindi downloaded. The EN button on the keyboard that switches the language while you talk. The Retry in Hindi button after a dictation in the wrong language" width="840" />
 </p>
 
 **Live preview**
@@ -148,7 +153,7 @@ If you like it, a ⭐ helps others find it.
 | **AI Write & Saved Prompts** | "Describe your edit", saved prompts, hiding built-in styles, your own AI service, more than one key, backup services in your order, and a different service for each prompt |
 | **Waveform Animation** | Hex Dot Scope or Android Wave while you talk; Flow, Pulse or Sweep while it works; colors, glow and a live preview |
 | **Productivity Tools** | Space bar and toolbar button, hands-free, pause, live preview *(experimental)*, minimize button, longer dictations, screen rotation, translation, custom prompts, Quick actions, send or search by voice, shortcuts, find & replace, smart search bars, learning from your fixes *(Beta)*, sounds, vibration, stats, history, backup and restore |
-| **Offline Dictation** | Dictation that runs on your phone and works without internet, using Telegram's TinyASR. Always, or only when you're offline. You download your language once, and can switch between up to 4 while you talk. Works by itself; pause, history, shortcuts and live preview come from Productivity Tools |
+| **Offline Dictation** | Dictation that runs on your phone and works without internet, using Telegram's TinyASR. Always, or only when you're offline. Swipe the mic to change it. You download your language once, and can switch between up to 4 while you talk. Works by itself; pause, history, shortcuts and live preview come from Productivity Tools |
 | **Custom Instructions** | Writing style for all apps, one app or one keyboard language |
 | **Personal Dictionary** | Names and words Rambler should spell correctly, with `.txt` import and export |
 | **Contact Names** | Up to 1,000 contact names in the dictionary *(needs Personal Dictionary)* |

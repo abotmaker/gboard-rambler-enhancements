@@ -1,5 +1,39 @@
 # Changelog
 
+## [4.3.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0...v4.3.0) (2027-01-01)
+
+**Dictate without internet, in more than 70 languages.** Some settings have new names and places, but your choices stay the same when you update. It's still a good idea to save a backup first under **Backup & restore**.
+
+### ✨ New Features
+
+* **Offline dictation:** Dictate without internet, using Telegram's small, highly efficient TinyASR models. Your phone turns your voice into text, so your voice isn't sent anywhere. Each language is a download of about 30 to 40 MB
+* **Google, your phone, or automatic:** **Automatic** uses Google Rambler when you're online and your phone when you're not. The mic on your keyboard shows which one is on, and you can swipe it up or down to switch
+* **Several offline languages:** Pick up to 4 languages you speak and switch between them with a button while you dictate. In the wrong one? Tap **Retry in Hindi**, or another of your languages, and the same recording is written down again
+* **Paragraphs in long dictations:** Longer offline dictations are split into paragraphs, usually where you change the topic
+* **See what an AI edit changed:** After a quick action like **Polish**, tap the small arrow on its button. Removed words are crossed out and new ones are underlined
+* **Swap mic and menu:** Move the mic to the left side of the toolbar and the four-dots menu to the right
+* **Accent color:** Pick one of seven colors for the settings, enter your own, or let it follow your phone like before
+* **"New" labels:** After an update, new settings have a small **New** label until you open them
+* **How to enable:** Keep the new **Rambler Offline Dictation** patch on when you patch. Then open **Rambler Enhancements**, tap **Online or offline**, choose **Automatic** or **On this phone**, and download your language. Google Rambler stays on until you change it. **Swap mic and menu** is off at first, under **Dictation**
+
+### ✨ Improvements
+
+* **Less sharing with Google:** **Share usage statistics** and **Improve for everyone** in Gboard's **Privacy** settings are now off unless you turned them on yourself. You can turn them back on at any time
+* **Clearer, calmer settings:** Simpler names, fewer outlines and no red delete buttons. For example, **Voice dictionary & contacts** is now **Names, words and fixes**. You only see settings for the patches you chose
+* **Stats in your backup:** Backups now include your dictation stats. They still never include what you dictated
+* **Better problem reports:** Reports also show your keyboard language, free space, microphone permission and connection. They still never include what you typed or dictated
+* **Spell checker name:** Android's list of spell checkers now shows your keyboard's own name instead of a second "Gboard spell checker"
+
+### 🐛 Bug Fixes
+
+* **Send by voice:** If a text box has no Send key, you now see a message that explains it. "Send message" now works as a send phrase too, unless you chose your own phrases ([#36](https://github.com/abotmaker/gboard-rambler-enhancements/issues/36))
+* **Stats:** Changing a word by voice no longer counts your whole text again, and Hindi, Thai, Japanese and many other languages are counted properly. Paused time no longer counts, so "× faster" may be a bit lower than before. Your earlier totals stay the same
+* **Streak:** It can now go past 14 days, and changing time zones no longer breaks it
+* **Quick actions bar:** With the timer line on, touching the bar now pauses the timer, and swiping down also works when you start on a button
+* **AI Rewrite:** Answers from your own AI service now show on Gboard 18.8.4 too
+* **History:** On January 1, dictations from December 31 now show under "Yesterday"
+* **Settings search:** Searching for something like "please kubernetes" now finds your saved word
+
 ## [4.3.0-dev.6](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.5...v4.3.0-dev.6) (2027-01-01)
 
 **This test version lets you swipe the mic to switch between online and offline dictation, and swap the mic with the four-dots menu.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
