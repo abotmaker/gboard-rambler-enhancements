@@ -1315,6 +1315,7 @@ internal fun rewriteDynamicConfigClinitOnClass(
         "minimize" to state.accessoryModeTargets,
         "keyboard-lifecycle" to state.imeLifecycleTargets,
         "ai-write" to state.writingToolsTargets,
+        "ai-rewrite-answer" to state.writingToolsTargets?.byokBindings?.responseClass?.ifEmpty { null },
     ).filter { it.second == null }.joinToString(" ") { it.first }
     putStr("DEFAULTED_BINDINGS", unresolved)
     putStr("BASE_PACK", state.basePack.wireName)
