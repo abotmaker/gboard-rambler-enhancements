@@ -160,12 +160,13 @@ public class RamblerNewSettingsTest {
     public void anUpdateMarksWhatWasAddedSinceThen() {
         updateFrom("4.3.0-dev.3");
         assertEquals(Set.of("local_asr_language", "local_asr_suggest",
-                "local_asr_paragraphs", "local_asr_mic_swipe"), marked());
+                "local_asr_paragraphs", "local_asr_mic_swipe", "swap_toolbar_mic_menu"), marked());
 
         prefs.edit().clear().commit();
         updateFrom("4.2.0");
         assertEquals(Set.of("ui_accent_color", "local_asr_engine", "local_asr_language",
-                "local_asr_suggest", "local_asr_paragraphs", "local_asr_mic_swipe"), marked());
+                "local_asr_suggest", "local_asr_paragraphs", "local_asr_mic_swipe",
+                "swap_toolbar_mic_menu"), marked());
     }
 
     @Test
@@ -179,14 +180,14 @@ public class RamblerNewSettingsTest {
     @Test
     public void versionsThatDidNotKeepTheirNumberAreRecognised() {
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.4", false);
-        assertEquals(6, marked().size());
+        assertEquals(7, marked().size());
 
         prefs.edit().clear().commit();
         RamblerEnhancementsSettings.writeVoiceEngine(
                 context, RamblerEnhancementsSettings.VOICE_ENGINE_AUTO);
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.4", false);
         assertEquals(Set.of("local_asr_language", "local_asr_suggest",
-                "local_asr_paragraphs", "local_asr_mic_swipe"), marked());
+                "local_asr_paragraphs", "local_asr_mic_swipe", "swap_toolbar_mic_menu"), marked());
     }
 
     @Test
@@ -195,12 +196,13 @@ public class RamblerNewSettingsTest {
         RamblerNewSettings.markOpened(context, "local_asr_suggest");
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.6", false);
         assertEquals(Set.of("local_asr_language", "local_asr_paragraphs",
-                "local_asr_mic_swipe"), marked());
+                "local_asr_mic_swipe", "swap_toolbar_mic_menu"), marked());
 
         // Back to an older version and forward again.
         RamblerNewSettings.markOpened(context, "local_asr_language");
         RamblerNewSettings.markOpened(context, "local_asr_paragraphs");
         RamblerNewSettings.markOpened(context, "local_asr_mic_swipe");
+        RamblerNewSettings.markOpened(context, "swap_toolbar_mic_menu");
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.3", false);
         RamblerNewSettings.onSettingsOpened(context, "4.3.0-dev.6", false);
         assertEquals(Set.of(), marked());
@@ -212,10 +214,10 @@ public class RamblerNewSettingsTest {
         install("hi-mr-ur");
         assertTrue(RamblerTinyAsrModels.pickLanguages(context, List.of("en", "hi")));
         updateFrom("4.3.0-dev.3");
-        assertEquals(List.of("Online or offline"), labelled(open(null)));
+        assertEquals(List.of("Dictation", "Online or offline"), labelled(open(null)));
         // The search reads every page, which is not the same as opening it.
         open(null).searchForTesting("language");
-        assertEquals(List.of("Online or offline"), labelled(open(null)));
+        assertEquals(List.of("Dictation", "Online or offline"), labelled(open(null)));
 
         // It can be far down the page, so the row leads right to it.
         tapRow(open(null), "Online or offline");
@@ -227,7 +229,7 @@ public class RamblerNewSettingsTest {
         List<String> all = List.of("Languages you speak", "Suggest the right language",
                 "Paragraphs in long dictations");
         assertEquals(all, labelled(page));
-        assertEquals(List.of(), labelled(open(null)));
+        assertEquals(List.of("Dictation"), labelled(open(null)));
         tapRow(open(null), "Online or offline");
         assertNull(Shadows.shadowOf(context).getNextStartedActivity()
                 .getStringExtra(RamblerEnhancementsActivity.EXTRA_HIGHLIGHT_KEY));
@@ -239,11 +241,11 @@ public class RamblerNewSettingsTest {
     @Test
     public void aSettingThatIsNotThereYetIsMarkedOnceItIs() throws Exception {
         updateFrom("4.3.0-dev.3");
-        assertEquals(List.of(), labelled(open(null)));
+        assertEquals(List.of("Dictation"), labelled(open(null)));
         assertEquals(List.of(), labelled(open(RamblerEnhancementsActivity.SECTION_LOCAL_ASR)));
 
         install("en-es-it-pt");
-        assertEquals(List.of("Online or offline"), labelled(open(null)));
+        assertEquals(List.of("Dictation", "Online or offline"), labelled(open(null)));
         assertEquals(List.of("Languages you speak", "Paragraphs in long dictations"),
                 labelled(open(RamblerEnhancementsActivity.SECTION_LOCAL_ASR)));
         assertTrue(RamblerNewSettings.isNew(context, "local_asr_suggest"));
@@ -253,16 +255,17 @@ public class RamblerNewSettingsTest {
     public void aSettingOnTheMainPageIsMarkedUntilItIsTapped() {
         updateFrom("4.2.0");
         RamblerEnhancementsActivity hub = open(null);
-        assertEquals(List.of("Online or offline", "Accent color"), labelled(hub));
-        assertEquals(List.of("Online or offline", "Accent color"), labelled(open(null)));
+        assertEquals(List.of("Dictation", "Online or offline", "Accent color"), labelled(hub));
+        assertEquals(List.of("Dictation", "Online or offline", "Accent color"),
+                labelled(open(null)));
         hub.findRegisteredRowForTesting(RamblerSettingsCatalog.KEY_UI_ACCENT_COLOR).performClick();
-        assertEquals(List.of("Online or offline"), labelled(open(null)));
+        assertEquals(List.of("Dictation", "Online or offline"), labelled(open(null)));
         // That whole page is new, so it opens at the top.
         tapRow(open(null), "Online or offline");
         assertNull(Shadows.shadowOf(context).getNextStartedActivity()
                 .getStringExtra(RamblerEnhancementsActivity.EXTRA_HIGHLIGHT_KEY));
         open(RamblerEnhancementsActivity.SECTION_LOCAL_ASR);
-        assertEquals(List.of(), labelled(open(null)));
+        assertEquals(List.of("Dictation"), labelled(open(null)));
     }
 
     @Test

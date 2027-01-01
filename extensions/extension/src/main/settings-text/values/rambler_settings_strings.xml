@@ -1312,6 +1312,8 @@
     <string name="rambler_local_asr_icon_note">The mic on your keyboard shows which one is on.</string>
     <string name="rambler_local_asr_mic_swipe_title">Swipe mic to switch</string>
     <string name="rambler_local_asr_mic_swipe_summary">Swipe up or down on the keyboard\'s mic to switch between Google Rambler, Automatic, and On this phone.</string>
+    <string name="rambler_beh_swap_mic_menu_title">Swap mic and menu</string>
+    <string name="rambler_beh_swap_mic_menu_summary">Move the mic to the left side of the toolbar and the four-dots menu to the right.</string>
     <string name="rambler_local_asr_limits_plain">When your phone does the work, Rambler\'s cleanup doesn\'t apply.</string>
     <string name="rambler_local_asr_limits_styles">When your phone does the work, Rambler\'s cleanup, writing styles and app rules don\'t apply.</string>
     <string name="rambler_local_asr_limits_tools">Shortcuts and replacements still work. Translation, prompts and Quick actions use your AI service, so they need internet.</string>

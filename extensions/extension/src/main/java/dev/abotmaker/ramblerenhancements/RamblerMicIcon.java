@@ -17,6 +17,8 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -133,9 +135,13 @@ public final class RamblerMicIcon {
     private static final long ICON_JUMP_MS = 300L;
     private static final long ICON_FADE_MS = 95L;
     private static final long ICON_SETTLE_MS = 200L;
+    /** Holding still on the mic this long hands ACTION_DOWN to Gboard for hold-to-talk. */
+    static final long HOLD_PASSTHROUGH_MS = 200L;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final OvershootInterpolator ICON_JUMP_SPRING = new OvershootInterpolator(2.8f);
     private static final OvershootInterpolator ICON_SETTLE_SPRING = new OvershootInterpolator(2.0f);
     private static final DecelerateInterpolator EASE_OUT = new DecelerateInterpolator(2.0f);
+    private static final Runnable HOLD_PASSTHROUGH_TASK = RamblerMicIcon::passHoldToStock;
 
     private static WeakReference<ViewGroup> swipeHost;
     private static WeakReference<ImageView> swipeIcon;
@@ -202,6 +208,7 @@ public final class RamblerMicIcon {
             // Prevent parent toolbar/keyboard containers from intercepting a downward swipe
             // on the mic key to minimize the keyboard.
             requestParentDisallowIntercept(keyboardView, true);
+            MAIN.postDelayed(HOLD_PASSTHROUGH_TASK, HOLD_PASSTHROUGH_MS);
             return true;
         }
 
@@ -243,6 +250,7 @@ public final class RamblerMicIcon {
                 if (absDy < slop || absDy < absDx * SWIPE_VERTICAL_RATIO) {
                     return true;
                 }
+                MAIN.removeCallbacks(HOLD_PASSTHROUGH_TASK);
                 swipeLocked = true;
             }
             if (absDy >= threshold) {
@@ -366,6 +374,24 @@ public final class RamblerMicIcon {
         if (parent != null) {
             parent.requestDisallowInterceptTouchEvent(disallow);
         }
+    }
+
+    private static void passHoldToStock() {
+        if (!swipeActive || swipeLocked) {
+            return;
+        }
+        ViewGroup host = swipeHost == null ? null : swipeHost.get();
+        MotionEvent down = takeSavedDown();
+        resetSwipe();
+        if (host == null || down == null) {
+            if (down != null) {
+                down.recycle();
+            }
+            return;
+        }
+        requestParentDisallowIntercept(host, false);
+        RamblerLog.i(TAG, "mic hold passed to Gboard");
+        replayToStock(host, down, null);
     }
 
     private static MotionEvent takeSavedDown() {
@@ -543,6 +569,7 @@ public final class RamblerMicIcon {
     }
 
     private static void resetSwipe() {
+        MAIN.removeCallbacks(HOLD_PASSTHROUGH_TASK);
         swipeHost = null;
         swipeIcon = null;
         swipePointerId = MotionEvent.INVALID_POINTER_ID;
@@ -560,6 +587,7 @@ public final class RamblerMicIcon {
     /** Called by Gboard's voice button each time its view is bound. */
     public static void onMicShown(View key, Object provider) {
         try {
+            RamblerToolbarMicSwap.syncFromView(key);
             ImageView icon = key == null ? null : findIcon(key);
             if (icon == null) {
                 return;

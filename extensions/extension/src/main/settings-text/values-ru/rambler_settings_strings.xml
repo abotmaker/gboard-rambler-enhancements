@@ -1360,6 +1360,8 @@
     <string name="rambler_local_asr_icon_note">Значок микрофона на клавиатуре показывает, что выбрано.</string>
     <string name="rambler_local_asr_mic_swipe_title">Свайп по микрофону для переключения</string>
     <string name="rambler_local_asr_mic_swipe_summary">Проведите вверх или вниз по микрофону на клавиатуре, чтобы переключиться между Google Rambler, Автоматически и На этом телефоне.</string>
+    <string name="rambler_beh_swap_mic_menu_title">Поменять микрофон и меню местами</string>
+    <string name="rambler_beh_swap_mic_menu_summary">Переносит микрофон на левый край панели инструментов, а меню из четырёх точек — на правый.</string>
     <string name="rambler_local_asr_limits_plain">Когда работает телефон, правка Rambler не действует.</string>
     <string name="rambler_local_asr_limits_styles">Когда работает телефон, правка Rambler, стили и правила для приложений не действуют.</string>
     <string name="rambler_local_asr_limits_tools">Сокращения и замены работают. Перевод, промпты и быстрые действия используют ваш ИИ-сервис, поэтому им нужен интернет.</string>

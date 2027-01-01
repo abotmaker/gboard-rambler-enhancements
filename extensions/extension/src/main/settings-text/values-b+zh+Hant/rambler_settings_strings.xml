@@ -145,6 +145,8 @@
     <string name="rambler_local_asr_icon_note">鍵盤上的麥克風圖示會顯示目前使用哪一種。</string>
     <string name="rambler_local_asr_mic_swipe_title">滑動麥克風切換模式</string>
     <string name="rambler_local_asr_mic_swipe_summary">在鍵盤的麥克風上向上或向下滑動，即可切換 Google Rambler、自動與在此手機上。</string>
+    <string name="rambler_beh_swap_mic_menu_title">交換麥克風與選單位置</string>
+    <string name="rambler_beh_swap_mic_menu_summary">將麥克風移到工具列左側，並將四點選單移到右側。</string>
     <string name="rambler_local_asr_limits_plain">由手機處理時，不會套用 Rambler 的文字整理。</string>
     <string name="rambler_local_asr_limits_styles">由手機處理時，不會套用 Rambler 的文字整理、寫作風格和應用程式規則。</string>
     <string name="rambler_local_asr_limits_tools">捷徑和取代仍然有效。翻譯、提示詞和快捷動作會使用你的 AI 服務，因此需要網路。</string>

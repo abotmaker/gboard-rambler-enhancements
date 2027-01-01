@@ -3672,6 +3672,20 @@ public final class RamblerEnhancementsActivity extends Activity {
                     RamblerEnhancementsSettings.writeToolbarButtonEnabled(this, checked);
                     RamblerToolbarAccessPoint.refreshRegisteredControllers(this);
                 });
+        if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+                || RamblerDynamicConfig.FEATURE_LOCAL_TINYASR) {
+            addGroupToggleRow(
+                    startGroup,
+                    "swap_toolbar_mic_menu",
+                    RamblerText.get(this, R.string.rambler_beh_swap_mic_menu_title),
+                    null,
+                    RamblerText.get(this, R.string.rambler_beh_swap_mic_menu_summary),
+                    RamblerEnhancementsSettings.readSwapToolbarMicMenu(this),
+                    checked -> {
+                        RamblerEnhancementsSettings.writeSwapToolbarMicMenu(this, checked);
+                        RamblerToolbarMicSwap.refresh(this);
+                    });
+        }
         addGroupToParent(contentContainer, startGroup);
 
         // While you're speaking

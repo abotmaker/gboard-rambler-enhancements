@@ -15,13 +15,17 @@ import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
+import org.robolectric.Shadows;
+
 import java.io.File;
 import java.io.RandomAccessFile;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -367,6 +371,34 @@ public class RamblerMicIconTest {
             down.recycle();
             earlyMove.recycle();
             fullMove.recycle();
+            up.recycle();
+        }
+    }
+
+    @Test
+    public void holdingMicStillPassesTouchToGboardForHoldToTalk() throws Exception {
+        installReadyModel("en-es-it-pt");
+        TrackingToolbar toolbar = mountMicInToolbar(new FakeVoiceButton(0x40));
+        long t = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 960f, 30f, 0);
+        MotionEvent up = MotionEvent.obtain(t, t + 600, MotionEvent.ACTION_UP, 960f, 30f, 0);
+        try {
+            assertTrue(toolbar.dispatchTouchEvent(down));
+            assertTrue(toolbar.actions.isEmpty());
+
+            // Holding still past HOLD_PASSTHROUGH_MS hands ACTION_DOWN to Gboard immediately.
+            Shadows.shadowOf(Looper.getMainLooper())
+                    .idleFor(Duration.ofMillis(RamblerMicIcon.HOLD_PASSTHROUGH_MS + 10));
+            assertEquals(List.of(MotionEvent.ACTION_DOWN), toolbar.actions);
+            assertFalse(toolbar.parentDisallowIntercept);
+
+            // Releasing goes straight to Gboard so hold-to-talk stops on release.
+            toolbar.dispatchTouchEvent(up);
+            assertEquals(List.of(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), toolbar.actions);
+            assertEquals(RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER,
+                    RamblerEnhancementsSettings.readVoiceEngine(context));
+        } finally {
+            down.recycle();
             up.recycle();
         }
     }

@@ -493,6 +493,7 @@ public final class RamblerPostDictationByok {
         }
         RamblerTinyAsrRuntime.onFieldReady();
         RamblerMicIcon.refresh(service);
+        RamblerToolbarMicSwap.onImeStartInputView(service);
     }
 
     public static void onImeFinishInputView() {

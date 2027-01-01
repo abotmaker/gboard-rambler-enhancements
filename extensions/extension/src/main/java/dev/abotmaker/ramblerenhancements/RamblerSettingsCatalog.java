@@ -549,6 +549,17 @@ final class RamblerSettingsCatalog {
                     RamblerText.get(context, R.string.rambler_cat_toolbar_summary),
                     "pin shortcut toolbar icon quick access",
                     RamblerUiKit.IconType.BEHAVIOR));
+            if (RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS
+                    || RamblerDynamicConfig.FEATURE_LOCAL_TINYASR) {
+                items.add(new SettingSearchItem(
+                        "swap_toolbar_mic_menu", null, sec, secLabel,
+                        RamblerText.get(context, R.string.rambler_beh_swap_mic_menu_title),
+                        RamblerText.get(context, R.string.rambler_beh_swap_mic_menu_summary),
+                        "swap move mic microphone left right four dots menu toolbar position "
+                                + "left-handed поменять микрофон меню слева справа "
+                                + "поміняти мікрофон меню ліворуч праворуч 交換 麥克風 選單 左邊 右邊",
+                        RamblerUiKit.IconType.BEHAVIOR));
+            }
             items.add(new SettingSearchItem(
                     "spacebar_long_press", null, sec, secLabel,
                     RamblerText.get(context, R.string.rambler_beh_spacebar_title),

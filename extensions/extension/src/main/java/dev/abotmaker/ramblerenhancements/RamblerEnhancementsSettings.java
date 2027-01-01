@@ -94,6 +94,8 @@ public final class RamblerEnhancementsSettings {
             "pref_rambler_typing_baseline_wpm";
     public static final String PREF_KEY_TOOLBAR_BUTTON_ENABLED =
             "pref_rambler_toolbar_button_enabled";
+    public static final String PREF_KEY_SWAP_TOOLBAR_MIC_MENU =
+            "pref_rambler_swap_toolbar_mic_menu";
     public static final String PREF_KEY_SPACEBAR_LONG_PRESS_RAMBLER =
             "pref_rambler_spacebar_long_press_rambler";
     public static final String PREF_KEY_SPACEBAR_LONG_PRESS_MODE =
@@ -1209,6 +1211,14 @@ public final class RamblerEnhancementsSettings {
 
     public static boolean writeToolbarButtonEnabled(Context context, boolean enabled) {
         return writeDedicatedBoolean(context, PREF_KEY_TOOLBAR_BUTTON_ENABLED, enabled);
+    }
+
+    public static boolean readSwapToolbarMicMenu(Context context) {
+        return readDedicatedBoolean(context, PREF_KEY_SWAP_TOOLBAR_MIC_MENU, false);
+    }
+
+    public static boolean writeSwapToolbarMicMenu(Context context, boolean enabled) {
+        return writeDedicatedBoolean(context, PREF_KEY_SWAP_TOOLBAR_MIC_MENU, enabled);
     }
 
     public static boolean writeSpacebarLongPressRamblerEnabled(Context context, boolean enabled) {

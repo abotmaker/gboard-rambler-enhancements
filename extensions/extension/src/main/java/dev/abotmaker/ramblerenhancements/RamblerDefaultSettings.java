@@ -35,6 +35,7 @@ final class RamblerDefaultSettings {
             RamblerEnhancementsSettings.PREF_KEY_AUTO_SEARCH_APPS,
             RamblerEnhancementsSettings.PREF_KEY_TYPING_BASELINE_WPM,
             RamblerEnhancementsSettings.PREF_KEY_TOOLBAR_BUTTON_ENABLED,
+            RamblerEnhancementsSettings.PREF_KEY_SWAP_TOOLBAR_MIC_MENU,
             RamblerEnhancementsSettings.PREF_KEY_SPACEBAR_LONG_PRESS_RAMBLER,
             RamblerEnhancementsSettings.PREF_KEY_SPACEBAR_LONG_PRESS_MODE,
             RamblerEnhancementsSettings.PREF_KEY_SPACEBAR_GESTURES_ENABLED,
@@ -89,6 +90,7 @@ final class RamblerDefaultSettings {
         ok &= waveform.edit().clear().commit();
         RamblerFlagRuntime.refreshLiveFlags();
         RamblerToolbarAccessPoint.refreshRegisteredControllers(context);
+        RamblerToolbarMicSwap.refresh(context);
         return ok;
     }
 
