@@ -1,5 +1,26 @@
 # Changelog
 
+## [4.3.0-dev.5](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.4...v4.3.0-dev.5) (2027-01-01)
+
+**This test version splits long offline dictations into paragraphs and shares less with Google by default.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ New Features
+
+* **Paragraphs in long dictations:** Longer offline dictations are now split into paragraphs, usually where you change the topic. Short ones stay as they are. It needs a small extra download (under 1 MB), which comes with your language. If you already have one, open **Online or offline** once to get it. You can turn it off on the same page
+
+### ✨ Improvements
+
+* **Less sharing with Google:** **Share usage statistics** and **Improve for everyone** in Gboard's **Privacy** settings are now off unless you turned them on yourself. You can turn them back on at any time
+* **Spell checker name:** Android's list of spell checkers now shows your keyboard's own name instead of a second "Gboard spell checker"
+* **Safer language downloads:** Every offline language file is now checked, and a damaged or changed file is refused. Languages you already have keep working
+
+### 🐛 Bug Fixes
+
+* **Offline dictation:** An error in the offline engine no longer closes the whole keyboard. You keep what you said so far
+* **Quick actions bar:** With the timer line on, touching the bar now pauses the timer, and it continues with the time that was left. Swiping down also works when you start on a button
+* **History:** On January 1, dictations from December 31 now show under "Yesterday"
+* **Settings search:** Searching for something like "please kubernetes" now finds your saved word
+
 ## [4.3.0-dev.4](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0-dev.3...v4.3.0-dev.4) (2026-12-31)
 
 **This test version lets you switch languages while you dictate offline, and makes your stats more accurate.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
