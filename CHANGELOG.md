@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.3.1-dev.1](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.3.0...v4.3.1-dev.1) (2027-01-02)
+
+**This test version improves problem reports and dictation start diagnostics.** Save a backup first under **Backup & restore**. If something goes wrong, please send a report from the **Help** section of the settings.
+
+### ✨ Improvements
+
+* **Problem reports:** Recent events are now listed newest first and capped to stay compact when pasted, so the latest sessions are never cut off. Reports also include Bluetooth mic, screen reader, offline paragraphs, mic swipe, and toolbar mic/menu swap status ([#38](https://github.com/abotmaker/gboard-rambler-enhancements/issues/38))
+* **Dictation start timing:** Logs now record how long cloud dictation takes from mic tap to start and from start to listening, and online-only mode skips unnecessary offline checks on mic tap
+
 ## [4.3.0](https://github.com/abotmaker/gboard-rambler-enhancements/compare/v4.2.0...v4.3.0) (2027-01-01)
 
 **Dictate without internet, in more than 70 languages.** Some settings have new names and places, but your choices stay the same when you update. It's still a good idea to save a backup first under **Backup & restore**.
