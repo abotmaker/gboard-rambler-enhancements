@@ -360,7 +360,12 @@ public class RamblerTinyAsrRuntimeTest {
 
         RamblerEnhancementsSettings.writeVoiceEngine(
                 context, RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER);
+        RamblerLog.clear(context);
         assertFalse(RamblerSpacebarTrigger.maybeStartLocalDictation(agentic));
+        List<String> log = RamblerLog.snapshot(context);
+        String last = log.get(log.size() - 1);
+        assertTrue(last, last.endsWith("Dictation: mic button (cloud): engine=rambler"));
+        assertFalse(last, last.contains("offlineLanguage="));
     }
 
     @Test

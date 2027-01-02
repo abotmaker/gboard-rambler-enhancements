@@ -266,11 +266,16 @@ public final class RamblerSpacebarTrigger {
             if (ctx == null
                     || !(RamblerTinyAsrRuntime.isActive()
                             || RamblerTinyAsrRuntime.shouldHandleNewDictation(ctx))) {
-                RamblerLog.i("Dictation", "mic button (cloud): engine="
-                        + (ctx == null ? null : RamblerEnhancementsSettings.readVoiceEngine(ctx))
-                        + " online=" + RamblerTinyAsrRuntime.isNetworkOnline(ctx)
-                        + " offlineLanguage="
-                        + (ctx != null && RamblerTinyAsrModels.hasAnyReadyModel(ctx)));
+                String engine = ctx == null ? null : RamblerEnhancementsSettings.readVoiceEngine(ctx);
+                RamblerDictationStats.noteDictationTrigger();
+                if (RamblerEnhancementsSettings.VOICE_ENGINE_RAMBLER.equals(engine)) {
+                    RamblerLog.i("Dictation", "mic button (cloud): engine=" + engine);
+                } else {
+                    RamblerLog.i("Dictation", "mic button (cloud): engine=" + engine
+                            + " online=" + RamblerTinyAsrRuntime.isNetworkOnline(ctx)
+                            + " offlineLanguage="
+                            + (ctx != null && RamblerTinyAsrModels.hasAnyReadyModel(ctx)));
+                }
                 return false;
             }
             if (leftover) {
@@ -499,6 +504,9 @@ public final class RamblerSpacebarTrigger {
             boolean resumingPaused = pauseState == RamblerPauseResumeRuntime.State.PAUSED
                     && RamblerPauseResumeRuntime.prepareResumeForExternalTrigger();
             String stateBefore = readAgenticUiStateName(agentic);
+            if (!isActivelyListeningState(stateBefore)) {
+                RamblerDictationStats.noteDictationTrigger();
+            }
             boolean handled = invokeTrigger(agentic);
             RamblerLog.i("Spacebar", "long press: handled=" + handled);
             if (!handled && resumingPaused) {

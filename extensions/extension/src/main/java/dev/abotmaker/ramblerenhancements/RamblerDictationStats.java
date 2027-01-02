@@ -43,6 +43,7 @@ public final class RamblerDictationStats {
     private static final long MAX_FALLBACK_SPEAKING_MS = 300_000L; // 5 minutes
     private static final long MIN_LATENCY_MS = 10L;
     private static final long MAX_LATENCY_MS = 30_000L; // 30s outlier ceiling
+    private static final long MAX_TRIGGER_AGE_MS = 30_000L;
     private static final int MIN_PEAK_WPM_WORDS = 5;
     private static final long MIN_PEAK_WPM_SPEAKING_MS = 1500L;
     private static final int MAX_SANE_PEAK_WPM = 400;
@@ -445,9 +446,11 @@ public final class RamblerDictationStats {
     private static volatile Clock clock = SYSTEM_CLOCK;
     private static volatile DelayedScheduler delayedScheduler = MAIN_SCHEDULER;
     private static long activeVoiceStartElapsedMs = 0L;
+    private static long lastTriggerElapsedMs = 0L;
     private static long activeListeningStopElapsedMs = 0L;
     private static long lastStopCueElapsedMs = 0L;
     private static boolean listeningCueActive = false;
+    private static boolean listeningStateLogged = false;
     private static boolean sessionActive = false;
     private static boolean sessionCommitted = false;
     private static boolean sessionOutcomeSignaled = false;
@@ -485,9 +488,11 @@ public final class RamblerDictationStats {
             clock = SYSTEM_CLOCK;
             delayedScheduler = MAIN_SCHEDULER;
             activeVoiceStartElapsedMs = 0L;
+            lastTriggerElapsedMs = 0L;
             activeListeningStopElapsedMs = 0L;
             lastStopCueElapsedMs = 0L;
             listeningCueActive = false;
+            listeningStateLogged = false;
             sessionActive = false;
             sessionCommitted = false;
             sessionOutcomeSignaled = false;
@@ -504,6 +509,39 @@ public final class RamblerDictationStats {
         }
     }
 
+    /** Marks when a cloud dictation tap or hold reached Gboard, for start-delay logs. */
+    static void noteDictationTrigger() {
+        try {
+            synchronized (STATS_LOCK) {
+                lastTriggerElapsedMs = clock.elapsedRealtime();
+            }
+        } catch (Throwable ignored) {
+            // Best-effort diagnostic timing.
+        }
+    }
+
+    /** Logs when Gboard's dictation UI first enters {@code LISTENING} (start of speech). */
+    static void onUiStateChanged(Enum<?> state) {
+        if (state == null || !"LISTENING".equals(state.name())) {
+            return;
+        }
+        long afterStartMs = -1L;
+        try {
+            long now = clock.elapsedRealtime();
+            synchronized (STATS_LOCK) {
+                if (sessionActive && !listeningStateLogged && activeVoiceStartElapsedMs > 0L) {
+                    listeningStateLogged = true;
+                    afterStartMs = Math.max(0L, now - activeVoiceStartElapsedMs);
+                }
+            }
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (afterStartMs >= 0L) {
+            RamblerLog.i("Dictation", "listening: afterStartMs=" + afterStartMs);
+        }
+    }
+
     /**
      * Hook called at entry of {@code AgenticDictationExtension.onVoiceStart}.
      * Uses 0 parameters so bytecode injection needs zero extra registers.
@@ -511,14 +549,23 @@ public final class RamblerDictationStats {
     public static void onVoiceStart() {
         delayedScheduler.cancelAll();
         RamblerDictationSounds.cancelPendingDelayedCue();
+        long afterTapMs = -1L;
         try {
             long now = clock.elapsedRealtime();
             synchronized (STATS_LOCK) {
+                if (lastTriggerElapsedMs > 0L) {
+                    long delta = now - lastTriggerElapsedMs;
+                    if (delta >= 0L && delta <= MAX_TRIGGER_AGE_MS) {
+                        afterTapMs = delta;
+                    }
+                    lastTriggerElapsedMs = 0L;
+                }
                 sessionGeneration++;
                 activeVoiceStartElapsedMs = now;
                 activeListeningStopElapsedMs = 0L;
                 lastStopCueElapsedMs = 0L;
                 listeningCueActive = true;
+                listeningStateLogged = false;
                 sessionActive = true;
                 sessionCommitted = false;
                 sessionOutcomeSignaled = false;
@@ -528,7 +575,7 @@ public final class RamblerDictationStats {
         } catch (Throwable throwable) {
             logWarningSafely("onVoiceStart stats hook failed", throwable);
         }
-        RamblerLog.i("Dictation", "start");
+        RamblerLog.i("Dictation", afterTapMs >= 0L ? "start: afterTapMs=" + afterTapMs : "start");
         RamblerLearnedFixesTracker.onVoiceStart();
         RamblerPauseResumeRuntime.onListeningStarted();
         RamblerPostDictationByok.onNewDictationStarted();

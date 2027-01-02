@@ -52,6 +52,7 @@ public final class RamblerCloseButton extends View implements ViewTreeObserver.O
 
     public static void update(
             ViewGroup root, View waveform, int anchorId, Enum<?> state, Runnable cancel) {
+        RamblerDictationStats.onUiStateChanged(state);
         if (!(root instanceof FrameLayout frame)) {
             return;
         }

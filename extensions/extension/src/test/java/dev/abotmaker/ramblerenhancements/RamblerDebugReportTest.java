@@ -45,6 +45,7 @@ public final class RamblerDebugReportTest {
     @After
     public void tearDown() {
         RamblerDynamicConfig.FEATURE_PRODUCTIVITY_TOOLS = false;
+        RamblerDictationStats.clearForTesting();
         RamblerLog.clearForTesting();
     }
 
@@ -128,9 +129,14 @@ public final class RamblerDebugReportTest {
             assertTrue(report, report.contains("\nonline or offline: auto\n"));
             assertTrue(report, report.contains("\noffline languages downloaded: none\n"));
             assertTrue(report, report.contains("\noffline spoken language: "));
+            assertTrue(report, report.contains("\noffline paragraphs: on\n"));
+            assertTrue(report, report.contains("\nswipe mic to switch: on\n"));
+            assertTrue(report, report.contains("\nswap mic and menu: off\n"));
             assertTrue(report, report.matches("(?s).*\ninternet now: (yes|no), VPN off\n.*"));
             assertTrue(report, report.contains("\nmic icon hook: "));
             assertTrue(report, report.contains("\nmicrophone permission: no\n"));
+            assertTrue(report, report.contains("\nBluetooth mic: setting=unknown, connected="));
+            assertTrue(report, report.contains("\nscreen reader: off\n"));
             assertTrue(report, report.contains("\nkeyboard language: "));
 
             // A dictation that never started leaves its reason behind.
@@ -184,6 +190,80 @@ public final class RamblerDebugReportTest {
         RamblerDictationStats.onVoiceErrorBegin("my private words");
         RamblerDictationStats.onVoiceErrorFinished();
         assertTrue(lastLogLine().endsWith("session ended with an error, reason=unknown"));
+    }
+
+    private enum UiState {
+        WAITING,
+        LISTENING
+    }
+
+    @Test
+    public void reportListsNewestEventsFirstAndCapsLength() {
+        for (int i = 0; i < RamblerDebugReport.MAX_REPORT_EVENTS + 40; i++) {
+            RamblerLog.i("RamblerEnhancements", "event-" + i);
+        }
+        String report = RamblerDebugReport.build(context);
+        int totalEvents = RamblerLog.snapshot(context).size();
+        int newest = RamblerDebugReport.MAX_REPORT_EVENTS + 39;
+        assertTrue(report, report.contains(
+                "## Recent events (" + RamblerDebugReport.MAX_REPORT_EVENTS
+                        + " of " + totalEvents + ", newest first)\n"));
+        int newestIdx = report.indexOf("event-" + newest);
+        int prevIdx = report.indexOf("event-" + (newest - 1));
+        assertTrue("newest event should appear first", newestIdx > 0 && prevIdx > newestIdx);
+        assertFalse("oldest trimmed event should be omitted", report.contains("event-0\n"));
+
+        // Long lines are also capped by character budget so pasted reports don't lose recent events.
+        RamblerLog.clear(context);
+        String padding = "x".repeat(220);
+        for (int i = 0; i < 100; i++) {
+            RamblerLog.i("RamblerEnhancements", "long-" + i + "-" + padding);
+        }
+        String capped = RamblerDebugReport.build(context);
+        int eventsHeader = capped.indexOf("## Recent events (");
+        assertTrue(eventsHeader > 0);
+        assertTrue("events section should stay under char cap",
+                capped.length() - eventsHeader <= RamblerDebugReport.MAX_REPORT_EVENT_CHARS + 128);
+        assertTrue("newest long event must be kept", capped.contains("long-99-"));
+        assertFalse("oldest long event should be trimmed by char cap", capped.contains("long-0-"));
+    }
+
+    @Test
+    public void startAndListeningTimingsAreLogged() {
+        final long[] now = {10_000L};
+        RamblerDictationStats.setClockForTesting(new RamblerDictationStats.Clock() {
+            @Override
+            public long elapsedRealtime() {
+                return now[0];
+            }
+
+            @Override
+            public long currentTimeMillis() {
+                return now[0];
+            }
+        });
+
+        RamblerDictationStats.noteDictationTrigger();
+        now[0] += 85L;
+        RamblerDictationStats.onVoiceStart();
+        assertTrue(lastLogLine(), lastLogLine().endsWith("Dictation: start: afterTapMs=85"));
+
+        now[0] += 240L;
+        RamblerCloseButton.update(null, null, 0, UiState.WAITING, null);
+        RamblerCloseButton.update(null, null, 0, UiState.LISTENING, null);
+        assertTrue(lastLogLine(), lastLogLine().endsWith("Dictation: listening: afterStartMs=240"));
+
+        // Repeated LISTENING updates in the same session do not spam the log.
+        int countAfterFirst = RamblerLog.snapshot(context).size();
+        now[0] += 100L;
+        RamblerCloseButton.update(null, null, 0, UiState.LISTENING, null);
+        assertEquals(countAfterFirst, RamblerLog.snapshot(context).size());
+
+        // A stale trigger (>30s old) is ignored rather than misattributed.
+        RamblerDictationStats.noteDictationTrigger();
+        now[0] += 35_000L;
+        RamblerDictationStats.onVoiceStart();
+        assertTrue(lastLogLine(), lastLogLine().endsWith("Dictation: start"));
     }
 
     private String lastLogLine() {

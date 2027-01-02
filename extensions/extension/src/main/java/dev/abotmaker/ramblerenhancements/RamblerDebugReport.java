@@ -2,10 +2,15 @@ package dev.abotmaker.ramblerenhancements;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Build;
+import android.view.accessibility.AccessibilityManager;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -20,6 +25,10 @@ import java.util.regex.Pattern;
  */
 final class RamblerDebugReport {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9._:/\\-]{1,80}");
+    /** Keeps pasted reports compact enough for mobile clipboards and issue boxes. */
+    static final int MAX_REPORT_EVENTS = 150;
+    static final int MAX_REPORT_EVENT_CHARS = 14_000;
+    private static final String GBOARD_BLUETOOTH_MIC_KEY = "use_bluetooth_mic";
 
     private RamblerDebugReport() {
     }
@@ -29,12 +38,32 @@ final class RamblerDebugReport {
         setup(context, out);
         settings(context, out);
         content(context, out);
-        List<String> events = RamblerLog.snapshot(context);
-        out.append("\n## Recent events (").append(events.size()).append(", oldest first)\n");
-        for (String event : events) {
+        appendRecentEvents(out, RamblerLog.snapshot(context));
+        return out.toString();
+    }
+
+    private static void appendRecentEvents(StringBuilder out, List<String> events) {
+        List<String> shown = new ArrayList<String>();
+        int chars = 0;
+        for (int i = events.size() - 1; i >= 0 && shown.size() < MAX_REPORT_EVENTS; i--) {
+            String event = events.get(i);
+            int nextChars = chars + event.length() + 1;
+            if (!shown.isEmpty() && nextChars > MAX_REPORT_EVENT_CHARS) {
+                break;
+            }
+            shown.add(event);
+            chars = nextChars;
+        }
+        out.append("\n## Recent events (");
+        if (shown.size() < events.size()) {
+            out.append(shown.size()).append(" of ").append(events.size());
+        } else {
+            out.append(events.size());
+        }
+        out.append(", newest first)\n");
+        for (String event : shown) {
             out.append(event).append('\n');
         }
-        return out.toString();
     }
 
     private static void setup(Context context, StringBuilder out) {
@@ -52,6 +81,8 @@ final class RamblerDebugReport {
         line(out, "microphone permission", () -> yesNo(
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED));
+        line(out, "Bluetooth mic", () -> bluetoothMicState(context));
+        line(out, "screen reader", () -> screenReaderState(context));
         line(out, "free space", () -> context.getFilesDir().getUsableSpace() / 1_000_000L + " MB");
         line(out, "patched together with", () -> RamblerDynamicConfig.BASE_PACK);
         line(out, "fills in for GboardWu", () -> !RamblerBaseFeatures.hasGboardWu() ? "no"
@@ -97,6 +128,8 @@ final class RamblerDebugReport {
                     () -> orNone(String.join(" ", RamblerTinyAsrModels.spokenLanguages(c))));
             line(out, "offline language suggestion",
                     () -> yesNo(RamblerTinyAsrModels.suggestsLanguage(c)));
+            flag(out, "offline paragraphs", () -> RamblerEnhancementsSettings.readLocalAsrParagraphs(c));
+            flag(out, "swipe mic to switch", () -> RamblerEnhancementsSettings.readLocalAsrMicSwipeEnabled(c));
             line(out, "internet now", () -> yesNo(RamblerTinyAsrRuntime.isNetworkOnline(c))
                     + ", VPN " + (RamblerTinyAsrRuntime.isVpnActive(c) ? "on" : "off"));
         }
@@ -126,6 +159,7 @@ final class RamblerDebugReport {
         flag(out, "history", () -> RamblerEnhancementsSettings.readHistoryEnabled(c));
         flag(out, "stats", () -> RamblerEnhancementsSettings.readStatsEnabled(c));
         flag(out, "toolbar button", () -> RamblerEnhancementsSettings.readToolbarButtonEnabled(c));
+        flag(out, "swap mic and menu", () -> RamblerEnhancementsSettings.readSwapToolbarMicMenu(c));
         flag(out, "spacebar long press", () -> RamblerEnhancementsSettings.readSpacebarLongPressRamblerEnabled(c));
         line(out, "spacebar mode", () -> RamblerEnhancementsSettings.readSpacebarLongPressMode(c));
         flag(out, "spacebar gestures", () -> RamblerEnhancementsSettings.readSpacebarGesturesEnabled(c));
@@ -276,6 +310,48 @@ final class RamblerDebugReport {
 
     private static String set(String value) {
         return value == null || value.isEmpty() ? "not set" : "set";
+    }
+
+    private static String screenReaderState(Context context) {
+        AccessibilityManager am = (AccessibilityManager) context
+                .getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (am == null || !am.isEnabled()) {
+            return "off";
+        }
+        return am.isTouchExplorationEnabled()
+                ? "touch exploration on"
+                : "accessibility on, touch exploration off";
+    }
+
+    private static String bluetoothMicState(Context context) {
+        String setting = "unknown";
+        SharedPreferences gboardPrefs = RamblerEnhancementsSettings
+                .gboardBackingPreferencesOrNull(context);
+        if (gboardPrefs != null && gboardPrefs.contains(GBOARD_BLUETOOTH_MIC_KEY)) {
+            setting = gboardPrefs.getBoolean(GBOARD_BLUETOOTH_MIC_KEY, false) ? "on" : "off";
+        }
+        String connected = "unknown";
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            boolean found = false;
+            AudioDeviceInfo[] inputs = audio.getDevices(AudioManager.GET_DEVICES_INPUTS);
+            if (inputs != null) {
+                for (AudioDeviceInfo info : inputs) {
+                    if (info == null) {
+                        continue;
+                    }
+                    int type = info.getType();
+                    if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                            || (Build.VERSION.SDK_INT >= 31
+                                    && type == AudioDeviceInfo.TYPE_BLE_HEADSET)) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            connected = yesNo(found);
+        }
+        return "setting=" + setting + ", connected=" + connected;
     }
 
     private static String yesNo(boolean value) {
